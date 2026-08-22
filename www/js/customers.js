@@ -1,0 +1,482 @@
+/**
+ * customers.js — NexFatura (Mini-PDV Offline)
+ * Gestão de clientes e conta-corrente ("fiado"):
+ *  - Lista de clientes com saldo devedor calculado a partir da tabela creditTx;
+ *  - Extrato por cliente (débitos de vendas fiado e pagamentos recebidos);
+ *  - Recebimento de pagamentos — quando em Dinheiro e com caixa aberto,
+ *    registra também um movimento "recebimento" no Caixa Físico;
+ *  - Seletor de cliente (Customers.pickCustomer) usado pelo checkout do PDV
+ *    para vendas a crédito.
+ */
+(function (window) {
+  'use strict';
+
+  var Customers = {};
+  var els = {};
+
+  var allCustomers = [];
+  var allCreditTx = []; // apenas os últimos N carregados para performance da lista
+  var currentSearch = '';
+  var selectedCustomer = null;
+
+  var TX_LOAD_LIMIT = 2000;
+
+  // -----------------------------------------------------------------------
+  // Init
+  // -----------------------------------------------------------------------
+  Customers.init = function () {
+    cacheEls();
+    bindEvents();
+    refresh();
+  };
+
+  Customers.onShow = function () {
+    refresh();
+  };
+
+  function cacheEls() {
+    els.totalCount = document.getElementById('customers-total-count');
+    els.debtTotal = document.getElementById('customers-debt-total');
+    els.searchInput = document.getElementById('customers-search-input');
+    els.addBtn = document.getElementById('customers-add-btn');
+    els.list = document.getElementById('customers-list');
+    els.emptyState = document.getElementById('customers-empty-state');
+  }
+
+  function bindEvents() {
+    els.searchInput.addEventListener('input', function () {
+      currentSearch = els.searchInput.value.trim().toLowerCase();
+      renderList();
+    });
+    els.addBtn.addEventListener('click', function () { openFormModal(null); });
+  }
+
+  // -----------------------------------------------------------------------
+  // Dados
+  // -----------------------------------------------------------------------
+  function refresh() {
+    return Promise.all([
+      window.db.customers.orderBy('name').toArray(),
+      window.db.creditTx.limit(TX_LOAD_LIMIT).toArray()
+    ]).then(function (results) {
+      allCustomers = results[0];
+      allCreditTx = results[1];
+      renderMetrics();
+      renderList();
+    });
+  }
+
+  /** Saldo de um cliente = soma(débitos) − soma(pagamentos). Positivo = deve. */
+  function balanceFor(customerId) {
+    return allCreditTx.reduce(function (bal, tx) {
+      if (tx.customerId !== customerId) return bal;
+      if (tx.type === 'debit') return bal + tx.amount;
+      if (tx.type === 'payment') return bal - tx.amount;
+      return bal;
+    }, 0);
+  }
+
+  /** Helper público: saldo recalculado diretamente da base de dados. */
+  Customers.getBalance = function (customerId) {
+    return window.db.creditTx.where('customerId').equals(customerId).toArray()
+      .then(function (txs) {
+        return txs.reduce(function (bal, tx) {
+          if (tx.type === 'debit') return bal + tx.amount;
+          if (tx.type === 'payment') return bal - tx.amount;
+          return bal;
+        }, 0);
+      });
+  };
+
+  function currentUserName() {
+    return (window.App && window.App.state.currentUser)
+      ? window.App.state.currentUser.username : '—';
+  }
+
+  // -----------------------------------------------------------------------
+  // Renderização
+  // -----------------------------------------------------------------------
+  function escapeHtml(str) {
+    var div = document.createElement('div');
+    div.textContent = str || '';
+    return div.innerHTML;
+  }
+
+  function renderMetrics() {
+    els.totalCount.textContent = allCustomers.length;
+    var debt = allCustomers.reduce(function (sum, c) {
+      var bal = balanceFor(c.id);
+      return sum + (bal > 0 ? bal : 0);
+    }, 0);
+    els.debtTotal.textContent = App.formatKz(debt);
+  }
+
+  function renderList() {
+    var filtered = allCustomers.filter(function (c) {
+      if (!currentSearch) return true;
+      var hay = ((c.name || '') + ' ' + (c.phone || '')).toLowerCase();
+      return hay.indexOf(currentSearch) !== -1;
+    });
+
+    els.list.innerHTML = '';
+    els.emptyState.classList.toggle('hidden', filtered.length !== 0);
+
+    filtered.forEach(function (c) {
+      var bal = balanceFor(c.id);
+      var row = document.createElement('button');
+      row.type = 'button';
+      row.className = 'printer-row customer-row';
+
+      var balanceHtml;
+      if (bal > 0) {
+        balanceHtml = '<span class="balance-badge balance-negative">Deve ' + App.formatKz(bal) + '</span>';
+      } else if (bal < 0) {
+        balanceHtml = '<span class="balance-badge balance-positive">Crédito ' + App.formatKz(-bal) + '</span>';
+      } else {
+        balanceHtml = '<span class="balance-badge balance-zero">Sem dívida</span>';
+      }
+
+      row.innerHTML =
+        '<div class="customer-row-main">' +
+        '<div class="customer-row-name">' + escapeHtml(c.name) + '</div>' +
+        '<div class="customer-row-meta">' + (c.phone ? escapeHtml(c.phone) : 'Sem telefone') + '</div>' +
+        '</div>' +
+        '<div class="customer-row-side">' + balanceHtml +
+        '<span class="device-pick-arrow">›</span></div>';
+
+      row.addEventListener('click', function () { openStatementModal(c); });
+      els.list.appendChild(row);
+    });
+  }
+
+  // -----------------------------------------------------------------------
+  // Modal dinâmico base (padrão usado também em app.confirm / auth.js)
+  // -----------------------------------------------------------------------
+  /** Cria um overlay modal. onClose é chamado ANTES do fecho (para resolver
+   *  promises pendentes, por exemplo). Devolve { root, close }. */
+  function buildOverlay(innerHtml, onClose) {
+    var overlay = document.createElement('div');
+    overlay.className = 'modal-overlay';
+    overlay.innerHTML = innerHtml;
+    document.body.appendChild(overlay);
+    requestAnimationFrame(function () { overlay.classList.add('modal-visible'); });
+    function closeOverlay() {
+      if (typeof onClose === 'function') { var cb = onClose; onClose = null; cb(); }
+      overlay.classList.remove('modal-visible');
+      setTimeout(function () { overlay.remove(); }, 200);
+    }
+    overlay.querySelector('[data-action="close"]').addEventListener('click', closeOverlay);
+    overlay.addEventListener('click', function (e) { if (e.target === overlay) closeOverlay(); });
+    return { root: overlay, close: closeOverlay };
+  }
+
+  // -----------------------------------------------------------------------
+  // Criar / editar cliente
+  // -----------------------------------------------------------------------
+  function openFormModal(customer) {
+    var isNew = !customer;
+    var modal = buildOverlay(
+      '<div class="modal-box">' +
+      '<div class="modal-box-header"><h2>' + (isNew ? 'Novo Cliente' : 'Editar Cliente') + '</h2>' +
+      '<button type="button" class="icon-btn" data-action="close" aria-label="Fechar">✕</button></div>' +
+      '<form class="modal-form">' +
+      '<label class="field-label" for="customer-form-name">Nome</label>' +
+      '<input id="customer-form-name" type="text" class="input-field" maxlength="60" required>' +
+      '<label class="field-label" for="customer-form-phone">Telefone (opcional)</label>' +
+      '<input id="customer-form-phone" type="tel" class="input-field" placeholder="Ex.: 923 000 000">' +
+      '<button type="submit" class="btn btn-primary btn-block btn-lg">Guardar Cliente</button>' +
+      (!isNew ? '<button type="button" id="customer-form-delete-btn" class="btn btn-danger btn-block">Eliminar Cliente</button>' : '') +
+      '</form></div>'
+    );
+
+    modal.root.querySelector('#customer-form-name').value = customer ? customer.name : '';
+    modal.root.querySelector('#customer-form-phone').value = customer && customer.phone ? customer.phone : '';
+
+    modal.root.querySelector('form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var name = modal.root.querySelector('#customer-form-name').value.trim();
+      var phone = modal.root.querySelector('#customer-form-phone').value.trim();
+      if (!name) {
+        App.toast('Indique o nome do cliente.', 'error');
+        return;
+      }
+      var payload = { name: name, phone: phone };
+      var chain = isNew
+        ? window.db.customers.add(Object.assign({ createdAt: new Date().toISOString() }, payload))
+        : window.db.customers.update(customer.id, payload);
+      chain.then(function () {
+        App.toast(isNew ? 'Cliente criado.' : 'Cliente atualizado.', 'success');
+        modal.close();
+        refresh();
+      }).catch(function (err) {
+        console.error(err);
+        App.toast('Erro ao guardar o cliente.', 'error');
+      });
+    });
+
+    var deleteBtn = modal.root.querySelector('#customer-form-delete-btn');
+    if (deleteBtn) {
+      deleteBtn.addEventListener('click', function () {
+        var hasTx = allCreditTx.some(function (tx) { return tx.customerId === customer.id; });
+        if (hasTx) {
+          App.toast('Cliente tem movimentos na conta-corrente e não pode ser eliminado.', 'error');
+          return;
+        }
+        App.confirm('Eliminar o cliente "' + customer.name + '"?', { dangerous: true, confirmText: 'Eliminar' })
+          .then(function (ok) {
+            if (!ok) return;
+            window.db.customers.delete(customer.id).then(function () {
+              App.toast('Cliente eliminado.', 'success');
+              modal.close();
+              refresh();
+            });
+          });
+      });
+    }
+
+    setTimeout(function () { modal.root.querySelector('#customer-form-name').focus(); }, 250);
+  }
+
+  // -----------------------------------------------------------------------
+  // Extrato do cliente + recebimento de pagamentos
+  // -----------------------------------------------------------------------
+  function openStatementModal(customer) {
+    selectedCustomer = customer;
+
+    window.Customers.getBalance(customer.id).then(function (balance) {
+      return window.db.creditTx
+        .where('customerId').equals(customer.id)
+        .reverse().sortBy('createdAt')
+        .then(function (txs) {
+          var rowsHtml = txs.map(function (tx) {
+            var label = tx.type === 'debit'
+              ? 'Venda fiado' + (tx.receiptNumber ? ' · ' + escapeHtml(tx.receiptNumber) : '')
+              : 'Pagamento' + (tx.method ? ' (' + escapeHtml(tx.method) + ')' : '');
+            var sign = tx.type === 'debit' ? '+' : '−';
+            var cls = tx.type === 'debit' ? 'amount-negative' : 'amount-positive';
+            return '<div class="movement-row">' +
+              '<div>' +
+              '<div class="movement-row-label">' + label + '</div>' +
+              (tx.note ? '<div class="movement-row-reason">' + escapeHtml(tx.note) + '</div>' : '') +
+              '<div class="movement-row-date">' + App.formatDateTime(tx.createdAt) + ' · ' + escapeHtml(tx.userName || '—') + '</div>' +
+              '</div>' +
+              '<div class="movement-row-amount ' + cls + '">' + sign + ' ' + App.formatKz(tx.amount) + '</div>' +
+              '</div>';
+          }).join('');
+
+          var emptyHtml = txs.length === 0
+            ? '<p class="empty-hint">Sem movimentos na conta deste cliente.</p>'
+            : '';
+
+          var modal = buildOverlay(
+            '<div class="modal-box">' +
+            '<div class="modal-box-header"><h2>' + escapeHtml(customer.name) + '</h2>' +
+            '<button type="button" class="icon-btn" data-action="close" aria-label="Fechar">✕</button></div>' +
+            '<div class="modal-form">' +
+            '<div class="kv-row kv-row-strong"><span>Saldo Devedor</span><span id="customer-statement-balance">' + App.formatKz(Math.max(0, balance)) + '</span></div>' +
+            '<h3 class="section-heading">Extrato da Conta</h3>' +
+            '<div class="movements-list">' + rowsHtml + '</div>' + emptyHtml +
+            '<button type="button" id="customer-statement-receive-btn" class="btn btn-primary btn-block">Receber Pagamento</button>' +
+            '<button type="button" id="customer-statement-edit-btn" class="btn btn-outline btn-block">Editar Dados</button>' +
+            '</div></div>'
+          );
+
+          modal.root.querySelector('#customer-statement-receive-btn').addEventListener('click', function () {
+            openReceiveModal(customer, modal.close);
+          });
+          modal.root.querySelector('#customer-statement-edit-btn').addEventListener('click', function () {
+            modal.close();
+            openFormModal(customer);
+          });
+        });
+    }).catch(function (err) {
+      console.error(err);
+      App.toast('Erro ao abrir o extrato do cliente.', 'error');
+    });
+  }
+
+  function openReceiveModal(customer, onDone) {
+    Customers.getBalance(customer.id).then(function (balance) {
+      var due = Math.max(0, balance);
+      var modal = buildOverlay(
+        '<div class="modal-box">' +
+        '<div class="modal-box-header"><h2>Receber Pagamento</h2>' +
+        '<button type="button" class="icon-btn" data-action="close" aria-label="Fechar">✕</button></div>' +
+        '<form class="modal-form">' +
+        '<p class="card-subtitle">' + escapeHtml(customer.name) + ' — deve ' + App.formatKz(due) + '.</p>' +
+        '<label class="field-label" for="receive-amount-input">Valor Recebido (Kz)</label>' +
+        '<input id="receive-amount-input" type="number" min="0" step="1" inputmode="decimal" class="input-field">' +
+        '<label class="field-label" for="receive-method-select">Forma do Pagamento</label>' +
+        '<select id="receive-method-select" class="input-field select-field">' +
+        '<option value="Dinheiro">Dinheiro</option>' +
+        '<option value="Multicaixa (TPA)">Multicaixa (TPA)</option>' +
+        '<option value="Express / Transferência">Express / Transferência</option>' +
+        '</select>' +
+        '<label class="field-label" for="receive-note-input">Nota (opcional)</label>' +
+        '<input id="receive-note-input" type="text" class="input-field" placeholder="Ex.: pagamento parcial">' +
+        '<button type="submit" class="btn btn-primary btn-block btn-lg">Registar Pagamento</button>' +
+        '</form></div>'
+      );
+
+      modal.root.querySelector('#receive-amount-input').value = due > 0 ? String(due) : '';
+
+      modal.root.querySelector('form').addEventListener('submit', function (e) {
+        e.preventDefault();
+        var amount = App.parseCurrencyInput(modal.root.querySelector('#receive-amount-input').value);
+        var method = modal.root.querySelector('#receive-method-select').value;
+        var note = modal.root.querySelector('#receive-note-input').value.trim();
+
+        if (!(amount > 0)) {
+          App.toast('Indique um valor válido.', 'error');
+          return;
+        }
+        if (due > 0 && amount > due + 0.001) {
+          App.confirm('O valor indicado excede a dívida de ' + App.formatKz(due) + '. Registar mesmo assim como crédito a favor do cliente?', {})
+            .then(function (ok) {
+              if (ok) doRegisterPayment(customer, amount, method, note, modal, onDone);
+            });
+          return;
+        }
+        doRegisterPayment(customer, amount, method, note, modal, onDone);
+      });
+
+      setTimeout(function () { modal.root.querySelector('#receive-amount-input').focus(); }, 250);
+    });
+  }
+
+  function doRegisterPayment(customer, amount, method, note, modal, onDone) {
+    var userName = currentUserName();
+
+    // O caixa físico só é afetado quando o recebimento é em dinheiro.
+    var sessionPromise = (method === 'Dinheiro') ? App.getOpenSession() : Promise.resolve(null);
+
+    sessionPromise.then(function (session) {
+      return window.db.transaction('rw', window.db.creditTx, window.db.registerMovements, function () {
+        var addTx = window.db.creditTx.add({
+          customerId: customer.id,
+          saleId: null,
+          type: 'payment',
+          amount: amount,
+          method: method,
+          note: note || '',
+          userName: userName,
+          createdAt: new Date().toISOString()
+        });
+        var addMovement = session
+          ? window.db.registerMovements.add({
+              sessionId: session.id,
+              type: 'recebimento',
+              amount: amount,
+              reason: 'Recebimento fiado — ' + customer.name,
+              userName: userName,
+              createdAt: new Date().toISOString()
+            })
+          : null;
+        return Promise.all([addTx, addMovement]);
+      });
+    }).then(function () {
+      App.toast(sessionWasCash(method)
+        ? 'Pagamento registado e dinheiro somado ao caixa.'
+        : 'Pagamento registado.', 'success');
+      modal.close();
+      if (typeof onDone === 'function') onDone();
+      refresh();
+    }).catch(function (err) {
+      console.error(err);
+      App.toast('Erro ao registar o pagamento.', 'error');
+    });
+  }
+
+  function sessionWasCash(method) {
+    return method === 'Dinheiro';
+  }
+
+  // -----------------------------------------------------------------------
+  // Seletor de cliente (usado pelo PDV na venda fiado)
+  // Devolve Promise<{id,name} | null> — null se cancelar.
+  // -----------------------------------------------------------------------
+  Customers.pickCustomer = function () {
+    return new Promise(function (resolve) {
+      var resolved = false;
+      function finish(value) {
+        if (resolved) return;
+        resolved = true;
+        resolve(value);
+      }
+
+      window.db.customers.orderBy('name').toArray().then(function (customers) {
+        var search = '';
+        // Cancelar (✕, fundo) resolve null para o PDV seguir sem cliente.
+        var modal = buildOverlay(
+          '<div class="modal-box pick-customer-box">' +
+          '<div class="modal-box-header"><h2>Venda Fiado — Escolher Cliente</h2>' +
+          '<button type="button" class="icon-btn" data-action="close" aria-label="Cancelar">✕</button></div>' +
+          '<div class="modal-form">' +
+          '<input id="pick-customer-search" type="text" class="input-field" placeholder="Pesquisar por nome ou telefone…" autocomplete="off">' +
+          '<div id="pick-customer-list" class="devices-list"></div>' +
+          '<p id="pick-customer-empty" class="empty-hint hidden">Nenhum cliente encontrado.</p>' +
+          '<div class="quick-add-box">' +
+          '<p class="card-subtitle">Cliente novo? Indique o nome para criar rapidamente:</p>' +
+          '<div class="input-with-button">' +
+          '<input id="pick-customer-new-name" type="text" class="input-field" placeholder="Nome do cliente" autocomplete="off">' +
+          '<button type="button" id="pick-customer-create-btn" class="btn btn-primary btn-sm">Criar</button>' +
+          '</div></div>' +
+          '</div></div>',
+          function () { finish(null); }
+        );
+
+        function renderPick() {
+          var listEl = modal.root.querySelector('#pick-customer-list');
+          var emptyEl = modal.root.querySelector('#pick-customer-empty');
+          var q = search.toLowerCase();
+          var filtered = customers.filter(function (c) {
+            if (!q) return true;
+            return ((c.name || '') + ' ' + (c.phone || '')).toLowerCase().indexOf(q) !== -1;
+          });
+          listEl.innerHTML = '';
+          emptyEl.classList.toggle('hidden', filtered.length !== 0);
+          filtered.slice(0, 30).forEach(function (c) {
+            var bal = balanceFor(c.id);
+            var btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'device-pick-row';
+            btn.innerHTML =
+              '<span>' + escapeHtml(c.name) + (bal > 0 ? ' <em class="pick-balance">· deve ' + App.formatKz(bal) + '</em>' : '') + '</span>' +
+              '<span class="device-pick-arrow">›</span>';
+            btn.addEventListener('click', function () { finish({ id: c.id, name: c.name }); modal.close(); });
+            listEl.appendChild(btn);
+          });
+        }
+
+        modal.root.querySelector('#pick-customer-search').addEventListener('input', function (e) {
+          search = e.target.value.trim();
+          renderPick();
+        });
+
+        modal.root.querySelector('#pick-customer-create-btn').addEventListener('click', function () {
+          var nameInput = modal.root.querySelector('#pick-customer-new-name');
+          var name = nameInput.value.trim();
+          if (!name) {
+            App.toast('Indique o nome do novo cliente.', 'error');
+            return;
+          }
+          window.db.customers.add({ name: name, phone: '', createdAt: new Date().toISOString() })
+            .then(function (id) {
+              finish({ id: id, name: name });
+              modal.close();
+              refresh();
+            })
+            .catch(function (err) {
+              console.error(err);
+              App.toast('Erro ao criar o cliente.', 'error');
+            });
+        });
+
+        renderPick();
+        setTimeout(function () { modal.root.querySelector('#pick-customer-search').focus(); }, 250);
+      });
+    });
+  };
+
+  window.Customers = Customers;
+})(window);

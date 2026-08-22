@@ -1,0 +1,921 @@
+/**
+ * reports.js — Mini-PDV Offline
+ * Relatórios: resumo de vendas, histórico recente e cancelamento/estorno
+ * de vendas (repõe o stock automaticamente).
+ */
+(function (window) {
+  'use strict';
+
+  var Reports = {};
+  var els = {};
+  var allSales = [];
+  var selectedSale = null;
+  var currentPeriod = 'today';
+
+  Reports.init = function () {
+    cacheEls();
+    bindEvents();
+    refresh();
+  };
+
+  Reports.onShow = function () {
+    refresh();
+  };
+
+  function cacheEls() {
+    els.totalAmount = document.getElementById('reports-total-amount');
+    els.totalOrders = document.getElementById('reports-total-orders');
+    els.periodSelect = document.getElementById('reports-period-select');
+    els.list = document.getElementById('reports-sales-list');
+    els.emptyState = document.getElementById('reports-empty-state');
+
+    els.saleModal = document.getElementById('reports-sale-modal');
+    els.saleModalContent = document.getElementById('reports-sale-modal-content');
+    els.saleModalCloseBtn = document.getElementById('reports-sale-modal-close-btn');
+    els.saleModalCancelBtn = document.getElementById('reports-sale-modal-cancel-btn');
+    // v4 — botão de devolução parcial/total de uma venda
+    els.saleModalReturnBtn = document.getElementById('reports-sale-modal-return-btn');
+    // v4 — total de descontos concedidos no período
+    els.discountTotal = document.getElementById('reports-discount-total');
+
+    els.cashCount = document.getElementById('reports-payment-cash-count');
+    els.cashAmount = document.getElementById('reports-payment-cash-amount');
+    els.tpaCount = document.getElementById('reports-payment-tpa-count');
+    els.tpaAmount = document.getElementById('reports-payment-tpa-amount');
+    els.expressCount = document.getElementById('reports-payment-express-count');
+    els.expressAmount = document.getElementById('reports-payment-express-amount');
+    // v3 — vendas fiado (conta-corrente de clientes)
+    els.fiadoCount = document.getElementById('reports-payment-fiado-count');
+    els.fiadoAmount = document.getElementById('reports-payment-fiado-amount');
+
+    els.abcTabQty = document.getElementById('reports-abc-tab-qty');
+    els.abcTabRevenue = document.getElementById('reports-abc-tab-revenue');
+    els.abcList = document.getElementById('reports-abc-list');
+    els.abcEmpty = document.getElementById('reports-abc-empty');
+
+    els.exportCsvBtn = document.getElementById('reports-export-csv-btn');
+    // v6 — exportação em PDF
+    els.exportPdfBtn = document.getElementById('reports-export-pdf-btn');
+
+    // v5 — gráfico de vendas
+    els.chartTabDaily = document.getElementById('reports-chart-tab-daily');
+    els.chartTabWeekly = document.getElementById('reports-chart-tab-weekly');
+    els.chartSvg = document.getElementById('reports-chart-svg');
+    els.chartInfo = document.getElementById('reports-chart-info');
+  }
+
+  function bindEvents() {
+    els.periodSelect.addEventListener('change', function () {
+      currentPeriod = els.periodSelect.value;
+      renderList();
+      renderSummary();
+      renderPaymentBreakdown();
+      renderAbc();
+    });
+    els.saleModalCloseBtn.addEventListener('click', closeSaleModal);
+    els.saleModal.addEventListener('click', function (e) { if (e.target === els.saleModal) closeSaleModal(); });
+    els.saleModalCancelBtn.addEventListener('click', onCancelSale);
+    // v4 — devolução de itens
+    if (els.saleModalReturnBtn) {
+      els.saleModalReturnBtn.addEventListener('click', onReturnSale);
+    }
+
+    els.abcTabQty.addEventListener('click', function () { setAbcSort('qty'); });
+    els.abcTabRevenue.addEventListener('click', function () { setAbcSort('revenue'); });
+
+    els.exportCsvBtn.addEventListener('click', onExportCsv);
+
+    // v6 — exportação do relatório em PDF
+    if (els.exportPdfBtn) {
+      els.exportPdfBtn.addEventListener('click', onExportPdf);
+    }
+
+    // v5 — alternância dia/semana do gráfico
+    if (els.chartTabDaily && els.chartTabWeekly) {
+      els.chartTabDaily.addEventListener('click', function () { setChartMode('daily'); });
+      els.chartTabWeekly.addEventListener('click', function () { setChartMode('weekly'); });
+    }
+  }
+
+  function refresh() {
+    return window.db.sales.orderBy('createdAt').reverse().toArray().then(function (sales) {
+      allSales = sales;
+      renderSummary();
+      renderList();
+      renderPaymentBreakdown();
+      renderAbc();
+      // v5 — gráfico de vendas
+      if (els.chartSvg) renderChart();
+    });
+  }
+
+  function filteredSales() {
+    if (currentPeriod === 'all') return allSales;
+    var now = new Date();
+    var cutoff;
+    if (currentPeriod === 'today') {
+      cutoff = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    } else if (currentPeriod === '7d') {
+      cutoff = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+    } else {
+      cutoff = new Date(0);
+    }
+    return allSales.filter(function (s) { return new Date(s.createdAt) >= cutoff; });
+  }
+
+  function renderSummary() {
+    var sales = filteredSales().filter(function (s) { return s.status === 'completed'; });
+    var total = sales.reduce(function (sum, s) { return sum + s.total; }, 0);
+    els.totalAmount.textContent = App.formatKz(total);
+    els.totalOrders.textContent = sales.length;
+    // v4 — total de descontos concedidos no período
+    if (els.discountTotal) {
+      var discounts = sales.reduce(function (sum, s) { return sum + (s.discount || 0); }, 0);
+      els.discountTotal.textContent = App.formatKz(discounts);
+    }
+  }
+
+  function renderList() {
+    var sales = filteredSales();
+    els.list.innerHTML = '';
+    els.emptyState.classList.toggle('hidden', sales.length !== 0);
+
+    sales.forEach(function (sale) {
+      var row = document.createElement('button');
+      row.type = 'button';
+      row.className = 'sale-row' + (sale.status === 'cancelled' ? ' sale-row-cancelled' : '');
+      row.innerHTML =
+        '<div>' +
+        '<div class="sale-row-receipt">' + escapeHtml(sale.receiptNumber) + (sale.status === 'cancelled' ? ' <span class="tag-cancelled">Cancelada</span>' : '') + '</div>' +
+        '<div class="sale-row-date">' + App.formatDateTime(sale.createdAt) + ' · ' + escapeHtml(sale.paymentMethod) + '</div>' +
+        '</div>' +
+        '<div class="sale-row-total">' + App.formatKz(sale.total) + '</div>';
+      row.addEventListener('click', function () { openSaleModal(sale); });
+      els.list.appendChild(row);
+    });
+  }
+
+  function escapeHtml(str) {
+    var div = document.createElement('div');
+    div.textContent = str || '';
+    return div.innerHTML;
+  }
+
+  function openSaleModal(sale) {
+    selectedSale = sale;
+    // v4 — carrega as devoluções já registadas para esta venda.
+    window.db.returns.where('saleId').equals(sale.id).toArray().then(function (returns) {
+      var itemsHtml = sale.items.map(function (i) {
+        var returned = returns.reduce(function (sum, r) {
+          var it = (r.items || []).find(function (ri) { return ri.productId === i.productId; });
+          return sum + (it ? it.qty : 0);
+        }, 0);
+        var retTag = returned > 0 ? ' <span class="tag-returned">devolvido x' + returned + '</span>' : '';
+        return '<div class="sale-detail-item"><span>' + escapeHtml(i.name) + ' x' + i.qty + retTag + '</span><span>' + App.formatKz(i.price * i.qty) + '</span></div>';
+      }).join('');
+
+      var returnsTotal = returns.reduce(function (sum, r) { return sum + r.total; }, 0);
+      var returnsNotice = '';
+      if (returns.length > 0) {
+        returnsNotice =
+          '<div class="sale-detail-totals">' +
+          '<div class="sale-detail-item"><span>Devoluções registadas</span><span>' + returns.length + '</span></div>' +
+          '<div class="sale-detail-item"><span>Total devolvido</span><span>-' + App.formatKz(returnsTotal) + '</span></div>' +
+          '</div>';
+      }
+
+      els.saleModalContent.innerHTML =
+        '<div class="sale-detail-header">' +
+        '<div><strong>' + escapeHtml(sale.receiptNumber) + '</strong></div>' +
+        '<div class="sale-detail-date">' + App.formatDateTime(sale.createdAt) + '</div>' +
+        '</div>' +
+        '<div class="sale-detail-items">' + itemsHtml + '</div>' +
+        '<div class="sale-detail-totals">' +
+        '<div class="sale-detail-item"><span>Subtotal</span><span>' + App.formatKz(sale.subtotal) + '</span></div>' +
+        (sale.discount > 0 ? '<div class="sale-detail-item"><span>Desconto</span><span>-' + App.formatKz(sale.discount) + '</span></div>' : '') +
+        '<div class="sale-detail-item sale-detail-grand"><span>Total</span><span>' + App.formatKz(sale.total) + '</span></div>' +
+        '<div class="sale-detail-item"><span>Pagamento</span><span>' + escapeHtml(sale.paymentMethod) + '</span></div>' +
+        (sale.customerName ? '<div class="sale-detail-item"><span>Cliente (fiado)</span><span>' + escapeHtml(sale.customerName) + '</span></div>' : '') +
+        (sale.userName ? '<div class="sale-detail-item"><span>Operador</span><span>' + escapeHtml(sale.userName) + '</span></div>' : '') +
+        '</div>' +
+        returnsNotice +
+        (sale.status === 'cancelled' ? '<div class="sale-cancelled-notice">Esta venda foi cancelada e o stock foi reposto.</div>' : '');
+
+      els.saleModalCancelBtn.classList.toggle('hidden', sale.status === 'cancelled');
+      if (els.saleModalReturnBtn) {
+        els.saleModalReturnBtn.classList.toggle('hidden', sale.status !== 'completed');
+      }
+
+      els.saleModal.classList.remove('hidden');
+      requestAnimationFrame(function () { els.saleModal.classList.add('modal-visible'); });
+    });
+  }
+
+  function closeSaleModal() {
+    els.saleModal.classList.remove('modal-visible');
+    setTimeout(function () { els.saleModal.classList.add('hidden'); }, 200);
+    selectedSale = null;
+  }
+
+  function onCancelSale() {
+    if (!selectedSale || selectedSale.status === 'cancelled') return;
+    var sale = selectedSale;
+    // v4 — vendas com devoluções registadas não podem ser canceladas em bloco:
+    // o stock já foi reposto parcialmente; use "Devolver Itens" para o restante.
+    window.db.returns.where('saleId').equals(sale.id).count().then(function (returnsCount) {
+      if (returnsCount > 0) {
+        App.toast('Esta venda já tem devoluções registadas. Use «Devolver Itens» para devolver o restante.', 'error');
+        return null;
+      }
+      return App.confirm('Cancelar esta venda e repor o stock dos produtos vendidos?', { dangerous: true, confirmText: 'Cancelar Venda' })
+        .then(function (ok) {
+          if (!ok) return null;
+          var cancelledBy = (window.App && window.App.state.currentUser)
+            ? window.App.state.currentUser.username : null; // v3 — auditoria
+          return window.db.transaction('rw', window.db.sales, window.db.products, window.db.creditTx, function () {
+            var restocks = sale.items.map(function (i) {
+              return window.db.products.get(i.productId).then(function (product) {
+                if (!product) return;
+                return window.db.products.update(i.productId, {
+                  stockQuantity: product.stockQuantity + i.qty,
+                  updatedAt: new Date().toISOString()
+                });
+              });
+            });
+            // v3 — cancelar uma venda fiado anula também o débito na conta do cliente.
+            var creditReversal = sale.paymentMethod === 'Fiado (Cliente)'
+              ? window.db.creditTx
+                  .where('saleId').equals(sale.id)
+                  .and(function (tx) { return tx.type === 'debit'; })
+                  .delete()
+              : Promise.resolve();
+            return Promise.all(restocks).then(function () {
+              return creditReversal.then(function () {
+                return window.db.sales.update(sale.id, {
+                  status: 'cancelled',
+                  cancelledAt: new Date().toISOString(),
+                  cancelledBy: cancelledBy
+                });
+              });
+            });
+          }).then(function () {
+            App.toast('Venda cancelada e stock reposto.', 'success');
+            closeSaleModal();
+            refresh();
+          });
+        });
+    }).catch(function (err) {
+      console.error(err);
+      App.toast('Erro ao cancelar a venda.', 'error');
+    });
+  }
+
+  // -----------------------------------------------------------------------
+  // v4 — Devoluções totais ou parciais de uma venda concluída.
+  // Repõe stock, pode retirar dinheiro do caixa (movimento "devolucao") e,
+  // em vendas fiado, credita o valor na conta-corrente do cliente.
+  // -----------------------------------------------------------------------
+  function onReturnSale() {
+    if (!selectedSale || selectedSale.status !== 'completed') return;
+    var sale = selectedSale;
+    window.db.returns.where('saleId').equals(sale.id).toArray().then(function (previous) {
+      openReturnModal(sale, previous);
+    });
+  }
+
+  function openReturnModal(sale, previousReturns) {
+    function alreadyReturned(productId) {
+      return previousReturns.reduce(function (sum, r) {
+        var it = (r.items || []).find(function (ri) { return ri.productId === productId; });
+        return sum + (it ? it.qty : 0);
+      }, 0);
+    }
+
+    var availableRows = sale.items.map(function (i) {
+      return { item: i, maxQty: i.qty - alreadyReturned(i.productId) };
+    }).filter(function (r) { return r.maxQty > 0; });
+
+    if (availableRows.length === 0) {
+      App.toast('Todos os itens desta venda já foram devolvidos.', 'info');
+      return;
+    }
+
+    var selected = {}; // productId -> qty a devolver
+    availableRows.forEach(function (r) { selected[r.item.productId] = 0; });
+
+    var rowsHtml = availableRows.map(function (r) {
+      var pid = r.item.productId;
+      return '<div class="return-item-row" data-pid="' + pid + '">' +
+        '<div class="cart-item-info">' +
+        '<div class="cart-item-name">' + escapeHtml(r.item.name) + '</div>' +
+        '<div class="cart-item-price">' + App.formatKz(r.item.price) + ' · disponível: ' + r.maxQty + '</div>' +
+        '</div>' +
+        '<div class="cart-item-controls">' +
+        '<button type="button" class="qty-btn" data-step="-1">−</button>' +
+        '<span class="qty-value" data-qty>0</span>' +
+        '<button type="button" class="qty-btn" data-step="1">+</button>' +
+        '</div></div>';
+    }).join('');
+
+    var hasCustomer = !!sale.customerId;
+    var methodOptions =
+      '<option value="Dinheiro">Dinheiro</option>' +
+      '<option value="Multicaixa (TPA)">Multicaixa (TPA)</option>' +
+      '<option value="Express / Transferência">Express / Transferência</option>' +
+      (hasCustomer ? '<option value="Crédito na conta">Crédito na conta do cliente</option>' : '');
+
+    var overlay = document.createElement('div');
+    overlay.className = 'modal-overlay';
+    overlay.innerHTML =
+      '<div class="modal-box return-modal-box">' +
+      '<div class="modal-box-header"><h2>Devolver Itens</h2></div>' +
+      '<p class="card-subtitle">Venda <strong>' + escapeHtml(sale.receiptNumber) + '</strong> · ' + App.formatDateTime(sale.createdAt) + '</p>' +
+      '<div class="return-items-list">' + rowsHtml + '</div>' +
+      '<label class="field-label">Reembolso por</label>' +
+      '<select id="pdv-return-method" class="select-field">' + methodOptions + '</select>' +
+      '<label class="field-label">Motivo (opcional)</label>' +
+      '<input id="pdv-return-reason" type="text" class="input-field" placeholder="Ex.: produto danificado">' +
+      '<p class="card-subtitle" id="pdv-return-total">Total a devolver: ' + App.formatKz(0) + '</p>' +
+      '<button type="button" class="btn btn-danger btn-block btn-lg" data-action="confirm">Confirmar Devolução</button>' +
+      '<button type="button" class="btn btn-ghost btn-block" data-action="cancel">Cancelar</button>' +
+      '</div>';
+    document.body.appendChild(overlay);
+    requestAnimationFrame(function () { overlay.classList.add('modal-visible'); });
+
+    var totalDisplay = overlay.querySelector('#pdv-return-total');
+    var methodSelect = overlay.querySelector('#pdv-return-method');
+    var reasonInput = overlay.querySelector('#pdv-return-reason');
+
+    function renderTotal() {
+      var total = availableRows.reduce(function (sum, r) {
+        return sum + selected[r.item.productId] * r.item.price;
+      }, 0);
+      totalDisplay.textContent = 'Total a devolver: ' + App.formatKz(total);
+      return total;
+    }
+
+    overlay.querySelectorAll('.return-item-row').forEach(function (rowEl) {
+      var pid = Number(rowEl.getAttribute('data-pid'));
+      var rowDef = availableRows.find(function (r) { return r.item.productId === pid; });
+      var qtyEl = rowEl.querySelector('[data-qty]');
+      rowEl.querySelector('[data-step="1"]').addEventListener('click', function () {
+        if (selected[pid] < rowDef.maxQty) {
+          selected[pid] += 1;
+          qtyEl.textContent = selected[pid];
+          renderTotal();
+        }
+      });
+      rowEl.querySelector('[data-step="-1"]').addEventListener('click', function () {
+        if (selected[pid] > 0) {
+          selected[pid] -= 1;
+          qtyEl.textContent = selected[pid];
+          renderTotal();
+        }
+      });
+    });
+
+    function close() {
+      overlay.classList.remove('modal-visible');
+      setTimeout(function () { overlay.remove(); }, 200);
+    }
+    overlay.addEventListener('click', function (e) { if (e.target === overlay) close(); });
+    overlay.querySelector('[data-action="cancel"]').addEventListener('click', close);
+
+    overlay.querySelector('[data-action="confirm"]').addEventListener('click', function () {
+      var method = methodSelect.value;
+      var reason = reasonInput.value.trim();
+      var returnItems = availableRows
+        .filter(function (r) { return selected[r.item.productId] > 0; })
+        .map(function (r) {
+          return { productId: r.item.productId, name: r.item.name, price: r.item.price, qty: selected[r.item.productId] };
+        });
+      if (returnItems.length === 0) {
+        App.toast('Selecione pelo menos um item para devolver.', 'error');
+        return;
+      }
+      var total = returnItems.reduce(function (sum, i) { return sum + i.price * i.qty; }, 0);
+      var userName = (window.App && window.App.state.currentUser)
+        ? window.App.state.currentUser.username : null;
+
+      if (method === 'Dinheiro' && !App.state.activeRegisterSession) {
+        App.confirm('O caixa físico está fechado. A devolução em dinheiro não será registada no caixa. Continuar?', { dangerous: true, confirmText: 'Continuar' })
+          .then(function (ok) { if (ok) processReturn(returnItems, total, method, reason, userName); });
+        return;
+      }
+      processReturn(returnItems, total, method, reason, userName);
+    });
+
+    function processReturn(returnItems, total, method, reason, userName) {
+      var nowIso = new Date().toISOString();
+      window.db.transaction('rw',
+        window.db.returns, window.db.products, window.db.registerMovements, window.db.creditTx,
+        function () {
+          return window.db.returns.add({
+            saleId: sale.id,
+            receiptNumber: sale.receiptNumber,
+            customerId: sale.customerId || null,
+            customerName: sale.customerName || null,
+            items: returnItems,
+            total: total,
+            method: method,
+            reason: reason,
+            userName: userName,
+            createdAt: nowIso
+          }).then(function () {
+            var restocks = returnItems.map(function (i) {
+              return window.db.products.get(i.productId).then(function (product) {
+                if (!product) return;
+                return window.db.products.update(i.productId, {
+                  stockQuantity: product.stockQuantity + i.qty,
+                  updatedAt: nowIso
+                });
+              });
+            });
+            var cashMovement = (method === 'Dinheiro' && App.state.activeRegisterSession)
+              ? window.db.registerMovements.add({
+                  sessionId: App.state.activeRegisterSession.id,
+                  type: 'devolucao',
+                  amount: total,
+                  reason: 'Devolução ' + sale.receiptNumber + (reason ? ' — ' + reason : ''),
+                  userName: userName,
+                  createdAt: nowIso
+                })
+              : Promise.resolve(null);
+            // Reembolso creditado na conta do cliente reduz o saldo devedor.
+            var creditEntry = (method === 'Crédito na conta' && sale.customerId)
+              ? window.db.creditTx.add({
+                  customerId: sale.customerId,
+                  saleId: sale.id,
+                  type: 'payment',
+                  amount: total,
+                  note: 'Devolução ' + sale.receiptNumber,
+                  userName: userName,
+                  createdAt: nowIso
+                })
+              : Promise.resolve(null);
+            return Promise.all(restocks).then(function () {
+              return Promise.all([cashMovement, creditEntry]);
+            });
+          });
+        })
+        .then(function () {
+          App.toast('Devolução registada. Stock reposto.', 'success');
+          if (App.refreshRegisterBadge) App.refreshRegisterBadge();
+          close();
+          closeSaleModal();
+          refresh();
+        })
+        .catch(function (err) {
+          console.error(err);
+          App.toast('Erro ao registar a devolução.', 'error');
+        });
+    }
+    renderTotal();
+  }
+
+  // -----------------------------------------------------------------------
+  // Vendas por Método de Pagamento (reconciliação de TPA / Express)
+  // -----------------------------------------------------------------------
+  function renderPaymentBreakdown() {
+    var sales = filteredSales().filter(function (s) { return s.status === 'completed'; });
+    var groups = { 'Dinheiro': { count: 0, total: 0 }, 'Multicaixa (TPA)': { count: 0, total: 0 }, 'Express / Transferência': { count: 0, total: 0 }, 'Fiado (Cliente)': { count: 0, total: 0 } };
+    sales.forEach(function (s) {
+      var g = groups[s.paymentMethod];
+      if (!g) return; // método desconhecido/legado — ignorado na repartição
+      g.count += 1;
+      g.total += s.total;
+    });
+    els.cashCount.textContent = groups['Dinheiro'].count + (groups['Dinheiro'].count === 1 ? ' venda' : ' vendas');
+    els.cashAmount.textContent = App.formatKz(groups['Dinheiro'].total);
+    els.tpaCount.textContent = groups['Multicaixa (TPA)'].count + (groups['Multicaixa (TPA)'].count === 1 ? ' venda' : ' vendas');
+    els.tpaAmount.textContent = App.formatKz(groups['Multicaixa (TPA)'].total);
+    els.expressCount.textContent = groups['Express / Transferência'].count + (groups['Express / Transferência'].count === 1 ? ' venda' : ' vendas');
+    els.expressAmount.textContent = App.formatKz(groups['Express / Transferência'].total);
+    if (els.fiadoCount) {
+      els.fiadoCount.textContent = groups['Fiado (Cliente)'].count + (groups['Fiado (Cliente)'].count === 1 ? ' venda' : ' vendas');
+      els.fiadoAmount.textContent = App.formatKz(groups['Fiado (Cliente)'].total);
+    }
+  }
+
+  // -----------------------------------------------------------------------
+  // Curva ABC — produtos mais vendidos por quantidade / receita
+  // -----------------------------------------------------------------------
+  var abcSort = 'qty';
+
+  function setAbcSort(sort) {
+    abcSort = sort;
+    els.abcTabQty.classList.toggle('tab-pill-active', sort === 'qty');
+    els.abcTabRevenue.classList.toggle('tab-pill-active', sort === 'revenue');
+    renderAbc();
+  }
+
+  function renderAbc() {
+    var sales = filteredSales().filter(function (s) { return s.status === 'completed'; });
+    var byProduct = {}; // productId -> { name, qty, revenue }
+    sales.forEach(function (s) {
+      s.items.forEach(function (i) {
+        var entry = byProduct[i.productId];
+        if (!entry) {
+          entry = { name: i.name, qty: 0, revenue: 0 };
+          byProduct[i.productId] = entry;
+        }
+        entry.qty += i.qty;
+        entry.revenue += i.price * i.qty;
+      });
+    });
+
+    var list = Object.keys(byProduct).map(function (id) { return byProduct[id]; });
+    list.sort(function (a, b) { return b[abcSort] - a[abcSort]; });
+    list = list.slice(0, 10);
+
+    els.abcList.innerHTML = '';
+    els.abcEmpty.classList.toggle('hidden', list.length !== 0);
+
+    var maxValue = list.length ? list[0][abcSort] : 0;
+
+    list.forEach(function (entry, idx) {
+      var pct = maxValue > 0 ? Math.round((entry[abcSort] / maxValue) * 100) : 0;
+      var row = document.createElement('div');
+      row.className = 'abc-row';
+      row.innerHTML =
+        '<div class="abc-row-rank">' + (idx + 1) + 'º</div>' +
+        '<div class="abc-row-main">' +
+        '<div class="abc-row-name">' + escapeHtml(entry.name) + '</div>' +
+        '<div class="abc-row-bar-wrap"><div class="abc-row-bar" style="width:' + pct + '%"></div></div>' +
+        '</div>' +
+        '<div class="abc-row-value">' + (abcSort === 'qty' ? (entry.qty + ' un.') : App.formatKz(entry.revenue)) + '</div>';
+      els.abcList.appendChild(row);
+    });
+  }
+
+  // -----------------------------------------------------------------------
+  // Exportação CSV do histórico de vendas do período selecionado
+  // -----------------------------------------------------------------------
+  function csvEscape(value) {
+    var str = String(value == null ? '' : value);
+    if (/[",;\n]/.test(str)) {
+      return '"' + str.replace(/"/g, '""') + '"';
+    }
+    return str;
+  }
+
+  function onExportCsv() {
+    var sales = filteredSales();
+    if (sales.length === 0) {
+      App.toast('Não há vendas neste período para exportar.', 'error');
+      return;
+    }
+    var header = ['Recibo', 'Data', 'Estado', 'Método de Pagamento', 'Cliente', 'Operador', 'Subtotal', 'Desconto', 'Total', 'Itens'];
+    var rows = [header.map(csvEscape).join(';')];
+
+    sales.forEach(function (s) {
+      var itemsSummary = s.items.map(function (i) { return i.name + ' x' + i.qty; }).join(' | ');
+      rows.push([
+        s.receiptNumber,
+        App.formatDateTime(s.createdAt),
+        s.status === 'cancelled' ? 'Cancelada' : 'Concluída',
+        s.paymentMethod,
+        s.customerName || '',
+        s.userName || '',
+        s.subtotal,
+        s.discount,
+        s.total,
+        itemsSummary
+      ].map(csvEscape).join(';'));
+    });
+
+    // BOM UTF-8 para o Excel reconhecer acentos corretamente.
+    var csvContent = '\uFEFF' + rows.join('\n');
+    var stamp = new Date().toISOString().slice(0, 10);
+    var filename = 'minipdv-vendas-' + currentPeriod + '-' + stamp + '.csv';
+
+    els.exportCsvBtn.disabled = true;
+    App.saveOrShareFile(filename, csvContent, 'text/csv;charset=utf-8;', 'Histórico de vendas — Mini-PDV Offline')
+      .then(function () {
+        App.toast('CSV exportado com sucesso.', 'success');
+      })
+      .catch(function (err) {
+        console.error(err);
+        App.toast('Erro ao exportar CSV: ' + (err && err.message ? err.message : 'erro desconhecido'), 'error');
+      })
+      .finally(function () {
+        els.exportCsvBtn.disabled = false;
+      });
+  }
+
+  // -----------------------------------------------------------------------
+  // v6 — Exportação do relatório em PDF (gerador próprio: js/pdf.js).
+  // Inclui resumo, repartição por método, top 10 de produtos e o histórico.
+  // -----------------------------------------------------------------------
+  function periodLabelText() {
+    if (currentPeriod === 'today') return 'Hoje';
+    if (currentPeriod === '7d') return 'Últimos 7 dias';
+    return 'Todo o histórico';
+  }
+
+  function onExportPdf() {
+    var sales = filteredSales();
+    if (sales.length === 0) {
+      App.toast('Não há vendas neste período para exportar.', 'error');
+      return;
+    }
+    if (!window.Pdf) {
+      App.toast('Gerador de PDF indisponível.', 'error');
+      return;
+    }
+    els.exportPdfBtn.disabled = true;
+
+    var completed = sales.filter(function (s) { return s.status === 'completed'; });
+    var cancelled = sales.filter(function (s) { return s.status === 'cancelled'; });
+    var totalRevenue = completed.reduce(function (sum, s) { return sum + s.total; }, 0);
+    var totalDiscount = completed.reduce(function (sum, s) { return sum + s.discount; }, 0);
+    var ticket = completed.length ? totalRevenue / completed.length : 0;
+
+    // Repartição por método de pagamento.
+    var byMethod = {};
+    completed.forEach(function (s) {
+      var key = s.paymentMethod || '—';
+      if (!byMethod[key]) byMethod[key] = { count: 0, total: 0 };
+      byMethod[key].count += 1;
+      byMethod[key].total += s.total;
+    });
+    var methodRows = Object.keys(byMethod)
+      .sort(function (a, b) { return byMethod[b].total - byMethod[a].total; })
+      .map(function (name) {
+        return [name, String(byMethod[name].count), App.formatKz(byMethod[name].total)];
+      });
+
+    // Produtos mais vendidos (receita líquida dos descontos de linha).
+    var prodMap = {};
+    completed.forEach(function (s) {
+      (s.items || []).forEach(function (i) {
+        var p = prodMap[i.name] || (prodMap[i.name] = { qty: 0, revenue: 0 });
+        p.qty += i.qty;
+        p.revenue += (i.price * i.qty) - (i.discount || 0);
+      });
+    });
+    var topRows = Object.keys(prodMap)
+      .map(function (name) {
+        return { name: name, qty: prodMap[name].qty, revenue: prodMap[name].revenue };
+      })
+      .sort(function (a, b) { return b.revenue - a.revenue; })
+      .slice(0, 10)
+      .map(function (p, idx) {
+        return [String(idx + 1), p.name, String(p.qty), App.formatKz(p.revenue)];
+      });
+
+    window.getSettings().then(function (settings) {
+      settings = settings || {};
+      var doc = window.Pdf.create({
+        company: settings.companyName || 'NexFatura',
+        meta: [
+          settings.companyAddress,
+          settings.companyNIF ? 'NIF: ' + settings.companyNIF : '',
+          settings.companyPhone ? 'Tel: ' + settings.companyPhone : ''
+        ].filter(Boolean).join('\n'),
+        title: 'Relatório de Vendas',
+        subtitle: 'Período: ' + periodLabelText(),
+        generatedLine: 'Gerado em ' + App.formatDateTime(new Date()),
+        footer: 'NexFatura — Mini-PDV Offline'
+      });
+
+      doc.heading('Resumo do Período');
+      doc.keyValueGrid([
+        ['Vendas concluídas', String(completed.length)],
+        ['Faturação total', App.formatKz(totalRevenue)],
+        ['Ticket médio', App.formatKz(ticket)],
+        ['Descontos concedidos', App.formatKz(totalDiscount)],
+        ['Vendas canceladas', String(cancelled.length)]
+      ]);
+
+      if (methodRows.length) {
+        doc.heading('Repartição por Método de Pagamento');
+        doc.table({
+          cols: [
+            { label: 'Método', w: 3 },
+            { label: 'Vendas', w: 1, align: 'right' },
+            { label: 'Total', w: 2, align: 'right' }
+          ],
+          rows: methodRows
+        });
+      }
+
+      if (topRows.length) {
+        doc.heading('Produtos Mais Vendidos (Top 10)');
+        doc.table({
+          cols: [
+            { label: '#', w: 0.4 },
+            { label: 'Produto', w: 3 },
+            { label: 'Qtd', w: 0.8, align: 'right' },
+            { label: 'Receita', w: 1.6, align: 'right' }
+          ],
+          rows: topRows
+        });
+      }
+
+      doc.heading('Histórico de Vendas');
+      var listRows = sales.slice().reverse().map(function (s) {
+        return [
+          s.receiptNumber || '',
+          App.formatDateTime(s.createdAt),
+          s.status === 'cancelled' ? 'Cancelada' : 'Concluída',
+          s.paymentMethod || '',
+          s.customerName || '',
+          App.formatKz(s.total)
+        ];
+      });
+      doc.table({
+        cols: [
+          { label: 'Recibo', w: 1.6 },
+          { label: 'Data', w: 1.6 },
+          { label: 'Estado', w: 1 },
+          { label: 'Método', w: 1.4 },
+          { label: 'Cliente', w: 1.6 },
+          { label: 'Total', w: 1.2, align: 'right' }
+        ],
+        rows: listRows
+      });
+      doc.note('Total do período: ' + App.formatKz(totalRevenue) +
+        ' · ' + sales.length + ' vendas listadas.');
+
+      var blob = doc.build();
+      var stamp = new Date().toISOString().slice(0, 10);
+      var filename = 'nexfatura-relatorio-' + currentPeriod + '-' + stamp + '.pdf';
+
+      return App.saveOrShareFile(filename, blob, 'application/pdf', 'Relatório de vendas — NexFatura')
+        .then(function () {
+          App.toast('PDF exportado com sucesso.', 'success');
+        });
+    }).catch(function (err) {
+      console.error(err);
+      App.toast('Erro ao exportar PDF: ' + (err && err.message ? err.message : 'erro desconhecido'), 'error');
+    }).finally(function () {
+      els.exportPdfBtn.disabled = false;
+    });
+  }
+
+  // -----------------------------------------------------------------------
+  // v5 — Gráfico de vendas por dia / por semana (SVG puro, sem bibliotecas).
+  // Barras tocáveis: toque mostra data, nº de vendas e total faturado.
+  // -----------------------------------------------------------------------
+  var chartMode = 'daily';       // 'daily' → últimos 14 dias | 'weekly' → últimas 8 semanas
+  var chartSelectedIdx = null;   // barra selecionada (para a linha de detalhe)
+
+  function setChartMode(mode) {
+    chartMode = mode;
+    chartSelectedIdx = null;
+    if (els.chartTabDaily) els.chartTabDaily.classList.toggle('tab-pill-active', mode === 'daily');
+    if (els.chartTabWeekly) els.chartTabWeekly.classList.toggle('tab-pill-active', mode === 'weekly');
+    renderChart();
+  }
+
+  function pad2Chart(n) { return String(n).padStart(2, '0'); }
+
+  function dayKeyOf(d) {
+    return d.getFullYear() + '-' + pad2Chart(d.getMonth() + 1) + '-' + pad2Chart(d.getDate());
+  }
+
+  /** Devolve a segunda-feira (00:00 local) da semana da data indicada. */
+  function startOfWeek(d) {
+    var dow = (d.getDay() + 6) % 7; // 0 = segunda-feira
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate() - dow);
+  }
+
+  /** Formato compacto para as linhas de grelha: 1250 → "1,3k" · 1250000 → "1,3M". */
+  function kzShort(value) {
+    var n = Number(value) || 0;
+    if (n >= 1000000) return (Math.round(n / 100000) / 10).toString().replace('.', ',') + 'M';
+    if (n >= 1000) return (Math.round(n / 100) / 10).toString().replace('.', ',') + 'k';
+    return String(Math.round(n));
+  }
+
+  /** Agrupa as vendas concluídas nos baldes do modo atual (dias ou semanas). */
+  function buildChartBuckets() {
+    var completed = allSales.filter(function (s) { return s.status === 'completed'; });
+    var now = new Date();
+    var buckets = [];
+
+    function pushBucket(map, dateObj, prefixLabel) {
+      var k = dayKeyOf(dateObj);
+      var entry = map[k] || { total: 0, count: 0 };
+      buckets.push({
+        key: k,
+        label: pad2Chart(dateObj.getDate()) + '/' + pad2Chart(dateObj.getMonth() + 1),
+        fullLabel: prefixLabel + pad2Chart(dateObj.getDate()) + '/' + pad2Chart(dateObj.getMonth() + 1) + '/' + dateObj.getFullYear(),
+        total: entry.total,
+        count: entry.count
+      });
+    }
+
+    if (chartMode === 'daily') {
+      var byDay = {};
+      completed.forEach(function (s) {
+        var k = dayKeyOf(new Date(s.createdAt));
+        if (!byDay[k]) byDay[k] = { total: 0, count: 0 };
+        byDay[k].total += s.total;
+        byDay[k].count += 1;
+      });
+      for (var i = 13; i >= 0; i--) {
+        var d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+        pushBucket(byDay, d, 'Dia ');
+      }
+    } else {
+      var byWeek = {};
+      completed.forEach(function (s) {
+        var k = dayKeyOf(startOfWeek(new Date(s.createdAt)));
+        if (!byWeek[k]) byWeek[k] = { total: 0, count: 0 };
+        byWeek[k].total += s.total;
+        byWeek[k].count += 1;
+      });
+      var monday = startOfWeek(now);
+      for (var w = 7; w >= 0; w--) {
+        var ws = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() - 7 * w);
+        pushBucket(byWeek, ws, 'Semana de ');
+      }
+    }
+    return buckets;
+  }
+
+  function renderChart() {
+    if (!els.chartSvg) return;
+    var buckets = buildChartBuckets();
+    var rangeCount = buckets.reduce(function (s, b) { return s + b.count; }, 0);
+    var rangeTotal = buckets.reduce(function (s, b) { return s + b.total; }, 0);
+    var rangeName = chartMode === 'daily' ? 'Últimos 14 dias' : 'Últimas 8 semanas';
+
+    function setInfo(text) {
+      if (els.chartInfo) els.chartInfo.textContent = text;
+    }
+
+    if (rangeCount === 0) {
+      els.chartSvg.innerHTML = '';
+      setInfo('Sem vendas nos ' + rangeName.toLowerCase() + '.');
+      return;
+    }
+
+    // Escala vertical com teto "redondo" (1, 2, 5 × potência de 10).
+    var maxTotal = Math.max.apply(null, buckets.map(function (b) { return b.total; }));
+    var mag = Math.pow(10, Math.floor(Math.log(maxTotal) / Math.log(10)));
+    var niceMax = Math.max(1, Math.ceil(maxTotal / mag) * mag);
+
+    var slotW = chartMode === 'daily' ? 46 : 58;
+    var W = slotW * buckets.length;
+    var H = 200;
+    var padTop = 16;
+    var padBottom = 28;
+    var plotH = H - padTop - padBottom;
+    var barW = Math.round(slotW * 0.55);
+
+    var parts = [];
+    // Grelha horizontal: topo, meio e base com valores compactos.
+    [niceMax, niceMax / 2].forEach(function (v) {
+      var gy = padTop + plotH * (1 - v / niceMax);
+      parts.push('<line class="chart-grid" x1="0" y1="' + gy.toFixed(1) + '" x2="' + W + '" y2="' + gy.toFixed(1) + '"/>');
+      parts.push('<text class="chart-grid-label" x="' + W + '" y="' + (gy - 3).toFixed(1) + '" text-anchor="end">' + kzShort(v) + '</text>');
+    });
+
+    buckets.forEach(function (b, idx) {
+      var cx = idx * slotW + slotW / 2;
+      var ratio = b.total / niceMax;
+      var barH = Math.max(2, Math.round(plotH * ratio));
+      var y = padTop + plotH - barH;
+      var x = Math.round(cx - barW / 2);
+      var selCls = idx === chartSelectedIdx ? ' chart-bar-selected' : '';
+      parts.push(
+        '<g class="chart-bar-group' + selCls + '" data-idx="' + idx + '">' +
+        '<rect class="chart-bar-hit" x="' + (idx * slotW) + '" y="0" width="' + slotW + '" height="' + H + '"/>' +
+        '<rect class="chart-bar" x="' + x + '" y="' + y + '" width="' + barW + '" height="' + barH + '" rx="3"/>' +
+        '<text class="chart-bar-value" x="' + cx + '" y="' + (y - 4) + '" text-anchor="middle">' +
+        (b.count > 0 ? kzShort(b.total) : '') + '</text>' +
+        '<text class="chart-bar-label" x="' + cx + '" y="' + (H - 8) + '" text-anchor="end" ' +
+        'transform="rotate(-40 ' + cx + ' ' + (H - 8) + ')">' + b.label + '</text>' +
+        '</g>'
+      );
+    });
+
+    els.chartSvg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+    els.chartSvg.innerHTML = parts.join('');
+
+    // Interação: toque numa coluna mostra o detalhe daquele dia/semana.
+    els.chartSvg.querySelectorAll('.chart-bar-group').forEach(function (g) {
+      g.addEventListener('click', function () {
+        var idx = Number(g.getAttribute('data-idx'));
+        chartSelectedIdx = idx;
+        els.chartSvg.querySelectorAll('.chart-bar-group').forEach(function (el) {
+          el.classList.toggle('chart-bar-selected', Number(el.getAttribute('data-idx')) === idx);
+        });
+        var b = buckets[idx];
+        setInfo(b.fullLabel + ': ' + b.count + (b.count === 1 ? ' venda · ' : ' vendas · ') + App.formatKz(b.total));
+      });
+    });
+
+    if (chartSelectedIdx !== null && chartSelectedIdx < buckets.length) {
+      var sb = buckets[chartSelectedIdx];
+      setInfo(sb.fullLabel + ': ' + sb.count + (sb.count === 1 ? ' venda · ' : ' vendas · ') + App.formatKz(sb.total));
+    } else {
+      setInfo(rangeName + ': ' + rangeCount + ' vendas · ' + App.formatKz(rangeTotal));
+    }
+  }
+
+  window.Reports = Reports;
+})(window);

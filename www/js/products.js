@@ -1,0 +1,810 @@
+/**
+ * products.js — Mini-PDV Offline
+ * Gestão de Produtos: metric cards, product list with inline express stock
+ * adjustment, and an add/edit modal.
+ */
+(function (window) {
+  'use strict';
+
+  var Products = {};
+  var els = {};
+  var allProducts = [];
+  var allCategories = [];
+  var editingProductId = null; // null = creating new
+  var html5QrCode = null; // Para o scanner no formulário
+  var scannerFlashOn = false; // Estado da lanterna
+  var restockOnly = false; // v4 — filtro "só produtos para reposição"
+
+  Products.init = function () {
+    cacheEls();
+    bindEvents();
+    refresh();
+  };
+
+  Products.onShow = function () {
+    refresh();
+  };
+
+  function cacheEls() {
+    els.totalCount = document.getElementById('products-total-count');
+    els.alertCount = document.getElementById('products-alert-count');
+    els.searchInput = document.getElementById('products-search-input');
+    els.list = document.getElementById('products-list');
+    els.emptyState = document.getElementById('products-empty-state');
+    els.addBtn = document.getElementById('products-add-btn');
+    // v4 — botão de filtro "só reposição" (stock <= mínimo)
+    els.restockBtn = document.getElementById('products-restock-btn');
+
+    els.modal = document.getElementById('product-modal');
+    els.modalTitle = document.getElementById('product-modal-title');
+    els.form = document.getElementById('product-form');
+    els.fieldName = document.getElementById('product-field-name');
+    els.fieldBarcode = document.getElementById('product-field-barcode');
+    els.fieldGenerateBarcode = document.getElementById('product-generate-barcode-btn');
+    els.fieldScanBarcode = document.getElementById('product-scan-barcode-btn');
+    els.fieldCategory = document.getElementById('product-field-category');
+    els.fieldNewCategory = document.getElementById('product-field-new-category');
+    els.fieldPrice = document.getElementById('product-field-price');
+    els.fieldStock = document.getElementById('product-field-stock');
+    els.fieldMinStock = document.getElementById('product-field-minstock');
+    els.modalCloseBtn = document.getElementById('product-modal-close-btn');
+    els.modalDeleteBtn = document.getElementById('product-modal-delete-btn');
+    els.barcodePreview = document.getElementById('product-barcode-preview');
+    els.printLabelBtn = document.getElementById('product-print-label-btn');
+
+    // Scanner UI específico para produtos
+    els.scannerModal = document.getElementById('product-scanner-modal');
+    els.scannerRegion = document.getElementById('product-scanner-region');
+    els.scannerCloseBtn = document.getElementById('product-scanner-close-btn');
+    els.scannerPhotoBtn = document.getElementById('product-scanner-photo-btn');
+    els.scannerFlashBtn = document.getElementById('product-scanner-flash-btn');
+    els.scannerFile = document.getElementById('product-scanner-file');
+  }
+
+  function bindEvents() {
+    els.searchInput.addEventListener('input', renderList);
+    els.addBtn.addEventListener('click', function () { openModal(null); });
+    // v4 — alternar o filtro de reposição
+    if (els.restockBtn) {
+      els.restockBtn.addEventListener('click', function () {
+        restockOnly = !restockOnly;
+        els.restockBtn.classList.toggle('btn-active', restockOnly);
+        renderList();
+      });
+    }
+    els.modalCloseBtn.addEventListener('click', closeModal);
+    els.modal.addEventListener('click', function (e) { if (e.target === els.modal) closeModal(); });
+    els.form.addEventListener('submit', onSubmitForm);
+    els.fieldGenerateBarcode.addEventListener('click', function () {
+      els.fieldBarcode.value = window.generateBarcode();
+      renderBarcodePreview();
+    });
+    els.fieldScanBarcode.addEventListener('click', function () {
+      openProductScanner(function (scannedCode) {
+        els.fieldBarcode.value = scannedCode;
+        renderBarcodePreview();
+        App.toast('Código de barras lido com sucesso!', 'success');
+      });
+    });
+    els.fieldBarcode.addEventListener('input', renderBarcodePreview);
+    els.printLabelBtn.addEventListener('click', onPrintLabel);
+    els.modalDeleteBtn.addEventListener('click', onDeleteProduct);
+
+    // Eventos do scanner de produtos
+    if (els.scannerCloseBtn) {
+      els.scannerCloseBtn.addEventListener('click', closeProductScanner);
+    }
+    if (els.scannerModal) {
+      els.scannerModal.addEventListener('click', function (e) {
+        if (e.target === els.scannerModal) closeProductScanner();
+      });
+    }
+    if (els.scannerPhotoBtn) {
+      els.scannerPhotoBtn.addEventListener('click', function () {
+        if (els.scannerFile) els.scannerFile.click();
+      });
+    }
+    if (els.scannerFlashBtn) {
+      els.scannerFlashBtn.addEventListener('click', toggleFlash);
+    }
+    if (els.scannerFile) {
+      els.scannerFile.addEventListener('change', function(e) {
+        var file = e.target.files && e.target.files[0];
+        if (!file) return;
+        closeProductScanner().then(function() {
+          readBarcodeWithZxing(file, function(scannedCode) {
+            els.fieldBarcode.value = scannedCode;
+            renderBarcodePreview();
+            App.toast('Código lido com sucesso!', 'success');
+          });
+        });
+        els.scannerFile.value = '';
+      });
+    }
+  }
+
+  function refresh() {
+    return Promise.all([
+      window.db.products.orderBy('name').toArray(),
+      window.db.categories.orderBy('name').toArray()
+    ]).then(function (results) {
+      allProducts = results[0];
+      allCategories = results[1];
+      renderMetrics();
+      renderCategorySelect();
+      renderList();
+    });
+  }
+
+  function renderMetrics() {
+    els.totalCount.textContent = allProducts.length;
+    var alerts = allProducts.filter(function (p) { return p.stockQuantity <= (p.minStockThreshold || 0); }).length;
+    els.alertCount.textContent = alerts;
+  }
+
+  function renderCategorySelect() {
+    var current = els.fieldCategory.value;
+    els.fieldCategory.innerHTML = '<option value="">— Nova categoria abaixo —</option>';
+    allCategories.forEach(function (c) {
+      var opt = document.createElement('option');
+      opt.value = c.name;
+      opt.textContent = c.name;
+      els.fieldCategory.appendChild(opt);
+    });
+    if (current) els.fieldCategory.value = current;
+  }
+
+  function renderList() {
+    var query = els.searchInput.value.trim().toLowerCase();
+    var filtered = allProducts.filter(function (p) {
+      // v4 — filtro "só reposição": apenas produtos no limiar de stock mínimo.
+      if (restockOnly && p.stockQuantity > (p.minStockThreshold || 0)) return false;
+      if (!query) return true;
+      return (p.name + ' ' + (p.barcode || '') + ' ' + p.category).toLowerCase().indexOf(query) !== -1;
+    });
+
+    els.list.innerHTML = '';
+    els.emptyState.classList.toggle('hidden', filtered.length !== 0);
+
+    filtered.forEach(function (p) {
+      var isLow = p.stockQuantity <= (p.minStockThreshold || 0);
+      var row = document.createElement('div');
+      row.className = 'product-row';
+      row.innerHTML =
+        '<div class="product-row-main" data-action="edit">' +
+        '<div class="product-row-name">' + escapeHtml(p.name) + (isLow ? ' <span class="tag-low">Stock baixo</span>' : '') + '</div>' +
+        '<div class="product-row-meta">' + escapeHtml(p.barcode || '—') + ' · ' + escapeHtml(p.category || 'Sem categoria') + '</div>' +
+        '<div class="product-row-meta">' + App.formatKz(p.price) + '</div>' +
+        '</div>' +
+        '<div class="product-row-stock-controls">' +
+        '<button type="button" class="qty-btn qty-btn-disc" data-action="label" aria-label="Imprimir etiquetas"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.83z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg></button>' +
+        '<button type="button" class="qty-btn" data-action="dec">−</button>' +
+        '<span class="qty-value">' + p.stockQuantity + '</span>' +
+        '<button type="button" class="qty-btn" data-action="inc">+</button>' +
+        '</div>';
+
+      row.querySelector('[data-action="edit"]').addEventListener('click', function () { openModal(p); });
+      // v4 — impressão rápida de etiquetas a partir da lista
+      row.querySelector('[data-action="label"]').addEventListener('click', function (e) {
+        e.stopPropagation();
+        openLabelQtyModal(p);
+      });
+      row.querySelector('[data-action="dec"]').addEventListener('click', function (e) {
+        e.stopPropagation();
+        adjustStock(p.id, -1);
+      });
+      row.querySelector('[data-action="inc"]').addEventListener('click', function (e) {
+        e.stopPropagation();
+        adjustStock(p.id, 1);
+      });
+      els.list.appendChild(row);
+    });
+  }
+
+  function adjustStock(productId, delta) {
+    window.db.products.get(productId).then(function (product) {
+      if (!product) return;
+      var newStock = product.stockQuantity + delta;
+      if (newStock < 0) newStock = 0;
+      return window.db.products.update(productId, { stockQuantity: newStock, updatedAt: new Date().toISOString() });
+    }).then(refresh).catch(function (err) {
+      console.error(err);
+      App.toast('Erro ao ajustar stock.', 'error');
+    });
+  }
+
+  function escapeHtml(str) {
+    var div = document.createElement('div');
+    div.textContent = str || '';
+    return div.innerHTML;
+  }
+
+  // ================================================================
+  // SCANNER PARA O FORMULÁRIO DE PRODUTOS
+  // ================================================================
+
+ function openProductScanner(onSuccessCallback) {
+  // Usa a função de permissão do App
+  App.startScannerWithPermission(
+    function() {
+      // Permissão concedida - executar o scanner
+      executeProductScanner(onSuccessCallback);
+    },
+    function() {
+      // Permissão negada
+      App.toast('Permissão da câmara negada. Use o botão de gerar código.', 'error');
+    }
+  );
+}
+
+function executeProductScanner(onSuccessCallback) {
+  // Verifica se está em um dispositivo móvel
+  var isMobile = /Android|iPhone|iPad|iPod|BlackBerry|Opera Mini|IEMobile/i.test(navigator.userAgent);
+  
+  // Verifica se o plugin nativo está realmente disponível
+  var hasNativePlugin = window.cordova && 
+                        cordova.plugins && 
+                        cordova.plugins.barcodeScanner &&
+                        typeof cordova.plugins.barcodeScanner.scan === 'function';
+
+  // A) Usa plugin nativo APENAS em dispositivo móvel COM plugin disponível
+  if (isMobile && hasNativePlugin) {
+    console.log('📱 Usando scanner nativo no formulário de produtos');
+    cordova.plugins.barcodeScanner.scan(
+      function (result) {
+        if (!result.cancelled && result.text) {
+          onSuccessCallback(result.text);
+        }
+      },
+      function (error) {
+        console.error('Erro no Scanner Cordova:', error);
+        App.toast('Erro no scanner nativo. Usando alternativa.', 'error');
+        startProductHtml5Scanner(onSuccessCallback);
+      },
+      {
+        prompt: "Posicione o código de barras no centro",
+        formats: "EAN_13,EAN_8,CODE_128,QR_CODE,UPC_A,UPC_E,CODE_39,ITF,CODABAR,CODE_93,DATA_MATRIX,PDF_417",
+        orientation: "portrait",
+        preferFrontCamera: false,
+        showFlipCameraButton: true,
+        showTorchButton: true
+      }
+    );
+    return;
+  }
+
+  // B) Fallback: HTML5/QrCode ou ZXing
+  console.log('🌐 Usando scanner alternativo no formulário de produtos');
+  startProductHtml5Scanner(onSuccessCallback);
+}
+
+  // ================================================================
+  // startProductHtml5Scanner - COM CARREGAMENTO DINÂMICO
+  // ================================================================
+
+  function startProductHtml5Scanner(onSuccessCallback) {
+    if (typeof window.Html5Qrcode !== 'undefined') {
+      console.log('✅ Html5Qrcode disponível');
+      startHtml5QrScanner(onSuccessCallback);
+      return;
+    }
+
+    console.warn('⚠️ Html5Qrcode não encontrado. Tentando carregar de js/...');
+    
+    var script = document.createElement('script');
+    script.src = 'js/html5-qrcode.min.js';
+    script.onload = function() {
+      console.log('✅ Html5Qrcode carregado dinamicamente de js/');
+      if (typeof window.Html5Qrcode !== 'undefined') {
+        startHtml5QrScanner(onSuccessCallback);
+      } else {
+        fallbackToZxing(onSuccessCallback);
+      }
+    };
+    script.onerror = function() {
+      console.error('❌ Falha ao carregar Html5Qrcode de js/');
+      tryLoadHtml5QrFromVendor(onSuccessCallback);
+    };
+    document.head.appendChild(script);
+  }
+
+  function tryLoadHtml5QrFromVendor(onSuccessCallback) {
+    console.warn('⚠️ Tentando carregar de js/vendor/...');
+    var script = document.createElement('script');
+    script.src = 'js/vendor/html5-qrcode.min.js';
+    script.onload = function() {
+      console.log('✅ Html5Qrcode carregado de js/vendor/');
+      if (typeof window.Html5Qrcode !== 'undefined') {
+        startHtml5QrScanner(onSuccessCallback);
+      } else {
+        fallbackToZxing(onSuccessCallback);
+      }
+    };
+    script.onerror = function() {
+      console.error('❌ Falha ao carregar Html5Qrcode de ambos os caminhos');
+      fallbackToZxing(onSuccessCallback);
+    };
+    document.head.appendChild(script);
+  }
+
+  // ================================================================
+  // FALLBACK: Usar ZXing com foto
+  // ================================================================
+
+  function fallbackToZxing(onSuccessCallback) {
+    if (typeof window.ZXing !== 'undefined') {
+      console.log('✅ Usando ZXing como fallback');
+      App.toast('Selecione uma foto com o código de barras.', 'info');
+      if (els.scannerFile) {
+        els.scannerFile.click();
+      } else {
+        App.toast('Seletor de arquivos não disponível.', 'error');
+      }
+      return;
+    }
+
+    App.toast('Scanner não disponível. Use o botão de gerar código.', 'error');
+  }
+
+  // ================================================================
+  // LEITURA DE CÓDIGO COM ZXing
+  // ================================================================
+
+  function readBarcodeWithZxing(file, onSuccessCallback) {
+    if (typeof window.ZXing === 'undefined') {
+      App.toast('Biblioteca de leitura não disponível.', 'error');
+      return;
+    }
+
+    App.toast('A processar imagem...', 'info');
+
+    var reader = new FileReader();
+    reader.onload = function (evt) {
+      var img = new Image();
+      img.onload = function () {
+        try {
+          var codeReader = new window.ZXing.BrowserMultiFormatReader();
+          codeReader.decodeFromImageElement(img)
+            .then(function (result) {
+              var scannedCode = result.getText();
+              onSuccessCallback(scannedCode);
+              App.toast('Código lido com sucesso!', 'success');
+            })
+            .catch(function () {
+              App.toast('Nenhum código reconhecido na imagem.', 'error');
+            });
+        } catch (err) {
+          console.error('Erro ao processar imagem:', err);
+          App.toast('Erro ao processar imagem.', 'error');
+        }
+      };
+      img.src = evt.target.result;
+    };
+    reader.readAsDataURL(file);
+  }
+
+  // ================================================================
+  // LANTERNA (FLASH)
+  // ================================================================
+
+  function toggleFlash() {
+    if (!html5QrCode) {
+      App.toast('Scanner não iniciado.', 'error');
+      return;
+    }
+    
+    scannerFlashOn = !scannerFlashOn;
+    
+    try {
+      if (html5QrCode.torch) {
+        html5QrCode.torch(scannerFlashOn);
+      } else {
+        var track = html5QrCode.getRunningTrack();
+        if (track && track.applyConstraints) {
+          track.applyConstraints({
+            advanced: [{ torch: scannerFlashOn }]
+          }).catch(function() {});
+        }
+      }
+      updateFlashButton();
+    } catch(e) {
+      console.warn('Flash não suportado:', e);
+      App.toast('Lanterna não disponível neste dispositivo.', 'error');
+      scannerFlashOn = false;
+      updateFlashButton();
+    }
+  }
+
+  function updateFlashButton() {
+    if (els.scannerFlashBtn) {
+        els.scannerFlashBtn.textContent = scannerFlashOn ? 'Lanterna ligada' : 'Lanterna desligada';
+      els.scannerFlashBtn.classList.toggle('btn-active', scannerFlashOn);
+    }
+  }
+
+  // ================================================================
+  // startHtml5QrScanner - Com SUPORTE UNIVERSAL (Angola)
+  // ================================================================
+
+  function startHtml5QrScanner(onSuccessCallback) {
+    if (!els.scannerModal) {
+      App.toast('Modal do scanner não encontrado.', 'error');
+      return;
+    }
+
+    var regionElement = document.getElementById('product-scanner-region');
+    if (!regionElement) {
+      App.toast('Elemento da câmara não encontrado.', 'error');
+      return;
+    }
+
+    els.scannerModal.classList.remove('hidden');
+    requestAnimationFrame(function () { 
+      els.scannerModal.classList.add('modal-visible'); 
+    });
+
+    try {
+      if (!html5QrCode) {
+        html5QrCode = new window.Html5Qrcode('product-scanner-region');
+      }
+
+      var config = {
+        fps: 20,
+        qrbox: { width: 320, height: 180 }
+      };
+      
+      // ============================================================
+      // SUPORTE UNIVERSAL - TODOS OS FORMATOS USADOS EM ANGOLA
+      // ============================================================
+      if (window.Html5QrcodeSupportedFormats) {
+        var F = window.Html5QrcodeSupportedFormats;
+        config.formatsToSupport = [
+          // Retalho e Ponto de Venda (Angola)
+          F.EAN_13,      // Principal formato em Angola (prefixo 606)
+          F.EAN_8,       // Produtos com embalagens pequenas
+          F.UPC_A,       // Produtos importados da América do Norte
+          F.UPC_E,       // Versão compacta do UPC
+          
+          // Logística e Armazenamento (Angola)
+          F.CODE_128,    // GS1-128, gestão de inventário
+          F.ITF,         // ITF-14 para caixas de cartão
+          
+          // Padrões Industriais Gerais
+          F.CODE_39,     // Controlo de stock e ativos
+          F.CODE_93,     // Aplicações industriais
+          F.CODABAR,     // Bibliotecas, correios
+          
+          // Códigos 2D (Pagamentos e Faturação em Angola)
+          F.QR_CODE,     // Pagamentos Multicaixa Express, faturas AGT
+          F.DATA_MATRIX, // Indústria farmacêutica, componentes
+          F.PDF_417,     // Documentos, cartões de identidade
+          
+          // Outros formatos
+          F.RSS_14,      // GS1 DataBar (produtos frescos)
+          F.RSS_EXPANDED // GS1 DataBar Expanded
+        ];
+        console.log('📋 Formatos suportados (Angola):', config.formatsToSupport.length);
+      }
+
+      html5QrCode.start(
+        { facingMode: 'environment' },
+        config,
+        function (decodedText) {
+          console.log('🔍 CÓDIGO LIDO COM SUCESSO:', decodedText);
+          
+          try { if (navigator.vibrate) navigator.vibrate(50); } catch(e) {}
+          
+          // Feedback sonoro (beep)
+          try {
+            var ctx = new (window.AudioContext || window.webkitAudioContext)();
+            var osc = ctx.createOscillator();
+            var gain = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.value = 1200;
+            gain.gain.value = 0.1;
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start();
+            setTimeout(function () { 
+              osc.stop(); 
+              ctx.close(); 
+            }, 100);
+          } catch(e) {}
+          
+          closeProductScanner().then(function () {
+            onSuccessCallback(decodedText);
+          }).catch(function () {
+            onSuccessCallback(decodedText);
+          });
+        },
+        function (errorMessage) {
+          console.debug('📷 Frame error (ignorado):', errorMessage);
+        }
+      ).then(function () {
+        console.log('✅ Scanner HTML5 iniciado com sucesso.');
+        scannerFlashOn = false;
+        updateFlashButton();
+        App.toast('Aponte para o código de barras', 'info');
+      }).catch(function (err) {
+        console.warn('❌ Câmara ao vivo indisponível:', err);
+        closeProductScanner();
+        App.toast('Não foi possível aceder à câmara. Use a galeria.', 'error');
+        if (els.scannerFile) els.scannerFile.click();
+      });
+    } catch (err) {
+      console.error('❌ Erro ao iniciar scanner:', err);
+      closeProductScanner();
+      App.toast('Erro ao iniciar scanner. Use a galeria.', 'error');
+      if (els.scannerFile) els.scannerFile.click();
+    }
+  }
+
+  // ================================================================
+  // closeProductScanner - Fecha o scanner
+  // ================================================================
+
+  function closeProductScanner() {
+    return new Promise(function (resolve) {
+      if (scannerFlashOn) {
+        scannerFlashOn = false;
+        updateFlashButton();
+      }
+      
+      if (html5QrCode) {
+        html5QrCode.stop().then(function () {
+          html5QrCode.clear();
+          hideScannerModal();
+          resolve();
+        }).catch(function () {
+          try {
+            html5QrCode.clear();
+          } catch (e) {}
+          hideScannerModal();
+          resolve();
+        });
+      } else {
+        hideScannerModal();
+        resolve();
+      }
+    });
+  }
+
+  function hideScannerModal() {
+    if (els.scannerModal) {
+      els.scannerModal.classList.remove('modal-visible');
+      setTimeout(function () {
+        els.scannerModal.classList.add('hidden');
+      }, 250);
+    }
+  }
+
+  // ================================================================
+  // FIM DO SCANNER
+  // ================================================================
+
+  // -----------------------------------------------------------------------
+  // Add / Edit modal
+  // -----------------------------------------------------------------------
+  function openModal(product) {
+    editingProductId = product ? product.id : null;
+    els.modalTitle.textContent = product ? 'Editar Produto' : 'Novo Produto';
+    els.modalDeleteBtn.classList.toggle('hidden', !product);
+
+    els.fieldName.value = product ? product.name : '';
+    els.fieldBarcode.value = product ? product.barcode : window.generateBarcode();
+    renderCategorySelect();
+    els.fieldCategory.value = product ? product.category : '';
+    els.fieldNewCategory.value = '';
+    els.fieldPrice.value = product ? product.price : '';
+    els.fieldStock.value = product ? product.stockQuantity : 0;
+    els.fieldMinStock.value = product ? (product.minStockThreshold || 0) : 5;
+    renderBarcodePreview();
+
+    els.modal.classList.remove('hidden');
+    requestAnimationFrame(function () { els.modal.classList.add('modal-visible'); });
+  }
+
+  function closeModal() {
+    if (html5QrCode) {
+      closeProductScanner();
+    }
+    els.modal.classList.remove('modal-visible');
+    setTimeout(function () { els.modal.classList.add('hidden'); }, 200);
+    editingProductId = null;
+  }
+
+  function onSubmitForm(e) {
+    e.preventDefault();
+
+    var name = els.fieldName.value.trim();
+    var barcode = els.fieldBarcode.value.trim();
+    var category = (els.fieldNewCategory.value.trim() || els.fieldCategory.value || '').trim();
+    var price = App.parseCurrencyInput(els.fieldPrice.value);
+    var stock = parseInt(els.fieldStock.value, 10);
+    var minStock = parseInt(els.fieldMinStock.value, 10);
+
+    if (!name) { App.toast('Indique o nome do produto.', 'error'); return; }
+    if (!barcode) { App.toast('Indique ou gere um código de barras.', 'error'); return; }
+    if (!category) { App.toast('Selecione ou crie uma categoria.', 'error'); return; }
+    if (isNaN(price) || price < 0) { App.toast('Preço inválido.', 'error'); return; }
+    if (isNaN(stock) || stock < 0) stock = 0;
+    if (isNaN(minStock) || minStock < 0) minStock = 0;
+
+    ensureCategory(category)
+      .then(function () { return checkBarcodeUnique(barcode); })
+      .then(function (isUnique) {
+        if (!isUnique) throw new Error('DUPLICATE_BARCODE');
+        var payload = {
+          name: name,
+          barcode: barcode,
+          category: category,
+          price: price,
+          stockQuantity: stock,
+          minStockThreshold: minStock,
+          updatedAt: new Date().toISOString()
+        };
+        if (editingProductId) {
+          return window.db.products.update(editingProductId, payload);
+        } else {
+          payload.createdAt = new Date().toISOString();
+          return window.db.products.add(payload);
+        }
+      })
+      .then(function () {
+        App.toast(editingProductId ? 'Produto atualizado.' : 'Produto criado.', 'success');
+        closeModal();
+        refresh();
+      })
+      .catch(function (err) {
+        if (err && err.message === 'DUPLICATE_BARCODE') {
+          App.toast('Já existe um produto com esse código de barras.', 'error');
+        } else {
+          console.error(err);
+          App.toast('Erro ao guardar o produto.', 'error');
+        }
+      });
+  }
+
+  function checkBarcodeUnique(barcode) {
+    return window.db.products.where('barcode').equals(barcode).first().then(function (existing) {
+      if (!existing) return true;
+      return editingProductId != null && existing.id === editingProductId;
+    });
+  }
+
+  // -----------------------------------------------------------------------
+  // Pré-visualização e impressão de etiqueta (código de barras via JsBarcode)
+  // -----------------------------------------------------------------------
+  function renderBarcodePreview() {
+    var code = els.fieldBarcode.value.trim();
+    if (!code || typeof window.JsBarcode === 'undefined') {
+      els.barcodePreview.innerHTML = '';
+      return;
+    }
+    try {
+      window.JsBarcode(els.barcodePreview, code, {
+        format: 'CODE128',
+        width: 2,
+        height: 50,
+        fontSize: 13,
+        margin: 6,
+        displayValue: true
+      });
+    } catch (err) {
+      els.barcodePreview.innerHTML = '';
+    }
+  }
+
+  function onPrintLabel() {
+    var name = els.fieldName.value.trim();
+    var code = els.fieldBarcode.value.trim();
+    var price = App.parseCurrencyInput(els.fieldPrice.value);
+    if (!code) { App.toast('Indique ou gere um código de barras primeiro.', 'error'); return; }
+    if (typeof window.JsBarcode === 'undefined') { App.toast('Biblioteca de código de barras indisponível.', 'error'); return; }
+    // v4 — pergunta a quantidade de etiquetas antes de imprimir.
+    openLabelQtyModal({ name: name || 'Produto', price: price, barcode: code });
+  }
+
+  // -----------------------------------------------------------------------
+  // v4 — Impressão de etiquetas em série (quantidade escolhida)
+  // -----------------------------------------------------------------------
+  function openLabelQtyModal(product) {
+    if (typeof window.JsBarcode === 'undefined') {
+      App.toast('Biblioteca de código de barras indisponível.', 'error');
+      return;
+    }
+    var overlay = document.createElement('div');
+    overlay.className = 'modal-overlay';
+    overlay.innerHTML =
+      '<div class="modal-box">' +
+      '<div class="modal-box-header"><h2>Imprimir Etiquetas</h2></div>' +
+      '<p class="card-subtitle">' + escapeHtml(product.name) + (product.price ? ' · ' + App.formatKz(product.price) : '') + '</p>' +
+      '<label class="field-label">Quantidade de etiquetas</label>' +
+      '<input id="product-label-qty" type="number" min="1" max="100" value="6" class="input-field">' +
+      '<button type="button" class="btn btn-primary btn-block btn-lg" data-action="print">Imprimir</button>' +
+      '<button type="button" class="btn btn-ghost btn-block" data-action="cancel">Cancelar</button>' +
+      '</div>';
+    document.body.appendChild(overlay);
+    requestAnimationFrame(function () { overlay.classList.add('modal-visible'); });
+
+    function close() {
+      overlay.classList.remove('modal-visible');
+      setTimeout(function () { overlay.remove(); }, 200);
+    }
+    overlay.addEventListener('click', function (e) { if (e.target === overlay) close(); });
+    overlay.querySelector('[data-action="cancel"]').addEventListener('click', close);
+    overlay.querySelector('[data-action="print"]').addEventListener('click', function () {
+      var qty = parseInt(overlay.querySelector('#product-label-qty').value, 10);
+      if (isNaN(qty) || qty < 1) qty = 1;
+      if (qty > 100) qty = 100;
+      close();
+      printLabelsForProduct(product, qty);
+    });
+    setTimeout(function () {
+      var input = overlay.querySelector('#product-label-qty');
+      try { input.focus(); input.select(); } catch (e) {}
+    }, 250);
+  }
+
+  /** Gera o código de barras (canvas → PNG) e imprime `count` etiquetas em
+   *  série na impressora padrão (ou via impressão do sistema). */
+  function printLabelsForProduct(product, count) {
+    var canvas = document.createElement('canvas');
+    try {
+      window.JsBarcode(canvas, product.barcode, { format: 'CODE128', width: 2, height: 60, fontSize: 14, margin: 8, displayValue: true });
+    } catch (err) {
+      App.toast('Não foi possível gerar o código de barras.', 'error');
+      return;
+    }
+    var barcodeDataUrl = canvas.toDataURL('image/png');
+    var labelText = (product.name || 'Produto') + (product.price ? ('\n' + App.formatKz(product.price)) : '');
+
+    window.getSettings().then(function (settings) {
+      var printerPromise = settings.defaultPrinterId
+        ? window.db.printers.get(settings.defaultPrinterId)
+        : Promise.resolve(null);
+      return printerPromise.then(function (printer) {
+        App.toast('A imprimir ' + count + ' etiqueta' + (count > 1 ? 's' : '') + (printer ? ' em ' + printer.name : ' (sistema)') + '…', 'info');
+        // Imprime em série — cada chamada gera os bytes completos da etiqueta.
+        var chain = Promise.resolve();
+        for (var i = 0; i < count; i++) {
+          chain = chain.then(function () {
+            return window.Printer.print(printer, labelText, { logoDataUrl: barcodeDataUrl, paperWidth: settings.paperWidth });
+          });
+        }
+        return chain;
+      });
+    }).then(function () {
+      App.toast(count + ' etiqueta' + (count > 1 ? 's enviadas' : ' enviada') + ' para impressão.', 'success');
+    }).catch(function (err) {
+      console.error(err);
+      App.toast('Falha ao imprimir etiquetas.', 'error');
+    });
+  }
+
+  function ensureCategory(name) {
+    return window.db.categories.where('name').equals(name).first().then(function (existing) {
+      if (existing) return existing;
+      return window.db.categories.add({ name: name });
+    });
+  }
+
+  function onDeleteProduct() {
+    if (!editingProductId) return;
+    App.confirm('Eliminar este produto? Esta ação não pode ser desfeita.', { dangerous: true, confirmText: 'Eliminar' })
+      .then(function (ok) {
+        if (!ok) return;
+        return window.db.products.delete(editingProductId).then(function () {
+          App.toast('Produto eliminado.', 'success');
+          closeModal();
+          refresh();
+        });
+      })
+      .catch(function (err) {
+        console.error(err);
+        App.toast('Erro ao eliminar produto.', 'error');
+      });
+  }
+
+  window.Products = Products;
+})(window);

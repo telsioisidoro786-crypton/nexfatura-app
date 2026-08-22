@@ -1,0 +1,608 @@
+/**
+ * app.js — Mini-PDV Offline (NexFatura)
+ * Main SPA shell: routing between modules, global state, shared UI helpers
+ * (currency formatting, toasts, confirm dialogs, splash screen handler).
+ */
+(function (window) {
+  'use strict';
+
+  var App = {
+    state: {
+      currentView: 'pdv',
+      activeRegisterSession: null, // populated on init / after open/close
+      currentUser: null,           // v3 — utilizador autenticado { id, username, role }
+      cart: [] // { productId, name, price, qty, stockQuantity }
+    },
+    views: ['pdv', 'products', 'register', 'customers', 'purchases', 'reports', 'settings'], // v4 — vista 'purchases'
+    updateConfig: {
+      manifestUrl: 'https://telsioisidoro786-crypton.github.io/nexfatura-updates/update.json',
+      version: '1.4.0',
+      versionCode: 10400,
+      checkIntervalMs: 24 * 60 * 60 * 1000
+    }
+  };
+
+ // -----------------------------------------------------------------------
+  // Splash Screen Handler
+  // -----------------------------------------------------------------------
+  function hideSplashScreen() {
+    var splash = document.getElementById('app-splash-screen');
+    if (splash) {
+      setTimeout(function () {
+        splash.classList.add('fade-out');
+        setTimeout(function () {
+          if (splash && splash.parentNode) {
+            splash.parentNode.removeChild(splash);
+          }
+        }, 500);
+      }, 1200);
+    }
+  }
+
+  // -----------------------------------------------------------------------
+  // Onboarding Handler
+  // -----------------------------------------------------------------------
+  var currentSlide = 1;
+  var totalSlides = 3;
+
+  function initOnboarding() {
+    var onboardingEl = document.getElementById('app-onboarding');
+    var btnNext = document.getElementById('btn-next-onboarding');
+    var btnSkip = document.getElementById('btn-skip-onboarding');
+
+    if (!onboardingEl) return;
+
+    var hasSeenOnboarding = localStorage.getItem('nexfatura_onboarding_seen');
+    if (hasSeenOnboarding) {
+      onboardingEl.classList.add('hidden');
+      return;
+    }
+
+    onboardingEl.classList.remove('hidden');
+
+    function showSlide(index) {
+      currentSlide = index;
+      document.querySelectorAll('.onboarding-slide').forEach(function (slide) {
+        slide.classList.toggle('active', parseInt(slide.getAttribute('data-slide')) === index);
+      });
+      document.querySelectorAll('.onboarding-dots .dot').forEach(function (dot) {
+        dot.classList.toggle('active', parseInt(dot.getAttribute('data-target')) === index);
+      });
+
+      if (currentSlide === totalSlides) {
+        btnNext.textContent = 'Começar a Usar';
+      } else {
+        btnNext.textContent = 'Próximo';
+      }
+    }
+
+    function finishOnboarding() {
+      localStorage.setItem('nexfatura_onboarding_seen', 'true');
+      onboardingEl.classList.add('hidden');
+    }
+
+    if (btnNext) {
+      btnNext.addEventListener('click', function () {
+        if (currentSlide < totalSlides) {
+          showSlide(currentSlide + 1);
+        } else {
+          finishOnboarding();
+        }
+      });
+    }
+
+    if (btnSkip) {
+      btnSkip.addEventListener('click', finishOnboarding);
+    }
+  }
+
+  // -----------------------------------------------------------------------
+  // Currency (Kwanza)
+  // -----------------------------------------------------------------------
+  App.formatKz = function (value) {
+    var n = Number(value) || 0;
+    var fixed = n.toFixed(2).replace('.', ',');
+    var parts = fixed.split(',');
+    parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    return parts.join(',') + ' Kz';
+  };
+
+  App.parseCurrencyInput = function (str) {
+    if (typeof str === 'number') return str;
+    if (!str) return 0;
+    var cleaned = String(str).replace(/[^\d,.-]/g, '').replace(/\./g, '').replace(',', '.');
+    var n = parseFloat(cleaned);
+    return isNaN(n) ? 0 : n;
+  };
+
+  App.formatDateTime = function (isoString) {
+    var d = new Date(isoString);
+    var dd = String(d.getDate()).padStart(2, '0');
+    var mm = String(d.getMonth() + 1).padStart(2, '0');
+    var yy = d.getFullYear();
+    var hh = String(d.getHours()).padStart(2, '0');
+    var min = String(d.getMinutes()).padStart(2, '0');
+    return dd + '/' + mm + '/' + yy + ' ' + hh + ':' + min;
+  };
+
+  // ================================================================
+  // NOVO: VERIFICAÇÃO DE PERMISSÃO DA CÂMARA (Android)
+  // ================================================================
+  
+  /**
+   * Verifica e solicita permissão da câmara em tempo de execução (Android 6+)
+   * @param {Function} callbackSuccess - Função chamada se a permissão for concedida
+   * @param {Function} callbackError - Função chamada se a permissão for negada (opcional)
+   */
+  App.checkCameraPermission = function(callbackSuccess, callbackError) {
+    // Se não estiver no Cordova/Android, chama o sucesso diretamente (PC/Web)
+    if (!window.cordova || !cordova.plugins || !cordova.plugins.permissions) {
+      console.log('🌐 Sem Cordova/permissões - executando callback diretamente');
+      if (typeof callbackSuccess === 'function') callbackSuccess();
+      return;
+    }
+
+    var permissions = cordova.plugins.permissions;
+
+    // Verificar se a permissão já foi concedida
+    permissions.checkPermission(permissions.CAMERA, function(status) {
+      if (status.hasPermission) {
+        console.log('✅ Permissão da câmara já concedida');
+        if (typeof callbackSuccess === 'function') callbackSuccess();
+      } else {
+        // Solicitar permissão
+        console.log('📱 Solicitando permissão da câmara...');
+        permissions.requestPermission(permissions.CAMERA, function(status) {
+          if (status.hasPermission) {
+            console.log('✅ Permissão da câmara concedida');
+            if (typeof callbackSuccess === 'function') callbackSuccess();
+          } else {
+            console.warn('❌ Permissão da câmara negada');
+            App.toast('A permissão da câmara é necessária para ler códigos de barras.', 'error');
+            if (typeof callbackError === 'function') callbackError();
+          }
+        }, function() {
+          console.error('❌ Erro ao solicitar permissão da câmara');
+          App.toast('Erro ao solicitar permissão de câmara.', 'error');
+          if (typeof callbackError === 'function') callbackError();
+        });
+      }
+    }, function() {
+      // Erro ao verificar permissão - tenta executar mesmo assim
+      console.warn('⚠️ Erro ao verificar permissão - executando callback');
+      if (typeof callbackSuccess === 'function') callbackSuccess();
+    });
+  };
+
+  // ================================================================
+  // NOVO: Função wrapper para iniciar o scanner com verificação
+  // ================================================================
+  
+  /**
+   * Inicia o scanner após verificar permissão da câmara
+   * @param {Function} scannerFunction - Função que inicia o scanner
+   * @param {Function} onError - Função chamada se a permissão for negada (opcional)
+   */
+  App.startScannerWithPermission = function(scannerFunction, onError) {
+    App.checkCameraPermission(
+      function() {
+        // Permissão concedida - executar o scanner
+        if (typeof scannerFunction === 'function') {
+          scannerFunction();
+        }
+      },
+      function() {
+        // Permissão negada - executar callback de erro se existir
+        if (typeof onError === 'function') {
+          onError();
+        }
+      }
+    );
+  };
+
+  // ================================================================
+  // FIM DAS FUNÇÕES DE PERMISSÃO
+  // ================================================================
+
+  // -----------------------------------------------------------------------
+  // Exportação de ficheiros (backup .json, histórico .csv, etc.)
+  // -----------------------------------------------------------------------
+  function isCordovaApp() {
+    return !!window.cordova;
+  }
+
+  /** Garante que o 'deviceready' já disparou antes de usar plugins Cordova. */
+  function waitForDeviceReady() {
+    if (!isCordovaApp()) return Promise.resolve();
+    if (window.cordova.file) return Promise.resolve(); // deviceready já disparou
+    return new Promise(function (resolve) {
+      document.addEventListener('deviceready', function () { resolve(); }, { once: true });
+      setTimeout(resolve, 3000); // salvaguarda
+    });
+  }
+
+  function getAppStorageDirectoryEntry() {
+    var dirUrl = window.cordova.file.externalDataDirectory || window.cordova.file.dataDirectory;
+    if (!dirUrl) return Promise.reject(new Error('Diretório de armazenamento indisponível neste dispositivo.'));
+    return new Promise(function (resolve, reject) {
+      window.resolveLocalFileSystemURL(dirUrl, resolve, function () {
+        reject(new Error('Não foi possível aceder ao armazenamento do dispositivo.'));
+      });
+    });
+  }
+
+  function writeFileToCordova(dirEntry, filename, contents, mimeType) {
+    return new Promise(function (resolve, reject) {
+      dirEntry.getFile(filename, { create: true, exclusive: false }, function (fileEntry) {
+        fileEntry.createWriter(function (writer) {
+          writer.onerror = function () { reject(new Error('Falha ao escrever o ficheiro.')); };
+          writer.onwriteend = function () {
+            writer.onwriteend = function () { resolve(fileEntry); };
+            writer.write(new Blob([contents], { type: mimeType }));
+          };
+          writer.truncate(0);
+        }, function () { reject(new Error('Não foi possível preparar o ficheiro para escrita.')); });
+      }, function () { reject(new Error('Não foi possível criar o ficheiro.')); });
+    });
+  }
+
+  function shareOrOpenFile(fileEntry, mimeType, shareMessage) {
+    var fileUrl = fileEntry.nativeURL || fileEntry.toURL();
+    return new Promise(function (resolve, reject) {
+      if (window.plugins && window.plugins.socialsharing) {
+        window.plugins.socialsharing.shareWithOptions(
+          { message: shareMessage || 'NexFatura', files: [fileUrl] },
+          resolve,
+          reject
+        );
+      } else if (window.cordova && window.cordova.plugins && window.cordova.plugins.fileOpener2) {
+        window.cordova.plugins.fileOpener2.open(fileUrl, mimeType, { success: resolve, error: reject });
+      } else {
+        reject(new Error('NO_SHARE_PLUGIN'));
+      }
+    });
+  }
+
+  function downloadViaBrowser(filename, contents, mimeType) {
+    var blob = new Blob([contents], { type: mimeType });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+  }
+
+  App.saveOrShareFile = function (filename, contents, mimeType, shareMessage) {
+    if (isCordovaApp()) {
+      return waitForDeviceReady()
+        .then(getAppStorageDirectoryEntry)
+        .then(function (dirEntry) { return writeFileToCordova(dirEntry, filename, contents, mimeType); })
+        .then(function (fileEntry) {
+          return shareOrOpenFile(fileEntry, mimeType, shareMessage).catch(function (err) {
+            console.warn('Partilha indisponível; ficheiro gravado localmente.', err);
+            App.toast('Ficheiro gravado no armazenamento da app.', 'info');
+          });
+        });
+    }
+    downloadViaBrowser(filename, contents, mimeType);
+    return Promise.resolve();
+  };
+
+  /**
+   * v3 — Grava um ficheiro silenciosamente (sem abrir a folha de partilha),
+   * numa subpasta indicada, dentro do armazenamento externo da app.
+   * Usado pelo backup automático diário. Em browser dev não faz nada
+   * (resolve false) para não incomodar com downloads automáticos.
+   */
+  App.saveFileSilent = function (subfolder, filename, contents, mimeType) {
+    if (!isCordovaApp() || !window.cordova.file) return Promise.resolve(false);
+    return waitForDeviceReady().then(function () {
+      var baseDirUrl = window.cordova.file.externalDataDirectory || window.cordova.file.dataDirectory;
+      if (!baseDirUrl) throw new Error('Armazenamento indisponível.');
+      return new Promise(function (resolve, reject) {
+        window.resolveLocalFileSystemURL(baseDirUrl, resolve, reject);
+      }).then(function (baseDir) {
+        return new Promise(function (resolve, reject) {
+          baseDir.getDirectory(subfolder, { create: true, exclusive: false }, resolve, reject);
+        });
+      }).then(function (targetDir) {
+        return writeFileToCordova(targetDir, filename, contents, mimeType);
+      }).then(function () { return true; });
+    });
+  };
+
+  // -----------------------------------------------------------------------
+  // Atualizações privadas (APK hospedado no GitHub Pages)
+  // -----------------------------------------------------------------------
+  function isSafeHttpsUrl(value) {
+    try { return new URL(value).protocol === 'https:'; } catch (err) { return false; }
+  }
+
+  function sha256Hex(buffer) {
+    if (!window.crypto || !window.crypto.subtle) {
+      return Promise.reject(new Error('A validação SHA-256 não é suportada neste dispositivo.'));
+    }
+    return window.crypto.subtle.digest('SHA-256', buffer).then(function (hash) {
+      return Array.prototype.map.call(new Uint8Array(hash), function (byte) {
+        return byte.toString(16).padStart(2, '0');
+      }).join('');
+    });
+  }
+
+  function updateStatus(message, kind) {
+    var status = document.getElementById('settings-update-status');
+    if (!status) return;
+    status.textContent = message;
+    status.className = 'update-status update-status-' + (kind || 'neutral');
+  }
+
+  function validUpdate(data) {
+    return data && Number.isInteger(data.versionCode) && data.versionCode > 0 &&
+      typeof data.version === 'string' && typeof data.downloadUrl === 'string' &&
+      typeof data.sha256 === 'string' && /^[a-f0-9]{64}$/i.test(data.sha256) &&
+      isSafeHttpsUrl(data.downloadUrl);
+  }
+
+  App.getAutoUpdateCheck = function () {
+    return localStorage.getItem('nexfatura_auto_update') !== 'false';
+  };
+
+  App.setAutoUpdateCheck = function (enabled) {
+    localStorage.setItem('nexfatura_auto_update', enabled ? 'true' : 'false');
+  };
+
+  App.checkForUpdates = function (showFeedback) {
+    if (!isSafeHttpsUrl(App.updateConfig.manifestUrl)) {
+      return Promise.reject(new Error('O endereço de atualização não é HTTPS.'));
+    }
+    updateStatus('A verificar atualizações…', 'checking');
+    return fetch(App.updateConfig.manifestUrl, { cache: 'no-store' })
+      .then(function (response) {
+        if (!response.ok) throw new Error('Servidor respondeu ' + response.status + '.');
+        return response.json();
+      })
+      .then(function (update) {
+        if (!validUpdate(update)) throw new Error('O manifesto de atualização é inválido.');
+        if (update.versionCode <= App.updateConfig.versionCode) {
+          updateStatus('A aplicação está atualizada.', 'success');
+          if (showFeedback) App.toast('Já está a usar a versão mais recente.', 'success');
+          return null;
+        }
+        updateStatus('Nova versão ' + update.version + ' disponível.', 'available');
+        App.showUpdateDialog(update);
+        return update;
+      })
+      .catch(function (err) {
+        console.error('Falha ao verificar atualizações:', err);
+        updateStatus('Não foi possível verificar atualizações.', 'error');
+        if (showFeedback) App.toast('Não foi possível verificar atualizações.', 'error');
+        throw err;
+      });
+  };
+
+  App.showUpdateDialog = function (update) {
+    var overlay = document.createElement('div');
+    overlay.className = 'modal-overlay';
+    overlay.innerHTML = '<div class="modal-box update-dialog-box">' +
+      '<div class="modal-box-header"><h2>Atualização disponível</h2></div>' +
+      '<p class="update-dialog-version"></p><p class="update-dialog-notes"></p>' +
+      '<div class="update-progress hidden"><div class="update-progress-bar"><span></span></div><p></p></div>' +
+      '<div class="confirm-actions"><button type="button" class="btn btn-ghost" data-action="later">Mais tarde</button>' +
+      '<button type="button" class="btn btn-primary" data-action="install">Baixar e instalar</button></div></div>';
+    overlay.querySelector('.update-dialog-version').textContent = 'Versão ' + update.version + (update.fileSize ? ' • ' + update.fileSize : '');
+    overlay.querySelector('.update-dialog-notes').textContent = Array.isArray(update.changelog) ? update.changelog.join('\n') : 'Uma nova versão está pronta para instalar.';
+    document.body.appendChild(overlay);
+    requestAnimationFrame(function () { overlay.classList.add('modal-visible'); });
+    function close() { overlay.classList.remove('modal-visible'); setTimeout(function () { overlay.remove(); }, 200); }
+    overlay.querySelector('[data-action="later"]').addEventListener('click', close);
+    overlay.querySelector('[data-action="install"]').addEventListener('click', function () { App.downloadAndInstallUpdate(update, overlay); });
+  };
+
+  App.downloadAndInstallUpdate = function (update, overlay) {
+    var button = overlay.querySelector('[data-action="install"]');
+    var progress = overlay.querySelector('.update-progress');
+    var progressText = progress.querySelector('p');
+    button.disabled = true;
+    progress.classList.remove('hidden');
+    progressText.textContent = 'A transferir atualização…';
+    fetch(update.downloadUrl, { cache: 'no-store' })
+      .then(function (response) {
+        if (!response.ok) throw new Error('Não foi possível baixar o APK.');
+        return response.arrayBuffer();
+      })
+      .then(function (buffer) {
+        progressText.textContent = 'A validar o ficheiro…';
+        return sha256Hex(buffer).then(function (actualHash) {
+          if (actualHash.toLowerCase() !== update.sha256.toLowerCase()) throw new Error('A validação SHA-256 falhou.');
+          return buffer;
+        });
+      })
+      .then(function (buffer) {
+        if (!isCordovaApp() || !window.cordova.file || !window.cordova.plugins || !window.cordova.plugins.fileOpener2) {
+          throw new Error('O instalador nativo não está disponível nesta versão da aplicação.');
+        }
+        return getAppStorageDirectoryEntry().then(function (dirEntry) {
+          return writeFileToCordova(dirEntry, 'nexfatura-update.apk', buffer, 'application/vnd.android.package-archive');
+        });
+      })
+      .then(function (fileEntry) {
+        progressText.textContent = 'A abrir o instalador Android…';
+        return new Promise(function (resolve, reject) {
+          window.cordova.plugins.fileOpener2.open(fileEntry.nativeURL || fileEntry.toURL(), 'application/vnd.android.package-archive', { success: resolve, error: reject });
+        });
+      })
+      .then(function () { App.toast('Confirme a instalação no Android.', 'success'); })
+      .catch(function (err) {
+        console.error('Falha ao instalar atualização:', err);
+        progress.classList.add('hidden');
+        button.disabled = false;
+        App.toast(err.message || 'Não foi possível instalar a atualização.', 'error');
+      });
+  };
+
+  // -----------------------------------------------------------------------
+  // Toasts
+  // -----------------------------------------------------------------------
+  App.toast = function (message, type) {
+    var container = document.getElementById('toast-container');
+    if (!container) return;
+    var el = document.createElement('div');
+    el.className = 'toast toast-' + (type || 'info');
+    el.textContent = message;
+    container.appendChild(el);
+    requestAnimationFrame(function () { el.classList.add('toast-visible'); });
+    setTimeout(function () {
+      el.classList.remove('toast-visible');
+      setTimeout(function () { el.remove(); }, 250);
+    }, 2600);
+  };
+
+  // -----------------------------------------------------------------------
+  // Confirm dialog
+  // -----------------------------------------------------------------------
+  App.confirm = function (message, opts) {
+    opts = opts || {};
+    return new Promise(function (resolve) {
+      var overlay = document.createElement('div');
+      overlay.className = 'modal-overlay';
+      overlay.innerHTML =
+        '<div class="confirm-box">' +
+        '<p class="confirm-message"></p>' +
+        '<div class="confirm-actions">' +
+        '<button type="button" class="btn btn-ghost" data-action="cancel">' + (opts.cancelText || 'Cancelar') + '</button>' +
+        '<button type="button" class="btn ' + (opts.dangerous ? 'btn-danger' : 'btn-primary') + '" data-action="confirm">' + (opts.confirmText || 'Confirmar') + '</button>' +
+        '</div></div>';
+      overlay.querySelector('.confirm-message').textContent = message;
+      document.body.appendChild(overlay);
+      requestAnimationFrame(function () { overlay.classList.add('modal-visible'); });
+
+      function close(result) {
+        overlay.classList.remove('modal-visible');
+        setTimeout(function () { overlay.remove(); }, 200);
+        resolve(result);
+      }
+      overlay.addEventListener('click', function (e) {
+        if (e.target === overlay) close(false);
+      });
+      overlay.querySelector('[data-action="cancel"]').addEventListener('click', function () { close(false); });
+      overlay.querySelector('[data-action="confirm"]').addEventListener('click', function () { close(true); });
+    });
+  };
+
+  // -----------------------------------------------------------------------
+  // Router
+  // -----------------------------------------------------------------------
+  App.navigate = function (viewName) {
+    if (App.views.indexOf(viewName) === -1) viewName = 'pdv';
+    // v3 — respeita as permissões do perfil autenticado.
+    if (window.Auth && !window.Auth.canAccess(viewName)) viewName = 'pdv';
+    App.state.currentView = viewName;
+
+    App.views.forEach(function (v) {
+      var section = document.getElementById('view-' + v);
+      if (section) section.classList.toggle('hidden', v !== viewName);
+      var tab = document.querySelector('.tab-btn[data-view="' + v + '"]');
+      if (tab) tab.classList.toggle('tab-active', v === viewName);
+    });
+
+    if (viewName === 'pdv' && window.PDV) window.PDV.onShow();
+    if (viewName === 'products' && window.Products) window.Products.onShow();
+    if (viewName === 'register' && window.Register) window.Register.onShow();
+    if (viewName === 'customers' && window.Customers) window.Customers.onShow();
+    // v4 — vista Compras e Fornecedores
+    if (viewName === 'purchases' && window.Purchases) window.Purchases.onShow();
+    if (viewName === 'reports' && window.Reports) window.Reports.onShow();
+    if (viewName === 'settings' && window.Settings) window.Settings.onShow();
+
+    window.scrollTo(0, 0);
+  };
+
+  // -----------------------------------------------------------------------
+  // Register-session helpers shared across modules
+  // -----------------------------------------------------------------------
+  App.getOpenSession = function () {
+    return window.db.registerSessions.where('status').equals('open').first();
+  };
+
+  App.refreshRegisterBadge = function () {
+    return App.getOpenSession().then(function (session) {
+      App.state.activeRegisterSession = session || null;
+      var badge = document.getElementById('register-status-badge');
+      if (!badge) return session;
+      if (session) {
+        badge.textContent = 'Caixa Aberto';
+        badge.className = 'badge badge-open';
+      } else {
+        badge.textContent = 'Caixa Fechado';
+        badge.className = 'badge badge-closed';
+      }
+      return session;
+    });
+  };
+
+  // -----------------------------------------------------------------------
+  // Init Boot
+  // -----------------------------------------------------------------------
+ function boot() {
+    document.querySelectorAll('.tab-btn').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        App.navigate(btn.getAttribute('data-view'));
+      });
+    });
+
+    window.dbReady.then(function () {
+      return App.refreshRegisterBadge();
+    }).then(function () {
+      if (window.PDV) window.PDV.init();
+      if (window.Products) window.Products.init();
+      if (window.Register) window.Register.init();
+      if (window.Customers) window.Customers.init();
+      // v4 — módulo de Compras e Fornecedores
+      if (window.Purchases) window.Purchases.init();
+      if (window.Reports) window.Reports.init();
+      if (window.Settings) window.Settings.init();
+
+      // Inicializa a verificação/exibição da tela de Onboarding
+      initOnboarding();
+
+      // v3 — Controlo de acesso: mostra o ecrã de bloqueio antes de qualquer uso.
+      if (window.Auth) {
+        window.Auth.init();
+        window.Auth.applyRoleUI();
+      }
+
+      App.navigate('pdv');
+      var lastCheck = Number(localStorage.getItem('nexfatura_update_last_check') || 0);
+      if (App.getAutoUpdateCheck() && Date.now() - lastCheck >= App.updateConfig.checkIntervalMs) {
+        setTimeout(function () {
+          App.checkForUpdates(false).catch(function () {});
+          localStorage.setItem('nexfatura_update_last_check', String(Date.now()));
+        }, 3000);
+      }
+
+      // v3 — Backup automático diário (verificado alguns segundos após o arranque).
+      setTimeout(function () {
+        if (window.Settings && typeof window.Settings.runAutoBackupIfNeeded === 'function') {
+          window.Settings.runAutoBackupIfNeeded().catch(function (err) { console.warn('Auto-backup:', err); });
+        }
+      }, 5000);
+    }).catch(function (err) {
+      console.error(err);
+      App.toast('Erro ao iniciar a aplicação.', 'error');
+    }).finally(function () {
+      // Esconde a tela de carregamento após a inicialização dos módulos
+      hideSplashScreen();
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', boot);
+  } else {
+    boot();
+  }
+
+  window.App = App;
+})(window);

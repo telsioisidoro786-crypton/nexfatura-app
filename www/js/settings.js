@@ -1,0 +1,501 @@
+/**
+ * settings.js — Mini-PDV Offline
+ * Definições: dados da empresa (nome + logótipo, usados no recibo) e
+ * gestão de impressoras térmicas (emparelhamento Bluetooth / USB).
+ */
+(function (window) {
+  'use strict';
+
+  var Settings = {};
+  var els = {};
+  var currentSettings = null;
+  var allPrinters = [];
+  var pendingLogoDataUrl = undefined; // undefined = sem alteração; null = remover
+
+  Settings.init = function () {
+    cacheEls();
+    bindEvents();
+    refresh();
+  };
+
+  Settings.onShow = function () {
+    refresh();
+  };
+
+  function cacheEls() {
+    els.form = document.getElementById('settings-company-form');
+    els.nameInput = document.getElementById('settings-company-name');
+    els.nifInput = document.getElementById('settings-company-nif');
+    els.addressInput = document.getElementById('settings-company-address');
+    els.phoneInput = document.getElementById('settings-company-phone');
+    els.footerInput = document.getElementById('settings-receipt-footer');
+    els.logoInput = document.getElementById('settings-logo-input');
+    els.logoPreviewWrap = document.getElementById('settings-logo-preview-wrap');
+    els.logoPreview = document.getElementById('settings-logo-preview');
+    els.logoRemoveBtn = document.getElementById('settings-logo-remove-btn');
+    els.logoPlaceholder = document.getElementById('settings-logo-placeholder');
+
+    els.expressInput = document.getElementById('settings-payment-express');
+    els.ibanInput = document.getElementById('settings-payment-iban');
+    els.bankNameInput = document.getElementById('settings-payment-bank-name');
+    els.accountHolderInput = document.getElementById('settings-payment-account-holder');
+
+    els.paperWidthRadios = document.querySelectorAll('input[name="settings-paper-width"]');
+
+    els.saveBtn = document.getElementById('settings-save-btn');
+
+    els.printersList = document.getElementById('settings-printers-list');
+    els.printersEmpty = document.getElementById('settings-printers-empty');
+    els.addPrinterBtn = document.getElementById('settings-add-printer-btn');
+
+    els.exportBackupBtn = document.getElementById('settings-export-backup-btn');
+    els.importBackupBtn = document.getElementById('settings-import-backup-btn');
+    els.importBackupInput = document.getElementById('settings-import-backup-input');
+    els.updateCheckBtn = document.getElementById('settings-check-updates-btn');
+    els.autoUpdateToggle = document.getElementById('settings-auto-update-toggle');
+
+    // v3 — backup automático diário
+    els.autoBackupToggle = document.getElementById('settings-auto-backup-toggle');
+    els.autoBackupStatus = document.getElementById('settings-auto-backup-status');
+
+    els.addModal = document.getElementById('printer-add-modal');
+    els.addModalCloseBtn = document.getElementById('printer-add-modal-close-btn');
+    els.chooseStep = document.getElementById('printer-add-choose-step');
+    els.chooseBluetoothBtn = document.getElementById('printer-add-choose-bluetooth');
+    els.chooseUsbBtn = document.getElementById('printer-add-choose-usb');
+    els.scanningStep = document.getElementById('printer-add-scanning-step');
+    els.devicesStep = document.getElementById('printer-add-devices-step');
+    els.devicesList = document.getElementById('printer-add-devices-list');
+    els.nameStep = document.getElementById('printer-add-name-step');
+    els.nameInput2 = document.getElementById('printer-add-name-input');
+    els.nameConfirmBtn = document.getElementById('printer-add-name-confirm-btn');
+  }
+
+  function bindEvents() {
+    els.form.addEventListener('submit', onSaveCompany);
+    els.logoInput.addEventListener('change', onLogoSelected);
+    els.logoRemoveBtn.addEventListener('click', function () {
+      pendingLogoDataUrl = null;
+      renderLogoPreview(null);
+    });
+
+    els.addPrinterBtn.addEventListener('click', openAddPrinterModal);
+    els.addModalCloseBtn.addEventListener('click', closeAddPrinterModal);
+    els.addModal.addEventListener('click', function (e) { if (e.target === els.addModal) closeAddPrinterModal(); });
+    els.chooseBluetoothBtn.addEventListener('click', function () { startScan('bluetooth'); });
+    els.chooseUsbBtn.addEventListener('click', function () { startScan('usb'); });
+    els.nameConfirmBtn.addEventListener('click', confirmAddPrinter);
+
+    els.exportBackupBtn.addEventListener('click', onExportBackup);
+    els.importBackupBtn.addEventListener('click', function () { els.importBackupInput.click(); });
+    els.importBackupInput.addEventListener('change', onImportBackupFileSelected);
+    els.updateCheckBtn.addEventListener('click', function () { App.checkForUpdates(true).catch(function () {}); });
+    els.autoUpdateToggle.addEventListener('change', function () {
+      App.setAutoUpdateCheck(els.autoUpdateToggle.checked);
+      App.toast(els.autoUpdateToggle.checked ? 'Verificação automática ativada.' : 'Verificação automática desativada.', 'info');
+    });
+
+    // v3 — backup automático diário
+    if (els.autoBackupToggle) {
+      els.autoBackupToggle.addEventListener('change', function () {
+        window.db.settings.update(1, { autoBackupEnabled: els.autoBackupToggle.checked })
+          .then(function () {
+            App.toast(els.autoBackupToggle.checked
+              ? 'Backup automático diário ativado.'
+              : 'Backup automático diário desativado.', 'info');
+          })
+          .catch(function (err) { console.error(err); });
+      });
+    }
+  }
+
+  // -----------------------------------------------------------------------
+  // Dados da Empresa
+  // -----------------------------------------------------------------------
+  function refresh() {
+    return Promise.all([
+      window.getSettings(),
+      window.db.printers.toArray()
+    ]).then(function (results) {
+      currentSettings = results[0];
+      allPrinters = results[1];
+      pendingLogoDataUrl = undefined;
+
+      els.nameInput.value = currentSettings.companyName || '';
+      els.nifInput.value = currentSettings.companyNIF || '';
+      els.addressInput.value = currentSettings.companyAddress || '';
+      els.phoneInput.value = currentSettings.companyPhone || '';
+      els.footerInput.value = currentSettings.receiptFooter || '';
+      renderLogoPreview(currentSettings.companyLogo || null);
+
+      els.expressInput.value = currentSettings.paymentExpressNumber || '';
+      els.ibanInput.value = currentSettings.paymentIBAN || '';
+      els.bankNameInput.value = currentSettings.paymentBankName || '';
+      els.accountHolderInput.value = currentSettings.paymentAccountHolder || '';
+
+      var paperWidth = currentSettings.paperWidth || '58';
+      els.paperWidthRadios.forEach(function (r) { r.checked = (r.value === paperWidth); });
+      els.autoUpdateToggle.checked = App.getAutoUpdateCheck();
+      document.getElementById('settings-current-version').textContent = App.updateConfig.version;
+
+      // v3 — estado do backup automático
+      if (els.autoBackupToggle) {
+        els.autoBackupToggle.checked = !!currentSettings.autoBackupEnabled;
+        renderAutoBackupStatus(currentSettings.lastAutoBackupAt);
+      }
+
+      renderPrintersList();
+    });
+  }
+
+  /** v3 — mostra quando correu o último backup automático. */
+  function renderAutoBackupStatus(lastAt) {
+    if (!els.autoBackupStatus) return;
+    if (!lastAt) {
+      els.autoBackupStatus.textContent = 'Ainda não foi efetuado nenhum backup automático.';
+    } else {
+      var next = new Date(new Date(lastAt).getTime() + 24 * 60 * 60 * 1000);
+      els.autoBackupStatus.textContent = 'Último: ' + App.formatDateTime(lastAt) + ' · Próximo: ' + App.formatDateTime(next.toISOString());
+    }
+  }
+
+  /**
+   * v3 — Backup automático diário. Chamado pelo app.js alguns segundos após
+   * o arranque. Grava um JSON completo da base de dados em
+   * <armazenamento-da-app>/backups/ sem abrir a folha de partilha.
+   * Devolve Promise<boolean> — true se gravou, false se não era necessário.
+   */
+  Settings.runAutoBackupIfNeeded = function () {
+    return window.getSettings().then(function (s) {
+      if (!s.autoBackupEnabled) return false;
+      var last = s.lastAutoBackupAt ? new Date(s.lastAutoBackupAt).getTime() : 0;
+      if (Date.now() - last < 24 * 60 * 60 * 1000) return false;
+      return window.exportBackupData().then(function (backup) {
+        var json = JSON.stringify(backup);
+        var stamp = new Date().toISOString().slice(0, 10);
+        var filename = 'nexfatura-auto-' + stamp + '.json';
+        return App.saveFileSilent('backups', filename, json, 'application/json');
+      }).then(function (saved) {
+        // Atualiza o carimbo mesmo que a gravação falhe (ex.: browser dev),
+        // para não repetir a tentativa a cada arranque no mesmo dia.
+        return window.db.settings.update(1, { lastAutoBackupAt: new Date().toISOString() })
+          .then(function () {
+            if (saved === true) App.toast('Backup automático diário efetuado.', 'info');
+            renderAutoBackupStatus(new Date().toISOString());
+            return saved;
+          });
+      });
+    });
+  };
+
+  function renderLogoPreview(dataUrl) {
+    if (dataUrl) {
+      els.logoPreview.src = dataUrl;
+      els.logoPreviewWrap.classList.remove('hidden');
+      els.logoPlaceholder.classList.add('hidden');
+    } else {
+      els.logoPreviewWrap.classList.add('hidden');
+      els.logoPlaceholder.classList.remove('hidden');
+    }
+  }
+
+  function onLogoSelected(e) {
+    var file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      App.toast('Selecione um ficheiro de imagem válido.', 'error');
+      return;
+    }
+
+    var reader = new FileReader();
+    reader.onload = function () {
+      var img = new Image();
+      img.onload = function () {
+        // Redimensiona para no máx. 300x300 (mantendo proporção) para manter
+        // a base de dados local leve.
+        var maxSize = 300;
+        var scale = Math.min(1, maxSize / Math.max(img.width, img.height));
+        var w = Math.round(img.width * scale);
+        var h = Math.round(img.height * scale);
+        var canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        var ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        pendingLogoDataUrl = canvas.toDataURL('image/png');
+        renderLogoPreview(pendingLogoDataUrl);
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function onSaveCompany(e) {
+    e.preventDefault();
+    var paperWidth = '58';
+    els.paperWidthRadios.forEach(function (r) { if (r.checked) paperWidth = r.value; });
+
+    var payload = {
+      companyName: els.nameInput.value.trim() || 'Mini-PDV',
+      companyNIF: els.nifInput.value.trim(),
+      companyAddress: els.addressInput.value.trim(),
+      companyPhone: els.phoneInput.value.trim(),
+      receiptFooter: els.footerInput.value.trim() || 'Obrigado pela preferência! Guarde este talão.',
+      paymentExpressNumber: els.expressInput.value.trim(),
+      paymentIBAN: els.ibanInput.value.trim(),
+      paymentBankName: els.bankNameInput.value.trim(),
+      paymentAccountHolder: els.accountHolderInput.value.trim(),
+      paperWidth: paperWidth
+    };
+    if (pendingLogoDataUrl !== undefined) {
+      payload.companyLogo = pendingLogoDataUrl; // pode ser uma dataURL nova ou null (remover)
+    }
+    window.db.settings.update(1, payload).then(function () {
+      App.toast('Definições guardadas.', 'success');
+      pendingLogoDataUrl = undefined;
+      refresh();
+    }).catch(function (err) {
+      console.error(err);
+      App.toast('Erro ao guardar definições.', 'error');
+    });
+  }
+
+  // -----------------------------------------------------------------------
+  // Impressoras
+  // -----------------------------------------------------------------------
+  function renderPrintersList() {
+    els.printersList.innerHTML = '';
+    els.printersEmpty.classList.toggle('hidden', allPrinters.length !== 0);
+
+    allPrinters.forEach(function (p) {
+      var row = document.createElement('div');
+      row.className = 'printer-row';
+      var typeLabel = p.type === 'bluetooth' ? 'Bluetooth' : 'USB';
+      row.innerHTML =
+        '<div class="printer-row-main">' +
+        '<div class="printer-row-name">' + escapeHtml(p.name) +
+        (p.isDefault ? ' <span class="tag-default">Padrão</span>' : '') + '</div>' +
+        '<div class="printer-row-meta"><span class="tag-conn tag-conn-' + p.type + '">' + typeLabel + '</span></div>' +
+        '</div>' +
+        '<div class="printer-row-actions">' +
+        '<button type="button" class="btn btn-outline btn-sm" data-action="test">Testar</button>' +
+        (p.isDefault ? '' : '<button type="button" class="btn btn-ghost btn-sm" data-action="default">Padrão</button>') +
+        '<button type="button" class="qty-remove" data-action="remove" aria-label="Remover">✕</button>' +
+        '</div>';
+
+      row.querySelector('[data-action="test"]').addEventListener('click', function () { testPrint(p); });
+      var defaultBtn = row.querySelector('[data-action="default"]');
+      if (defaultBtn) defaultBtn.addEventListener('click', function () { setDefaultPrinter(p); });
+      row.querySelector('[data-action="remove"]').addEventListener('click', function () { removePrinter(p); });
+
+      els.printersList.appendChild(row);
+    });
+  }
+
+  function escapeHtml(str) {
+    var div = document.createElement('div');
+    div.textContent = str || '';
+    return div.innerHTML;
+  }
+
+  function testPrint(printer) {
+    App.toast('A enviar impressão de teste…', 'info');
+    var sample =
+      '====================\n' +
+      '   TESTE DE IMPRESSÃO\n' +
+      '====================\n' +
+      (currentSettings.companyName || 'Mini-PDV') + '\n' +
+      'Impressora: ' + printer.name + '\n' +
+      new Date().toLocaleString('pt-PT') + '\n' +
+      '====================\n';
+    window.Printer.print(printer, sample, { logoDataUrl: currentSettings.companyLogo, paperWidth: currentSettings.paperWidth })
+      .then(function () { App.toast('Impressão enviada.', 'success'); })
+      .catch(function (err) {
+        console.error(err);
+        App.toast('Falha ao imprimir: ' + describePrinterError(err), 'error');
+      });
+  }
+
+  function setDefaultPrinter(printer) {
+    var updates = allPrinters.map(function (p) {
+      return window.db.printers.update(p.id, { isDefault: p.id === printer.id });
+    });
+    Promise.all(updates)
+      .then(function () { return window.db.settings.update(1, { defaultPrinterId: printer.id }); })
+      .then(function () {
+        App.toast('Impressora padrão definida.', 'success');
+        refresh();
+      });
+  }
+
+  function removePrinter(printer) {
+    App.confirm('Remover a impressora "' + printer.name + '"?', { dangerous: true, confirmText: 'Remover' })
+      .then(function (ok) {
+        if (!ok) return;
+        return window.db.printers.delete(printer.id).then(function () {
+          if (currentSettings.defaultPrinterId === printer.id) {
+            return window.db.settings.update(1, { defaultPrinterId: null });
+          }
+        });
+      })
+      .then(function () { refresh(); })
+      .catch(function (err) { console.error(err); App.toast('Erro ao remover impressora.', 'error'); });
+  }
+
+  function describePrinterError(err) {
+    var msg = (err && err.message) || String(err);
+    if (msg.indexOf('NO_BLUETOOTH_API') !== -1) return 'Nenhuma API Bluetooth disponível neste dispositivo.';
+    if (msg.indexOf('NO_USB_API') !== -1) return 'Nenhuma API USB disponível neste dispositivo.';
+    return msg;
+  }
+
+  // -----------------------------------------------------------------------
+  // Modal: adicionar impressora
+  // -----------------------------------------------------------------------
+  var pendingDevice = null;
+
+  function openAddPrinterModal() {
+    showStep('choose');
+    els.addModal.classList.remove('hidden');
+    requestAnimationFrame(function () { els.addModal.classList.add('modal-visible'); });
+  }
+
+  function closeAddPrinterModal() {
+    els.addModal.classList.remove('modal-visible');
+    setTimeout(function () { els.addModal.classList.add('hidden'); }, 200);
+    pendingDevice = null;
+  }
+
+  function showStep(step) {
+    els.chooseStep.classList.toggle('hidden', step !== 'choose');
+    els.scanningStep.classList.toggle('hidden', step !== 'scanning');
+    els.devicesStep.classList.toggle('hidden', step !== 'devices');
+    els.nameStep.classList.toggle('hidden', step !== 'name');
+  }
+
+  function startScan(type) {
+    showStep('scanning');
+    var scanFn = type === 'bluetooth' ? window.Printer.scanBluetooth : window.Printer.scanUsb;
+    scanFn()
+      .then(function (devices) {
+        if (!devices || devices.length === 0) {
+          App.toast('Nenhum dispositivo encontrado.', 'error');
+          showStep('choose');
+          return;
+        }
+        renderDevicesList(devices, type);
+        showStep('devices');
+      })
+      .catch(function (err) {
+        console.error(err);
+        App.toast(describePrinterError(err) + (
+          type === 'bluetooth'
+            ? ' Instale o plugin cordova-plugin-bluetooth-serial para suporte Bluetooth clássico.'
+            : ' Verifique se o WebUSB está disponível/ativado.'
+        ), 'error');
+        showStep('choose');
+      });
+  }
+
+  function renderDevicesList(devices, type) {
+    els.devicesList.innerHTML = '';
+    devices.forEach(function (d) {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'device-pick-row';
+      btn.innerHTML = '<span>' + escapeHtml(d.name) + '</span><span class="device-pick-arrow">›</span>';
+      btn.addEventListener('click', function () {
+        pendingDevice = d;
+        pendingDevice.type = type;
+        els.nameInput2.value = d.name;
+        showStep('name');
+      });
+      els.devicesList.appendChild(btn);
+    });
+  }
+
+  function confirmAddPrinter() {
+    if (!pendingDevice) return;
+    var name = els.nameInput2.value.trim() || pendingDevice.name;
+    window.db.printers.add({
+      name: name,
+      type: pendingDevice.type,
+      identifier: pendingDevice.identifier,
+      isDefault: allPrinters.length === 0, // primeira impressora torna-se padrão automaticamente
+      addedAt: new Date().toISOString()
+    }).then(function (id) {
+      if (allPrinters.length === 0) {
+        return window.db.settings.update(1, { defaultPrinterId: id });
+      }
+    }).then(function () {
+      App.toast('Impressora adicionada.', 'success');
+      closeAddPrinterModal();
+      refresh();
+    }).catch(function (err) {
+      console.error(err);
+      App.toast('Erro ao guardar impressora.', 'error');
+    });
+  }
+
+  // -----------------------------------------------------------------------
+  // Cópia de Segurança (Backup / Restauro)
+  // A gravação/partilha do ficheiro é feita pelo helper partilhado
+  // App.saveOrShareFile (ver app.js), que trata da diferença entre correr
+  // num browser normal e correr dentro do .apk empacotado com Cordova.
+  // -----------------------------------------------------------------------
+  function onExportBackup() {
+    els.exportBackupBtn.disabled = true;
+    window.exportBackupData().then(function (backup) {
+      var json = JSON.stringify(backup, null, 2);
+      var stamp = new Date().toISOString().slice(0, 10);
+      var filename = 'minipdv-backup-' + stamp + '.json';
+      return App.saveOrShareFile(filename, json, 'application/json', 'Backup do Mini-PDV Offline');
+    }).then(function () {
+      App.toast('Backup exportado com sucesso.', 'success');
+    }).catch(function (err) {
+      console.error(err);
+      App.toast('Erro ao gerar o backup: ' + (err && err.message ? err.message : 'erro desconhecido'), 'error');
+    }).finally(function () {
+      els.exportBackupBtn.disabled = false;
+    });
+  }
+
+  function onImportBackupFileSelected(e) {
+    var file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+
+    App.confirm(
+      'Importar este ficheiro vai SUBSTITUIR todos os dados atuais (produtos, vendas, caixa, definições e impressoras) pelos dados do backup. Esta ação não pode ser desfeita. Continuar?',
+      { dangerous: true, confirmText: 'Importar e Substituir' }
+    ).then(function (ok) {
+      if (!ok) return;
+      var reader = new FileReader();
+      reader.onload = function () {
+        var backup;
+        try {
+          backup = JSON.parse(reader.result);
+        } catch (err) {
+          App.toast('Ficheiro inválido: não é um JSON válido.', 'error');
+          return;
+        }
+        window.importBackupData(backup).then(function () {
+          App.toast('Backup importado com sucesso. A recarregar a aplicação…', 'success');
+          setTimeout(function () { window.location.reload(); }, 1200);
+        }).catch(function (err) {
+          console.error(err);
+          App.toast('Erro ao importar backup: ' + err.message, 'error');
+        });
+      };
+      reader.onerror = function () {
+        App.toast('Erro ao ler o ficheiro.', 'error');
+      };
+      reader.readAsText(file);
+    });
+  }
+
+  window.Settings = Settings;
+})(window);

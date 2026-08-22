@@ -1,0 +1,935 @@
+/**
+ * pdv.js — NexFatura (Mini-PDV Offline)
+ * Frente de Caixa: pesquisa/scan de produtos, carrinho, checkout num único
+ * bottom sheet, finalização de venda, leitores de código de barras
+ * (câmara nativa Cordova, câmara ao vivo HTML5, ficheiro/foto e pistola física USB/Bluetooth), e
+ * recibo com partilha por WhatsApp / impressão térmica.
+ */
+(function (window) {
+  'use strict';
+
+  var PDV = {};
+  var els = {};
+  var currentCategory = 'Todos';
+  var currentSearch = '';
+  var allProducts = [];
+  var allCategories = [];
+  var lastSale = null;
+
+  // Scanner de câmara e leitor físico (pistola em modo teclado/HID)
+  var html5QrCode = null;
+  var scannerRunning = false;
+  var barcodeBuffer = '';
+  var barcodeTimer = null;
+
+  // v3 — Cliente selecionado para venda fiado
+  var pendingFiadoCustomer = null;
+
+  // -----------------------------------------------------------------------
+  // Init
+  // -----------------------------------------------------------------------
+  PDV.init = function () {
+    cacheEls();
+    bindEvents();
+    bindPhysicalBarcodeScanner();
+    loadCategories().then(loadProducts);
+  };
+
+  PDV.onShow = function () {
+    loadCategories().then(loadProducts);
+    App.refreshRegisterBadge();
+  };
+
+  function cacheEls() {
+    els.searchInput = document.getElementById('pdv-search-input');
+    els.scanBtn = document.getElementById('pdv-scan-btn');
+    els.scanFile = document.getElementById('pdv-scan-file');
+    els.categoryChips = document.getElementById('pdv-category-chips');
+    els.grid = document.getElementById('pdv-product-grid');
+    els.emptyState = document.getElementById('pdv-empty-state');
+
+    els.cartBar = document.getElementById('pdv-cart-bar');
+    els.cartCount = document.getElementById('pdv-cart-count');
+    els.cartTotal = document.getElementById('pdv-cart-total');
+    els.cartViewBtn = document.getElementById('pdv-cart-view-btn');
+
+    els.cartSheet = document.getElementById('pdv-cart-sheet');
+    els.cartItems = document.getElementById('pdv-cart-items');
+    els.cartCloseBtn = document.getElementById('pdv-cart-close-btn');
+    els.cartEmptyMsg = document.getElementById('pdv-cart-empty-msg');
+
+    els.discountInput = document.getElementById('pdv-discount-input');
+    // v4 — tipo de desconto da venda: valor absoluto (Kz) ou percentagem (%)
+    els.discountType = document.getElementById('pdv-discount-type');
+    els.paymentMethod = document.getElementById('pdv-payment-method');
+    els.cashReceived = document.getElementById('pdv-cash-received');
+    els.changeRow = document.getElementById('pdv-change-row');
+    els.changeDisplay = document.getElementById('pdv-change-display');
+    els.subtotalDisplay = document.getElementById('pdv-subtotal-display');
+    els.grandTotalDisplay = document.getElementById('pdv-grandtotal-display');
+    els.finalizeBtn = document.getElementById('pdv-finalize-btn');
+
+    // v3 — venda fiado: linha de escolha de cliente no checkout
+    els.customerRow = document.getElementById('pdv-customer-row');
+    els.customerNameDisplay = document.getElementById('pdv-customer-name');
+    els.customerChooseBtn = document.getElementById('pdv-customer-choose-btn');
+
+    els.scannerModal = document.getElementById('pdv-scanner-modal');
+    els.scannerCloseBtn = document.getElementById('pdv-scanner-close-btn');
+    els.scannerRegion = document.getElementById('pdv-scanner-region');
+    els.scannerPhotoFallbackBtn = document.getElementById('pdv-scanner-photo-fallback-btn');
+
+    els.receiptModal = document.getElementById('pdv-receipt-modal');
+    els.receiptLogo = document.getElementById('pdv-receipt-logo');
+    els.receiptContent = document.getElementById('pdv-receipt-content');
+    els.printBtn = document.getElementById('pdv-print-btn');
+    els.whatsappBtn = document.getElementById('pdv-whatsapp-btn');
+    els.receiptCloseBtn = document.getElementById('pdv-receipt-close-btn');
+    els.newSaleBtn = document.getElementById('pdv-new-sale-btn');
+  }
+
+  function bindEvents() {
+    els.searchInput.addEventListener('input', function () {
+      currentSearch = els.searchInput.value.trim().toLowerCase();
+      renderGrid();
+    });
+
+    els.scanBtn.addEventListener('click', openScanner);
+    els.scanFile.addEventListener('change', handleScanFile);
+    els.scannerCloseBtn.addEventListener('click', closeScanner);
+    els.scannerPhotoFallbackBtn.addEventListener('click', function () {
+      closeScanner();
+      els.scanFile.click();
+    });
+
+    els.cartViewBtn.addEventListener('click', openCartSheet);
+    els.cartCloseBtn.addEventListener('click', closeCartSheet);
+    els.cartSheet.addEventListener('click', function (e) {
+      if (e.target === els.cartSheet) closeCartSheet();
+    });
+
+    els.discountInput.addEventListener('input', renderCartTotals);
+    // v4 — alternância Kz / % no desconto da venda
+    if (els.discountType) {
+      els.discountType.addEventListener('change', renderCartTotals);
+    }
+    els.paymentMethod.addEventListener('change', onPaymentMethodChange);
+    els.cashReceived.addEventListener('input', renderCartTotals);
+    els.finalizeBtn.addEventListener('click', finalizeSale);
+
+    if (els.customerChooseBtn) {
+      els.customerChooseBtn.addEventListener('click', chooseFiadoCustomer);
+    }
+
+    els.receiptCloseBtn.addEventListener('click', closeReceiptModal);
+    els.newSaleBtn.addEventListener('click', function () {
+      closeReceiptModal();
+      App.navigate('pdv');
+    });
+    els.whatsappBtn.addEventListener('click', sendWhatsApp);
+    els.printBtn.addEventListener('click', printReceipt);
+  }
+
+  // -----------------------------------------------------------------------
+  // Leitor físico de código de barras (pistola USB/Bluetooth em modo HID)
+  // -----------------------------------------------------------------------
+  function bindPhysicalBarcodeScanner() {
+    window.addEventListener('keydown', function (e) {
+      if (App.state.currentView !== 'pdv') return;
+      if (document.querySelector('.modal-overlay:not(.hidden)')) return;
+      if (document.activeElement === els.searchInput) return;
+
+      if (e.key === 'Enter') {
+        if (barcodeBuffer.length >= 3) onBarcodeDecoded(barcodeBuffer);
+        barcodeBuffer = '';
+      } else if (e.key && e.key.length === 1) {
+        barcodeBuffer += e.key;
+        clearTimeout(barcodeTimer);
+        barcodeTimer = setTimeout(function () { barcodeBuffer = ''; }, 200);
+      }
+    });
+  }
+
+  // -----------------------------------------------------------------------
+  // Data loading
+  // -----------------------------------------------------------------------
+  function loadCategories() {
+    return window.db.categories.orderBy('name').toArray().then(function (cats) {
+      allCategories = cats;
+      renderCategoryChips();
+    });
+  }
+
+  function loadProducts() {
+    return window.db.products.orderBy('name').toArray().then(function (products) {
+      allProducts = products;
+      renderGrid();
+    });
+  }
+
+  // -----------------------------------------------------------------------
+  // Category chips
+  // -----------------------------------------------------------------------
+  function renderCategoryChips() {
+    var names = ['Todos'].concat(allCategories.map(function (c) { return c.name; }));
+    els.categoryChips.innerHTML = '';
+    names.forEach(function (name) {
+      var chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'chip' + (name === currentCategory ? ' chip-active' : '');
+      chip.textContent = name;
+      chip.addEventListener('click', function () {
+        currentCategory = name;
+        renderCategoryChips();
+        renderGrid();
+      });
+      els.categoryChips.appendChild(chip);
+    });
+  }
+
+  // -----------------------------------------------------------------------
+  // Product grid
+  // -----------------------------------------------------------------------
+  function renderGrid() {
+    var filtered = allProducts.filter(function (p) {
+      var matchesCategory = currentCategory === 'Todos' || p.category === currentCategory;
+      var haystack = (p.name + ' ' + (p.barcode || '')).toLowerCase();
+      var matchesSearch = !currentSearch || haystack.indexOf(currentSearch) !== -1;
+      return matchesCategory && matchesSearch;
+    });
+
+    els.grid.innerHTML = '';
+    els.emptyState.classList.toggle('hidden', filtered.length !== 0);
+
+    filtered.forEach(function (p) {
+      var cartItem = App.state.cart.find(function (i) { return i.productId === p.id; });
+      var qtyInCart = cartItem ? cartItem.qty : 0;
+      var outOfStock = p.stockQuantity <= 0;
+
+      var card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'product-card' + (outOfStock ? ' product-card-disabled' : '');
+      card.disabled = outOfStock;
+
+      card.innerHTML =
+        (qtyInCart > 0 ? '<span class="cart-qty-badge">x' + qtyInCart + '</span>' : '') +
+        '<div class="product-card-name">' + escapeHtml(p.name) + '</div>' +
+        '<div class="product-card-price">' + App.formatKz(p.price) + '</div>' +
+        '<div class="product-card-stock' + (p.stockQuantity <= (p.minStockThreshold || 0) ? ' product-card-stock-low' : '') + '">' +
+        (outOfStock ? 'Esgotado' : 'Stock: ' + p.stockQuantity) + '</div>';
+
+      card.addEventListener('click', function () { addToCart(p); });
+      els.grid.appendChild(card);
+    });
+  }
+
+  function escapeHtml(str) {
+    var div = document.createElement('div');
+    div.textContent = str || '';
+    return div.innerHTML;
+  }
+
+  // -----------------------------------------------------------------------
+  // Leitura de código de barras:
+  // 1. Plugin nativo Cordova (se no dispositivo)
+  // 2. Câmara ao vivo (Html5Qrcode)
+  // 3. Ficheiro/foto (Html5Qrcode com redimensionamento otimizado)
+  // -----------------------------------------------------------------------
+  function openScanner() {
+  // Usa a função de permissão do App
+  App.startScannerWithPermission(
+    function() {
+      // Permissão concedida - executar o scanner
+      executeScanner();
+    },
+    function() {
+      // Permissão negada - mostrar mensagem
+      App.toast('Permissão da câmara negada. Use o botão de foto.', 'error');
+    }
+  );
+}
+
+function executeScanner() {
+  // Verifica se está em um dispositivo móvel
+  var isMobile = /Android|iPhone|iPad|iPod|BlackBerry|Opera Mini|IEMobile/i.test(navigator.userAgent);
+  
+  // Verifica se o plugin nativo está realmente disponível
+  var hasNativePlugin = window.cordova && 
+                        cordova.plugins && 
+                        cordova.plugins.barcodeScanner &&
+                        typeof cordova.plugins.barcodeScanner.scan === 'function';
+
+  // A) Usa plugin nativo APENAS em dispositivo móvel COM plugin disponível
+  if (isMobile && hasNativePlugin) {
+    console.log('📱 Usando scanner nativo');
+    cordova.plugins.barcodeScanner.scan(
+      function (result) {
+        if (!result.cancelled && result.text) {
+          onBarcodeDecoded(result.text);
+        }
+      },
+      function (error) {
+        console.error('Erro no Scanner Cordova:', error);
+        App.toast('Erro no scanner nativo. A usar câmara HTML5.', 'error');
+        startLiveScanner();
+      },
+      {
+        preferFrontCamera: false,
+        showFlipCameraButton: true,
+        showTorchButton: true,
+        torchOn: false,
+        prompt: "Posicione o código de barras dentro da área de leitura",
+        resultDisplayDuration: 500,
+        formats: "EAN_13,EAN_8,CODE_128,QR_CODE,UPC_A,UPC_E",
+        orientation: "portrait",
+        disableAnimations: true,
+        disableSuccessBeep: false
+      }
+    );
+    return;
+  }
+
+  // B) Fallback: HTML5/QrCode
+  console.log('🌐 Usando scanner HTML5');
+  startLiveScanner();
+}
+
+  function startLiveScanner() {
+    if (typeof window.Html5Qrcode === 'undefined') {
+      App.toast('Leitor por câmara indisponível. A usar seleção de foto.', 'error');
+      els.scanFile.click();
+      return;
+    }
+
+    els.scannerModal.classList.remove('hidden');
+    requestAnimationFrame(function () { els.scannerModal.classList.add('modal-visible'); });
+
+    if (!html5QrCode) html5QrCode = new window.Html5Qrcode('pdv-scanner-region');
+
+    var config = { fps: 10, qrbox: { width: 250, height: 140 } };
+    if (window.Html5QrcodeSupportedFormats) {
+      var F = window.Html5QrcodeSupportedFormats;
+      config.formatsToSupport = [F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E, F.CODE_128, F.CODE_39];
+    }
+
+    html5QrCode.start({ facingMode: 'environment' }, config, function (decodedText) {
+      closeScanner();
+      onBarcodeDecoded(decodedText);
+    }, function () { /* ignora falhas de frame individuais durante a leitura */ })
+      .then(function () { scannerRunning = true; })
+      .catch(function (err) {
+        console.warn('Câmara ao vivo indisponível:', err);
+        closeScanner();
+        App.toast('Não foi possível aceder à câmara. A usar seleção de foto.', 'error');
+        els.scanFile.click();
+      });
+  }
+
+  function closeScanner() {
+    if (html5QrCode && scannerRunning) {
+      scannerRunning = false;
+      html5QrCode.stop().then(function () { html5QrCode.clear(); }).catch(function () {});
+    }
+    els.scannerModal.classList.remove('modal-visible');
+    setTimeout(function () { els.scannerModal.classList.add('hidden'); }, 200);
+  }
+
+  // -----------------------------------------------------------------------
+  // CORREÇÃO: handleScanFile com redimensionamento otimizado
+  // -----------------------------------------------------------------------
+  function handleScanFile(e) {
+    var file = e.target.files && e.target.files[0];
+    e.target.value = ''; // Limpa o input para permitir selecionar novamente a mesma foto
+    if (!file) return;
+
+    App.toast('A processar imagem...', 'info');
+
+    // 1. Tenta carregar a imagem num Canvas redimensionado para evitar crash de resolução
+    var reader = new FileReader();
+    reader.onload = function (evt) {
+      var img = new Image();
+      img.onload = function () {
+        var canvas = document.createElement('canvas');
+        var ctx = canvas.getContext('2d');
+
+        // Limita a imagem a um máximo de 1200px para garantir processamento rápido e nítido
+        var maxDim = 1200;
+        var width = img.width;
+        var height = img.height;
+
+        if (width > height) {
+          if (width > maxDim) {
+            height = Math.round((height * maxDim) / width);
+            width = maxDim;
+          }
+        } else {
+          if (height > maxDim) {
+            width = Math.round((width * maxDim) / height);
+            height = maxDim;
+          }
+        }
+
+        canvas.width = width;
+        canvas.height = height;
+        ctx.drawImage(img, 0, 0, width, height);
+
+        // Converter o canvas processado para Blob/File aceitável pelo Html5Qrcode
+        canvas.toBlob(function (blob) {
+          if (!blob) {
+            App.toast('Erro ao otimizar a imagem.', 'error');
+            return;
+          }
+
+          var optimizedFile = new File([blob], "barcode_scan.jpg", { type: "image/jpeg" });
+
+          if (typeof window.Html5Qrcode !== 'undefined') {
+            var tempScanner = new window.Html5Qrcode('pdv-scanner-region');
+            tempScanner.scanFile(optimizedFile, true)
+              .then(function (decodedText) {
+                onBarcodeDecoded(decodedText);
+              })
+              .catch(function (err) {
+                console.warn('Erro na leitura da foto:', err);
+                App.toast('Não foi possível ler o código na foto. Enquadre melhor o código de barras.', 'error');
+              })
+              .finally(function () {
+                tempScanner.clear();
+              });
+          } else {
+            App.toast('Biblioteca de scanner não carregada.', 'error');
+          }
+        }, 'image/jpeg', 0.9);
+      };
+
+      img.onerror = function () {
+        App.toast('Ficheiro de imagem inválido ou corrompido.', 'error');
+      };
+
+      img.src = evt.target.result;
+    };
+
+    reader.readAsDataURL(file);
+  }
+
+  function onBarcodeDecoded(code) {
+    code = String(code).trim();
+    var match = allProducts.find(function (p) { return p.barcode === code; });
+    if (match) {
+      addToCart(match);
+      App.toast('Produto adicionado: ' + match.name, 'success');
+    } else {
+      els.searchInput.value = code;
+      currentSearch = code.toLowerCase();
+      renderGrid();
+      App.toast('Código lido (' + code + ') mas produto não encontrado.', 'error');
+    }
+  }
+
+  // -----------------------------------------------------------------------
+  // Cart
+  // -----------------------------------------------------------------------
+  function playBeep() {
+    try {
+      var ctx = new (window.AudioContext || window.webkitAudioContext)();
+      var osc = ctx.createOscillator();
+      var gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = 1800;
+      gain.gain.value = 0.08;
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      setTimeout(function () { osc.stop(); ctx.close(); }, 90);
+    } catch (e) { /* áudio bloqueado sem interação prévia — ignora silenciosamente */ }
+  }
+
+  function addToCart(product) {
+    var item = App.state.cart.find(function (i) { return i.productId === product.id; });
+    var currentQty = item ? item.qty : 0;
+    if (currentQty + 1 > product.stockQuantity) {
+      App.toast('Stock insuficiente para "' + product.name + '".', 'error');
+      return;
+    }
+    if (item) {
+      item.qty += 1;
+    } else {
+      App.state.cart.push({
+        productId: product.id,
+        barcode: product.barcode,
+        name: product.name,
+        price: product.price,
+        qty: 1,
+        discount: 0,
+        stockQuantity: product.stockQuantity
+      });
+      item = App.state.cart.find(function (i) { return i.productId === product.id; });
+    }
+    playBeep();
+    // v4 — aviso imediato quando a venda aproxima o produto do stock mínimo
+    // ou o esgota por completo (o limiar 0 desativa o aviso).
+    var minThreshold = product.minStockThreshold || 0;
+    if (minThreshold > 0) {
+      var remainingAfter = product.stockQuantity - item.qty;
+      if (remainingAfter <= 0) {
+        App.toast('"' + product.name + '" fica esgotado com esta venda!', 'error');
+      } else if (remainingAfter <= minThreshold) {
+        App.toast('Stock baixo de "' + product.name + '": restam ' + remainingAfter + ' un.', 'info');
+      }
+    }
+    renderGrid();
+    renderCartBar();
+    if (!els.cartSheet.classList.contains('hidden')) renderCartSheet();
+  }
+
+  function changeCartQty(productId, delta) {
+    var item = App.state.cart.find(function (i) { return i.productId === productId; });
+    if (!item) return;
+    var newQty = item.qty + delta;
+    if (newQty <= 0) {
+      App.state.cart = App.state.cart.filter(function (i) { return i.productId !== productId; });
+    } else if (newQty > item.stockQuantity) {
+      App.toast('Stock máximo atingido para "' + item.name + '".', 'error');
+      return;
+    } else {
+      item.qty = newQty;
+    }
+    renderGrid();
+    renderCartBar();
+    renderCartSheet();
+  }
+
+  function removeCartItem(productId) {
+    App.state.cart = App.state.cart.filter(function (i) { return i.productId !== productId; });
+    renderGrid();
+    renderCartBar();
+    renderCartSheet();
+  }
+
+  function cartSubtotal() {
+    return App.state.cart.reduce(function (sum, i) { return sum + i.price * i.qty; }, 0);
+  }
+
+  function cartItemCount() {
+    return App.state.cart.reduce(function (sum, i) { return sum + i.qty; }, 0);
+  }
+
+  function renderCartBar() {
+    var count = cartItemCount();
+    // v4 — a barra mostra o total líquido dos descontos por linha.
+    var lineDiscounts = App.state.cart.reduce(function (sum, i) { return sum + (i.discount || 0); }, 0);
+    els.cartCount.textContent = count + (count === 1 ? ' item' : ' itens');
+    els.cartTotal.textContent = App.formatKz(cartSubtotal() - lineDiscounts);
+    els.cartBar.classList.toggle('hidden', count === 0);
+  }
+
+  // -----------------------------------------------------------------------
+  // Checkout bottom sheet
+  // -----------------------------------------------------------------------
+  function openCartSheet() {
+    if (App.state.cart.length === 0) return;
+    renderCartSheet();
+    els.cartSheet.classList.remove('hidden');
+    requestAnimationFrame(function () { els.cartSheet.classList.add('sheet-visible'); });
+  }
+
+  function closeCartSheet() {
+    els.cartSheet.classList.remove('sheet-visible');
+    setTimeout(function () { els.cartSheet.classList.add('hidden'); }, 200);
+  }
+
+  function renderCartSheet() {
+    els.cartItems.innerHTML = '';
+    els.cartEmptyMsg.classList.toggle('hidden', App.state.cart.length !== 0);
+
+    App.state.cart.forEach(function (item) {
+      var gross = item.price * item.qty;
+      var lineDisc = item.discount || 0;
+      var row = document.createElement('div');
+      row.className = 'cart-item-row';
+      row.innerHTML =
+        '<div class="cart-item-info">' +
+        '<div class="cart-item-name">' + escapeHtml(item.name) + '</div>' +
+        '<div class="cart-item-price">' + App.formatKz(item.price) + ' x ' + item.qty + ' = ' +
+        (lineDisc > 0
+          ? '<span class="cart-item-gross">' + App.formatKz(gross) + '</span> ' + App.formatKz(gross - lineDisc) + ' <span class="cart-item-disc-tag">−' + App.formatKz(lineDisc) + '</span>'
+          : App.formatKz(gross)) +
+        '</div>' +
+        '</div>' +
+        '<div class="cart-item-controls">' +
+        '<button type="button" class="qty-btn qty-btn-disc" data-action="disc" aria-label="Desconto na linha">%</button>' +
+        '<button type="button" class="qty-btn" data-action="dec">−</button>' +
+        '<span class="qty-value">' + item.qty + '</span>' +
+        '<button type="button" class="qty-btn" data-action="inc">+</button>' +
+        '<button type="button" class="qty-remove" data-action="remove" aria-label="Remover">✕</button>' +
+        '</div>';
+      row.querySelector('[data-action="dec"]').addEventListener('click', function () { changeCartQty(item.productId, -1); });
+      row.querySelector('[data-action="inc"]').addEventListener('click', function () { changeCartQty(item.productId, 1); });
+      row.querySelector('[data-action="remove"]').addEventListener('click', function () { removeCartItem(item.productId); });
+      // v4 — desconto por linha
+      row.querySelector('[data-action="disc"]').addEventListener('click', function () { openLineDiscountModal(item); });
+      els.cartItems.appendChild(row);
+    });
+
+    renderCartTotals();
+  }
+
+  function onPaymentMethodChange() {
+    var isCash = els.paymentMethod.value === 'Dinheiro';
+    var isCredit = els.paymentMethod.value === 'Fiado (Cliente)';
+    els.changeRow.classList.toggle('hidden', !isCash);
+    if (!isCash) els.cashReceived.value = '';
+    if (els.customerRow) els.customerRow.classList.toggle('hidden', !isCredit);
+    renderCartTotals();
+  }
+
+  /** v3 — abre o seletor de clientes para a venda fiado. */
+  function chooseFiadoCustomer() {
+    window.Customers.pickCustomer().then(function (customer) {
+      if (customer) {
+        pendingFiadoCustomer = customer;
+        renderCustomerChip();
+      }
+    });
+  }
+
+  function renderCustomerChip() {
+    if (!els.customerNameDisplay) return;
+    els.customerNameDisplay.textContent = pendingFiadoCustomer
+      ? pendingFiadoCustomer.name
+      : 'Toque em «Escolher» para selecionar o cliente.';
+  }
+
+  function renderCartTotals() {
+    var subtotal = cartSubtotal();
+    // v4 — descontos por linha + desconto da venda (valor ou %)
+    var lineDiscounts = App.state.cart.reduce(function (sum, i) { return sum + (i.discount || 0); }, 0);
+    var rawInput = App.parseCurrencyInput(els.discountInput.value);
+    if (rawInput < 0) rawInput = 0;
+    var saleDiscount = rawInput;
+    if (els.discountType && els.discountType.value === 'percent') {
+      saleDiscount = subtotal * (rawInput / 100);
+    }
+    var discount = lineDiscounts + saleDiscount;
+    if (discount > subtotal) discount = subtotal;
+    var total = subtotal - discount;
+
+    els.subtotalDisplay.textContent = App.formatKz(subtotal);
+    els.grandTotalDisplay.textContent = App.formatKz(total);
+
+    if (els.paymentMethod.value === 'Dinheiro') {
+      var received = App.parseCurrencyInput(els.cashReceived.value);
+      var change = received - total;
+      els.changeDisplay.textContent = App.formatKz(change > 0 ? change : 0);
+      els.changeDisplay.classList.toggle('change-negative', change < 0);
+    }
+
+    return { subtotal: subtotal, lineDiscounts: lineDiscounts, saleDiscount: saleDiscount, discount: discount, total: total };
+  }
+
+  // -----------------------------------------------------------------------
+  // v4 — Desconto por linha do carrinho (modal dinâmico)
+  // -----------------------------------------------------------------------
+  function openLineDiscountModal(item) {
+    var gross = item.price * item.qty;
+    var overlay = document.createElement('div');
+    overlay.className = 'modal-overlay';
+    overlay.innerHTML =
+      '<div class="modal-box line-discount-box">' +
+      '<div class="modal-box-header"><h2>Desconto na linha</h2></div>' +
+      '<p class="card-subtitle">' + escapeHtml(item.name) + ' — ' + item.qty + ' × ' + App.formatKz(item.price) + ' = <strong>' + App.formatKz(gross) + '</strong></p>' +
+      '<div class="input-with-button">' +
+      '<input type="text" inputmode="decimal" class="input-field" id="pdv-line-disc-value" placeholder="0">' +
+      '<select id="pdv-line-disc-type" class="select-field"><option value="amount">Kz</option><option value="percent">%</option></select>' +
+      '</div>' +
+      '<p class="card-subtitle" id="pdv-line-disc-preview"></p>' +
+      '<button type="button" class="btn btn-primary btn-block" data-action="apply">Aplicar Desconto</button>' +
+      '<button type="button" class="btn btn-ghost btn-block" data-action="clear">Remover Desconto</button>' +
+      '<button type="button" class="btn btn-ghost btn-block" data-action="cancel">Cancelar</button>' +
+      '</div>';
+    document.body.appendChild(overlay);
+    requestAnimationFrame(function () { overlay.classList.add('modal-visible'); });
+
+    var valueInput = overlay.querySelector('#pdv-line-disc-value');
+    var typeSelect = overlay.querySelector('#pdv-line-disc-type');
+    var preview = overlay.querySelector('#pdv-line-disc-preview');
+
+    function computeAbs() {
+      var v = App.parseCurrencyInput(valueInput.value);
+      if (v < 0) v = 0;
+      return typeSelect.value === 'percent' ? gross * (v / 100) : v;
+    }
+    function renderPreview() {
+      var abs = computeAbs();
+      if (abs > gross) abs = gross;
+      preview.textContent = 'Desconto: ' + App.formatKz(abs) + ' · Linha fica: ' + App.formatKz(gross - abs);
+    }
+    valueInput.addEventListener('input', renderPreview);
+    typeSelect.addEventListener('change', renderPreview);
+
+    function close() {
+      overlay.classList.remove('modal-visible');
+      setTimeout(function () { overlay.remove(); }, 200);
+    }
+    overlay.addEventListener('click', function (e) { if (e.target === overlay) close(); });
+    overlay.querySelector('[data-action="cancel"]').addEventListener('click', close);
+    overlay.querySelector('[data-action="clear"]').addEventListener('click', function () {
+      item.discount = 0;
+      close();
+      renderCartSheet();
+      renderCartBar();
+    });
+    overlay.querySelector('[data-action="apply"]').addEventListener('click', function () {
+      var abs = computeAbs();
+      if (abs <= 0) {
+        App.toast('Indique um valor de desconto.', 'error');
+        return;
+      }
+      if (abs > gross) abs = gross;
+      item.discount = Math.round(abs * 100) / 100;
+      close();
+      renderCartSheet();
+      renderCartBar();
+      App.toast('Desconto aplicado à linha.', 'success');
+    });
+    renderPreview();
+    setTimeout(function () { try { valueInput.focus(); } catch (e) {} }, 250);
+  }
+
+  // -----------------------------------------------------------------------
+  // Finalize sale
+  // -----------------------------------------------------------------------
+  function finalizeSale() {
+    if (App.state.cart.length === 0) {
+      App.toast('O carrinho está vazio.', 'error');
+      return;
+    }
+    if (!App.state.activeRegisterSession) {
+      App.toast('Abra o caixa antes de finalizar uma venda.', 'error');
+      return;
+    }
+
+    var totals = renderCartTotals();
+    if (totals.total < 0) {
+      App.toast('O desconto não pode ser maior que o subtotal.', 'error');
+      return;
+    }
+
+    var paymentMethod = els.paymentMethod.value;
+
+    // v3 — Venda fiado exige cliente. Se ainda não foi escolhido, abre o seletor
+    // e retoma automaticamente a finalização depois da escolha.
+    if (paymentMethod === 'Fiado (Cliente)' && !pendingFiadoCustomer) {
+      window.Customers.pickCustomer().then(function (customer) {
+        if (!customer) {
+          App.toast('Escolha um cliente para vender fiado.', 'error');
+          return;
+        }
+        pendingFiadoCustomer = customer;
+        renderCustomerChip();
+        finalizeSale();
+      });
+      return;
+    }
+
+    var cashReceived = 0;
+    var change = 0;
+    if (paymentMethod === 'Dinheiro') {
+      cashReceived = App.parseCurrencyInput(els.cashReceived.value);
+      if (cashReceived < totals.total) {
+        App.toast('Valor recebido insuficiente para cobrir o total.', 'error');
+        return;
+      }
+      change = cashReceived - totals.total;
+    }
+
+    els.finalizeBtn.disabled = true;
+
+    var saleItems = App.state.cart.map(function (i) {
+      return { productId: i.productId, name: i.name, price: i.price, qty: i.qty, discount: i.discount || 0 }; // v4 — desconto por linha
+    });
+    var sessionId = App.state.activeRegisterSession.id;
+    // v3 — auditoria: quem efetuou a venda
+    var user = App.state.currentUser;
+    var userName = user ? user.username : null;
+
+    window.db.transaction('rw', window.db.sales, window.db.products, window.db.creditTx, function () {
+      return window.db.sales.orderBy('id').count().then(function (count) {
+        var receiptNumber = window.generateReceiptNumber(count + 1);
+        var sale = {
+          receiptNumber: receiptNumber,
+          registerSessionId: sessionId,
+          items: saleItems,
+          subtotal: totals.subtotal,
+          discount: totals.discount,
+          total: totals.total,
+          paymentMethod: paymentMethod,
+          cashReceived: cashReceived,
+          change: change,
+          status: 'completed',
+          createdAt: new Date().toISOString(),
+          // v3 — auditoria e cliente fiado
+          userName: userName,
+          customerId: pendingFiadoCustomer ? pendingFiadoCustomer.id : null,
+          customerName: pendingFiadoCustomer ? pendingFiadoCustomer.name : null
+        };
+        return window.db.sales.add(sale).then(function (saleId) {
+          sale.id = saleId;
+          // v3 — venda fiado regista o débito na conta-corrente do cliente.
+          var creditPromise = (paymentMethod === 'Fiado (Cliente)' && pendingFiadoCustomer)
+            ? window.db.creditTx.add({
+                customerId: pendingFiadoCustomer.id,
+                saleId: saleId,
+                type: 'debit',
+                amount: totals.total,
+                note: '',
+                receiptNumber: receiptNumber,
+                userName: userName,
+                createdAt: new Date().toISOString()
+              })
+            : Promise.resolve(null);
+          return creditPromise.then(function () {
+            var stockUpdates = saleItems.map(function (i) {
+              return window.db.products.get(i.productId).then(function (product) {
+                if (!product) return;
+                var newStock = Math.max(0, product.stockQuantity - i.qty);
+                return window.db.products.update(i.productId, { stockQuantity: newStock, updatedAt: new Date().toISOString() });
+              });
+            });
+            return Promise.all(stockUpdates).then(function () { return sale; });
+          });
+        });
+      });
+    }).then(function (sale) {
+      App.state.cart = [];
+      renderCartBar();
+      closeCartSheet();
+      els.discountInput.value = '';
+      els.cashReceived.value = '';
+      els.paymentMethod.value = 'Dinheiro';
+      onPaymentMethodChange();
+      loadProducts();
+      openReceiptModal(sale);
+      App.toast('Venda finalizada com sucesso!', 'success');
+    }).catch(function (err) {
+      console.error(err);
+      App.toast('Erro ao finalizar a venda: ' + err.message, 'error');
+    }).finally(function () {
+      els.finalizeBtn.disabled = false;
+    });
+  }
+
+  // -----------------------------------------------------------------------
+  // Receipt
+  // -----------------------------------------------------------------------
+  function centerLine(text, width) {
+    text = String(text || '');
+    if (text.length >= width) return text;
+    var pad = Math.floor((width - text.length) / 2);
+    return new Array(pad + 1).join(' ') + text;
+  }
+
+  function buildReceiptText(sale, settings) {
+    settings = settings || {};
+    var cols = (window.Printer && window.Printer.columnsForPaperWidth)
+      ? window.Printer.columnsForPaperWidth(settings.paperWidth)
+      : 32;
+    var rule = new Array(cols + 1).join('=');
+
+    var lines = [];
+    lines.push(rule);
+    lines.push(centerLine(settings.companyName || 'NexFatura', cols));
+    if (settings.companyAddress) lines.push(centerLine(settings.companyAddress, cols));
+    if (settings.companyNIF) lines.push(centerLine('NIF: ' + settings.companyNIF, cols));
+    if (settings.companyPhone) lines.push(centerLine('Tel: ' + settings.companyPhone, cols));
+    lines.push(rule);
+    lines.push('Recibo: ' + sale.receiptNumber);
+    lines.push('Data: ' + App.formatDateTime(sale.createdAt));
+    if (sale.customerName) lines.push('Cliente: ' + sale.customerName);
+    if (sale.userName) lines.push('Operador: ' + sale.userName);
+    if (sale.paymentMethod === 'Fiado (Cliente)') lines.push('*** VENDA A CRÉDITO ***');
+    lines.push(new Array(cols + 1).join('-'));
+    sale.items.forEach(function (i) {
+      lines.push(i.name);
+      // v4 — linhas com desconto mostram o valor líquido e o desconto aplicado.
+      if (i.discount > 0) {
+        lines.push('  ' + i.qty + ' x ' + App.formatKz(i.price) + ' = ' + App.formatKz(i.price * i.qty - i.discount));
+        lines.push('  Desconto linha: -' + App.formatKz(i.discount));
+      } else {
+        lines.push('  ' + i.qty + ' x ' + App.formatKz(i.price) + ' = ' + App.formatKz(i.price * i.qty));
+      }
+    });
+    lines.push(new Array(cols + 1).join('-'));
+    lines.push('Subtotal: ' + App.formatKz(sale.subtotal));
+    if (sale.discount > 0) lines.push('Desconto: -' + App.formatKz(sale.discount));
+    lines.push('TOTAL: ' + App.formatKz(sale.total));
+    lines.push('Pagamento: ' + sale.paymentMethod);
+    if (sale.paymentMethod === 'Dinheiro') {
+      lines.push('Valor recebido: ' + App.formatKz(sale.cashReceived));
+      lines.push('Troco: ' + App.formatKz(sale.change));
+    } else if (sale.paymentMethod === 'Express / Transferência') {
+      if (settings.paymentExpressNumber) lines.push('Express: ' + settings.paymentExpressNumber);
+      if (settings.paymentBankName) lines.push('Banco: ' + settings.paymentBankName);
+      if (settings.paymentIBAN) lines.push('IBAN: ' + settings.paymentIBAN);
+      if (settings.paymentAccountHolder) lines.push('Titular: ' + settings.paymentAccountHolder);
+    }
+    lines.push(rule);
+    lines.push(centerLine(settings.receiptFooter || 'Obrigado pela preferência!', cols));
+    lines.push(rule);
+    return lines.join('\n');
+  }
+
+  function openReceiptModal(sale) {
+    lastSale = sale;
+    window.getSettings().then(function (settings) {
+      if (settings.companyLogo) {
+        els.receiptLogo.src = settings.companyLogo;
+        els.receiptLogo.classList.remove('hidden');
+      } else {
+        els.receiptLogo.classList.add('hidden');
+      }
+      els.receiptContent.textContent = buildReceiptText(sale, settings);
+      els.receiptModal.classList.remove('hidden');
+      requestAnimationFrame(function () { els.receiptModal.classList.add('modal-visible'); });
+    });
+  }
+
+  function closeReceiptModal() {
+    els.receiptModal.classList.remove('modal-visible');
+    setTimeout(function () { els.receiptModal.classList.add('hidden'); }, 200);
+  }
+
+  function printReceipt() {
+    if (!lastSale) return;
+    window.getSettings().then(function (settings) {
+      var text = buildReceiptText(lastSale, settings);
+      var printerPromise = settings.defaultPrinterId
+        ? window.db.printers.get(settings.defaultPrinterId)
+        : Promise.resolve(null);
+
+      return printerPromise.then(function (printer) {
+        App.toast(printer ? 'A enviar para ' + printer.name + '…' : 'Sem impressora padrão — a abrir impressão do sistema…', 'info');
+        return window.Printer.print(printer, text, { logoDataUrl: settings.companyLogo, paperWidth: settings.paperWidth });
+      });
+    }).then(function () {
+      App.toast('Recibo enviado para impressão.', 'success');
+    }).catch(function (err) {
+      console.error(err);
+      App.toast('Falha ao imprimir. Verifique a impressora em Definições.', 'error');
+    });
+  }
+
+  function sendWhatsApp() {
+    if (!lastSale) return;
+    window.getSettings().then(function (settings) {
+      var text = encodeURIComponent(buildReceiptText(lastSale, settings));
+      var url = 'https://wa.me/?text=' + text;
+      if (window.cordova && window.cordova.InAppBrowser) {
+        window.cordova.InAppBrowser.open(url, '_system');
+      } else {
+        window.open(url, '_system');
+      }
+    });
+  }
+
+  window.PDV = PDV;
+})(window);

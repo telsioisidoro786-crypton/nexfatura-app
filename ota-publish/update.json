@@ -1,0 +1,14 @@
+{
+  "version": "1.4.0",
+  "versionCode": 10400,
+  "releaseDate": "2026-08-22",
+  "downloadUrl": "https://telsioisidoro786-crypton.github.io/nexfatura-updates/apks/nexfatura-1.4.0.apk",
+  "sha256": "4a7517e2d91f37ff279f83aa842fe1364c51e101cab4ac6ff1b920424a169e96",
+  "fileSize": "4.02 MB",
+  "changelog": [
+    "Novo: exportar o Relatório de Vendas em PDF (botão «Exportar PDF» junto ao CSV)",
+    "O PDF inclui resumo do período, repartição por método de pagamento, top 10 de produtos e histórico completo de vendas",
+    "Cabeçalho com nome, endereço, NIF e telefone da loja (Definições) e rodapé numerado em todas as páginas",
+    "Gerador de PDF próprio — continua 100% offline, sem bibliotecas externas"
+  ]
+}
