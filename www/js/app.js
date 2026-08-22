@@ -16,8 +16,8 @@
     views: ['pdv', 'products', 'register', 'customers', 'purchases', 'reports', 'settings'], // v4 — vista 'purchases'
     updateConfig: {
       manifestUrl: 'https://telsioisidoro786-crypton.github.io/nexfatura-updates/update.json',
-      version: '1.4.0',
-      versionCode: 10400,
+  version: '1.4.1',
+  versionCode: 10401,
       checkIntervalMs: 24 * 60 * 60 * 1000
     }
   };

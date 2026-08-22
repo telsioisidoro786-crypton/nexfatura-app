@@ -57,6 +57,7 @@
     // v3 — backup automático diário
     els.autoBackupToggle = document.getElementById('settings-auto-backup-toggle');
     els.autoBackupStatus = document.getElementById('settings-auto-backup-status');
+  els.backupShareStatus = document.getElementById('settings-backup-share-status'); // v1.4.1
 
     els.addModal = document.getElementById('printer-add-modal');
     els.addModalCloseBtn = document.getElementById('printer-add-modal-close-btn');
@@ -142,6 +143,7 @@
       if (els.autoBackupToggle) {
         els.autoBackupToggle.checked = !!currentSettings.autoBackupEnabled;
         renderAutoBackupStatus(currentSettings.lastAutoBackupAt);
+        renderBackupShareStatus(currentSettings.lastBackupSharedAt); // v1.4.1
       }
 
       renderPrintersList();
@@ -156,6 +158,32 @@
     } else {
       var next = new Date(new Date(lastAt).getTime() + 24 * 60 * 60 * 1000);
       els.autoBackupStatus.textContent = 'Último: ' + App.formatDateTime(lastAt) + ' · Próximo: ' + App.formatDateTime(next.toISOString());
+    }
+  }
+
+  /**
+   * v1.4.1 — Estado do último backup enviado para FORA do telefone
+   * (partilha por WhatsApp/e-mail/etc. via «Exportar Backup»).
+   * O backup automático fica só no aparelho; se este se perder,
+   * apenas os ficheiros partilhados servem de recuperação.
+   * Aviso em vermelho quando nunca foi enviado ou já passaram 7+ dias.
+   */
+  var BACKUP_SHARE_WARN_MS = 7 * 24 * 60 * 60 * 1000;
+
+  function renderBackupShareStatus(sharedAt) {
+    if (!els.backupShareStatus) return;
+    if (!sharedAt) {
+      els.backupShareStatus.textContent = 'Aviso: ainda não enviou nenhum backup para fora do telefone.';
+      els.backupShareStatus.style.color = 'var(--color-danger)';
+      return;
+    }
+    var days = Math.floor((Date.now() - new Date(sharedAt).getTime()) / (24 * 60 * 60 * 1000));
+    if (days >= 7) {
+      els.backupShareStatus.textContent = 'Aviso: há ' + days + ' dias que não envia um backup para fora do telefone.';
+      els.backupShareStatus.style.color = 'var(--color-danger)';
+    } else {
+      els.backupShareStatus.textContent = 'Último envio para fora do telefone: ' + App.formatDateTime(sharedAt) + '.';
+      els.backupShareStatus.style.color = '';
     }
   }
 
@@ -454,7 +482,12 @@
       var filename = 'minipdv-backup-' + stamp + '.json';
       return App.saveOrShareFile(filename, json, 'application/json', 'Backup do Mini-PDV Offline');
     }).then(function () {
-      App.toast('Backup exportado com sucesso.', 'success');
+      // v1.4.1 — regista quando o backup saiu do telefone, para o aviso de segurança.
+      var sharedAt = new Date().toISOString();
+      return window.db.settings.update(1, { lastBackupSharedAt: sharedAt }).then(function () {
+        renderBackupShareStatus(sharedAt);
+        App.toast('Backup exportado com sucesso.', 'success');
+      });
     }).catch(function (err) {
       console.error(err);
       App.toast('Erro ao gerar o backup: ' + (err && err.message ? err.message : 'erro desconhecido'), 'error');
