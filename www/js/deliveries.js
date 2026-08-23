@@ -933,4 +933,7 @@
   }
 
   window.Deliveries = Deliveries;
+  // v1.6 — helpers partilhados com o módulo de clientes (lembrete de cobrança)
+  window.Deliveries.normalizePhone = phoneForWhatsApp;
+  window.Deliveries.shareViaWhatsApp = openWhatsApp;
 })(window);

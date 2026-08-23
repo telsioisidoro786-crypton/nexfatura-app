@@ -791,7 +791,7 @@
           <option value="Fiado (Cliente)">Fiado (Conta do Cliente)</option>
         </select>
 
-        <!-- v3 — cliente da venda fiado -->
+        <!-- v1.6 — cliente da venda fiado -->
         <div id="pdv-customer-row" class="hidden">
           <label class="field-label">Cliente</label>
           <div class="input-with-button">
@@ -799,6 +799,12 @@
             <button id="pdv-customer-choose-btn" type="button" class="btn btn-outline btn-sm">Escolher</button>
           </div>
         </div>
+
+        <!-- v1.6 — criar entrega a domicílio a partir desta venda -->
+        <label id="pdv-delivery-row" class="pdv-delivery-row">
+          <input id="pdv-delivery-check" type="checkbox">
+          <span>Criar entrega a domicílio desta venda</span>
+        </label>
 
         <div id="pdv-change-row">
           <label class="field-label" for="pdv-cash-received">Valor Recebido (Kz)</label>
@@ -1114,6 +1120,7 @@
   <script src="js/db.js"></script>
   <script src="js/printer.js"></script>
   <script src="js/app.js"></script>
+  <script src="js/pdv-core.js"></script>
   <script src="js/pdv.js"></script>
   <script src="js/products.js"></script>
   <script src="js/register.js"></script>

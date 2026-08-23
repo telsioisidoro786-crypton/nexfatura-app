@@ -192,51 +192,74 @@
   });
 
   window.dbReady = db.open().then(function () {
-    // Para instalações já existentes (upgrade de v1 → v2), o evento
-    // 'populate' não é disparado, por isso garantimos aqui que a linha de
-    // definições por omissão existe.
-    return db.settings.count().then(function (count) {
-      if (count === 0) return db.settings.add(DEFAULT_SETTINGS);
-    });
+    // v1.6 — as regras vivem em DbUpgrades (testadas fora do browser);
+    // a ordem preserva o comportamento original.
+    return DbUpgrades.ensureSettingsRow(db);
   }).then(function () {
-    // Upgrade v2 → v3: instalações antigas não têm utilizadores — cria o admin.
-    return db.users.count().then(function (count) {
-      if (count === 0) return db.users.add(DEFAULT_ADMIN_USER);
-    });
+    return DbUpgrades.ensureAdminUser(db);
   }).then(function () {
-    // v4 — garante que todos os produtos têm o limiar de stock mínimo definido
-    // (instalações muito antigas podem não ter o campo).
-    return db.products.filter(function (p) { return p.minStockThreshold === undefined; }).modify({ minStockThreshold: 0 });
+    return DbUpgrades.backfillMinStock(db);
   }).then(function () {
-    // Para instalações que já tinham a linha de definições antes de campos
-    // novos serem introduzidos (NIF, endereço, pagamentos, tamanho do
-    // papel, etc.), preenchemos apenas os campos em falta sem tocar nos
-    // que o utilizador já configurou.
-    return db.settings.get(1).then(function (s) {
-      if (!s) return;
-      var patch = {};
-      Object.keys(DEFAULT_SETTINGS).forEach(function (key) {
-        if (key === 'id') return;
-        if (s[key] === undefined) patch[key] = DEFAULT_SETTINGS[key];
-      });
-      if (Object.keys(patch).length > 0) return db.settings.update(1, patch);
-    });
+    return DbUpgrades.patchMissingSettings(db);
   }).catch(function (err) {
     console.error('Failed to open MiniPDVDB:', err);
     alert('Erro crítico ao abrir a base de dados local: ' + err.message);
   });
 
+  /**
+   * v1.6 — Regras de arranque/migração extraídas para poderem ser testadas
+   * fora do browser (suite node:test com tabelas falsas em memória).
+   * Cada função recebe um objeto «db-like» (Dexie real ou o fake dos testes)
+   * e é IDEMPOTENTE: pode correr N vezes sem duplicar nem sobrescrever dados.
+   */
+  window.DbUpgrades = {
+    /** Instalações antigas (v1→v2): garante a linha de definições id=1. */
+    ensureSettingsRow: function (db) {
+      return db.settings.count().then(function (count) {
+        if (count === 0) return db.settings.add(DEFAULT_SETTINGS);
+      });
+    },
+    /** Upgrade v2 → v3: instalações antigas não têm utilizadores — cria o admin. */
+    ensureAdminUser: function (db) {
+      return db.users.count().then(function (count) {
+        if (count === 0) return db.users.add(DEFAULT_ADMIN_USER);
+      });
+    },
+    /** v4 — produtos muito antigos podem não ter limiar de stock mínimo. */
+    backfillMinStock: function (db) {
+      return db.products.filter(function (p) { return p.minStockThreshold === undefined; }).modify({ minStockThreshold: 0 });
+    },
+    /** Preenche APENAS os campos de definições em falta — nunca toca no que
+     *  o utilizador já configurou (NIF, logótipo, papel, etc.). */
+    patchMissingSettings: function (db, defaults) {
+      defaults = defaults || DEFAULT_SETTINGS;
+      return db.settings.get(1).then(function (s) {
+        if (!s) return;
+        var patch = {};
+        Object.keys(defaults).forEach(function (key) {
+          if (key === 'id') return;
+          if (s[key] === undefined) patch[key] = defaults[key];
+        });
+        if (Object.keys(patch).length > 0) return db.settings.update(1, patch);
+      });
+    }
+  };
+
+  /** Fusão pura (síncrona) de uma linha de definições com os valores por omissão. */
+  window.mergeWithDefaults = function (s, defaults) {
+    var merged = {};
+    Object.keys(DEFAULT_SETTINGS).forEach(function (key) {
+      merged[key] = s && s[key] !== undefined ? s[key] : DEFAULT_SETTINGS[key];
+    });
+    if (s && s.id !== undefined) merged.id = s.id;
+    return merged;
+  };
+
   /** Devolve as definições atuais (linha única, id=1), sempre resolvido,
    *  com valores por omissão preenchidos para qualquer campo em falta. */
   window.getSettings = function () {
     return db.settings.get(1).then(function (s) {
-      if (!s) return DEFAULT_SETTINGS;
-      var merged = {};
-      Object.keys(DEFAULT_SETTINGS).forEach(function (key) {
-        merged[key] = s[key] !== undefined ? s[key] : DEFAULT_SETTINGS[key];
-      });
-      merged.id = s.id;
-      return merged;
+      return mergeWithDefaults(s);
     });
   };
 

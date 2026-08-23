@@ -288,6 +288,9 @@
             '<h3 class="section-heading">Extrato da Conta</h3>' +
             '<div class="movements-list">' + rowsHtml + '</div>' + emptyHtml +
             '<button type="button" id="customer-statement-receive-btn" class="btn btn-primary btn-block">Receber Pagamento</button>' +
+            (balance > 0
+              ? '<button type="button" id="customer-statement-remind-btn" class="btn btn-outline btn-block">Lembrar via WhatsApp</button>'
+              : '') +
             '<button type="button" id="customer-statement-edit-btn" class="btn btn-outline btn-block">Editar Dados</button>' +
             '</div></div>'
           );
@@ -295,6 +298,13 @@
           modal.root.querySelector('#customer-statement-receive-btn').addEventListener('click', function () {
             openReceiveModal(customer, modal.close);
           });
+          // v1.6 — lembrete de cobrança fiado por WhatsApp (wa.me)
+          var remindBtn = modal.root.querySelector('#customer-statement-remind-btn');
+          if (remindBtn) {
+            remindBtn.addEventListener('click', function () {
+              sendPaymentReminder(customer, balance);
+            });
+          }
           modal.root.querySelector('#customer-statement-edit-btn').addEventListener('click', function () {
             modal.close();
             openFormModal(customer);
@@ -304,6 +314,35 @@
       console.error(err);
       App.toast('Erro ao abrir o extrato do cliente.', 'error');
     });
+  }
+
+  /**
+   * v1.6 — lembrete de cobrança fiado via WhatsApp.
+   * Reutiliza a normalização de telefone e a abertura do wa.me do módulo
+   * de Entregas; o texto vem de pdv-core.js (testado fora do browser).
+   */
+  function sendPaymentReminder(customer, balance) {
+    var digits = window.Deliveries && window.Deliveries.normalizePhone
+      ? window.Deliveries.normalizePhone(customer.phone)
+      : String(customer.phone || '').replace(/\D/g, '');
+    if (!digits) {
+      App.toast('Cliente sem telefone válido para WhatsApp.', 'error');
+      return;
+    }
+    var msg = window.PdvCore.buildReminderMessage(customer.name, balance, '');
+    var finish = function () {
+      if (window.Deliveries && window.Deliveries.shareViaWhatsApp) {
+        window.Deliveries.shareViaWhatsApp(digits, msg);
+      } else {
+        window.open('https://wa.me/' + digits + '?text=' + encodeURIComponent(msg), '_blank');
+      }
+    };
+    window.getSettings().then(function (s) {
+      if (s && s.companyName && s.companyName !== 'Mini-PDV') {
+        msg += '\n— ' + s.companyName;
+      }
+      finish();
+    }).catch(finish);
   }
 
   function openReceiveModal(customer, onDone) {

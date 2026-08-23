@@ -74,6 +74,9 @@
     els.customerNameDisplay = document.getElementById('pdv-customer-name');
     els.customerChooseBtn = document.getElementById('pdv-customer-choose-btn');
 
+    // v1.6 — criar entrega a partir da venda
+    els.deliveryCheck = document.getElementById('pdv-delivery-check');
+
     els.scannerModal = document.getElementById('pdv-scanner-modal');
     els.scannerCloseBtn = document.getElementById('pdv-scanner-close-btn');
     els.scannerRegion = document.getElementById('pdv-scanner-region');
@@ -120,7 +123,14 @@
     }
     els.paymentMethod.addEventListener('change', onPaymentMethodChange);
     els.cashReceived.addEventListener('input', renderCartTotals);
-    els.finalizeBtn.addEventListener('click', finalizeSale);
+    els.finalizeBtn.addEventListener('click', requestFinalize);
+
+    // v1.6 — desmarcar a entrega descarta dados já confirmados (ex.: mudou de ideias)
+    if (els.deliveryCheck) {
+      els.deliveryCheck.addEventListener('change', function () {
+        if (!els.deliveryCheck.checked) pendingDeliveryData = null;
+      });
+    }
 
     if (els.customerChooseBtn) {
       els.customerChooseBtn.addEventListener('click', chooseFiadoCustomer);
@@ -622,26 +632,24 @@ function executeScanner() {
     // v4 — descontos por linha + desconto da venda (valor ou %)
     var lineDiscounts = App.state.cart.reduce(function (sum, i) { return sum + (i.discount || 0); }, 0);
     var rawInput = App.parseCurrencyInput(els.discountInput.value);
-    if (rawInput < 0) rawInput = 0;
-    var saleDiscount = rawInput;
-    if (els.discountType && els.discountType.value === 'percent') {
-      // v7 — desconto nunca excede 100%; valores maiores são reduzidos
-      // imediatamente (antes podia gerar total 0 Kz sem qualquer confirmação).
-      if (rawInput > 100) {
-        rawInput = 100;
-        els.discountInput.value = '100';
-        var now = Date.now();
-        if (now - lastPercentClampToast > 1500) {
-          lastPercentClampToast = now;
-          App.toast('O desconto em percentagem não pode passar de 100%.', 'info');
-        }
+    // v1.6 — a matemática vive em pdv-core.js (testada fora do browser);
+    // aqui só tratamos da UI: avisar clamp de % e mostrar valores.
+    var t = window.PdvCore.computeTotals(
+      subtotal,
+      lineDiscounts,
+      rawInput,
+      els.discountType && els.discountType.value === 'percent' ? 'percent' : 'amount'
+    );
+    if (t.clampedPercent !== null) {
+      els.discountInput.value = '100';
+      var now = Date.now();
+      if (now - lastPercentClampToast > 1500) {
+        lastPercentClampToast = now;
+        App.toast('O desconto em percentagem não pode passar de 100%.', 'info');
       }
-      saleDiscount = Math.round(subtotal * (rawInput / 100) * 100) / 100;
     }
-    var discount = lineDiscounts + saleDiscount;
-    if (discount > subtotal) discount = subtotal;
-    if (discount < 0) discount = 0;
-    var total = subtotal - discount;
+    var discount = t.discount;
+    var total = t.total;
 
     els.subtotalDisplay.textContent = App.formatKz(subtotal);
     els.grandTotalDisplay.textContent = App.formatKz(total);
@@ -653,7 +661,7 @@ function executeScanner() {
       els.changeDisplay.classList.toggle('change-negative', change < 0);
     }
 
-    return { subtotal: subtotal, lineDiscounts: lineDiscounts, saleDiscount: saleDiscount, discount: discount, total: total };
+    return { subtotal: subtotal, lineDiscounts: lineDiscounts, saleDiscount: t.saleDiscount, discount: discount, total: total };
   }
 
   // -----------------------------------------------------------------------
@@ -733,7 +741,99 @@ function executeScanner() {
   // -----------------------------------------------------------------------
   // Finalize sale
   // -----------------------------------------------------------------------
-  function finalizeSale() {
+
+  // v1.6 — dados da entrega recolhidos no modal de checkout (null = sem entrega)
+  var pendingDeliveryData = null;
+
+  /**
+   * v1.6 — ponto de entrada do botão «Finalizar Venda».
+   * Se o utilizador marcou «Criar entrega a domicílio» e ainda não deu os dados,
+   * abre o modal da entrega primeiro; a venda só arranca depois de confirmado.
+   */
+  function requestFinalize() {
+    var wantsDelivery = els.deliveryCheck && els.deliveryCheck.checked;
+    if (!wantsDelivery || pendingDeliveryData) {
+      startSale(pendingDeliveryData);
+      return;
+    }
+    openDeliveryForSaleModal(function (data) {
+      pendingDeliveryData = data;
+      startSale(data);
+    });
+  }
+
+  /** Modal dos dados de entrega no checkout (endereço é o único campo sem origem automática). */
+  function openDeliveryForSaleModal(onConfirm) {
+    var overlay = document.createElement('div');
+    overlay.className = 'modal-overlay';
+    overlay.innerHTML =
+      '<div class="modal-box">' +
+      '<div class="modal-box-header"><h2>Entrega desta venda</h2>' +
+      '<button type="button" data-action="close" class="icon-btn" aria-label="Fechar">' +
+      '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>' +
+      '</button></div>' +
+      '<form>' +
+      '<label class="field-label" for="pdv-delivery-name">Nome do cliente *</label>' +
+      '<input id="pdv-delivery-name" type="text" class="input-field" maxlength="60" required>' +
+      '<label class="field-label" for="pdv-delivery-phone">Telefone *</label>' +
+      '<input id="pdv-delivery-phone" type="tel" class="input-field" placeholder="Ex.: 923 000 000" required>' +
+      '<label class="field-label" for="pdv-delivery-address">Endereço de entrega *</label>' +
+      '<textarea id="pdv-delivery-address" class="input-field textarea-field" rows="2" maxlength="200" placeholder="Bairro, rua, casa/nº, ponto de referência…" required></textarea>' +
+      '<label class="field-label" for="pdv-delivery-items">Artigos a entregar *</label>' +
+      '<textarea id="pdv-delivery-items" class="input-field textarea-field" rows="3" maxlength="500"></textarea>' +
+      '<div class="delivery-form-grid">' +
+      '<div><label class="field-label" for="pdv-delivery-fee">Taxa de entrega (Kz)</label>' +
+      '<input id="pdv-delivery-fee" type="number" inputmode="decimal" min="0" step="1" class="input-field" placeholder="0"></div>' +
+      '<div><label class="field-label" for="pdv-delivery-schedule">Agendada para</label>' +
+      '<input id="pdv-delivery-schedule" type="datetime-local" class="input-field"></div>' +
+      '</div>' +
+      '<label class="field-label" for="pdv-delivery-notes">Notas (opcional)</label>' +
+      '<textarea id="pdv-delivery-notes" class="input-field textarea-field" rows="2" maxlength="300"></textarea>' +
+      '<button type="submit" class="btn btn-primary btn-block btn-lg">Confirmar e Finalizar Venda</button>' +
+      '</form></div>';
+    document.body.appendChild(overlay);
+    requestAnimationFrame(function () { overlay.classList.add('modal-visible'); });
+    function closeOverlay() {
+      overlay.classList.remove('modal-visible');
+      setTimeout(function () { overlay.remove(); }, 200);
+    }
+    overlay.querySelector('[data-action="close"]').addEventListener('click', function () {
+      els.finalizeBtn.disabled = false;
+      closeOverlay();
+    });
+    overlay.addEventListener('click', function (e) {
+      if (e.target === overlay) {
+        els.finalizeBtn.disabled = false;
+        closeOverlay();
+      }
+    });
+
+    // Pré-preenchimento: cliente fiado escolhido preenche nome/telefone; artigos vêm do carrinho.
+    overlay.querySelector('#pdv-delivery-name').value = pendingFiadoCustomer ? pendingFiadoCustomer.name : '';
+    overlay.querySelector('#pdv-delivery-phone').value = (pendingFiadoCustomer && pendingFiadoCustomer.phone) || '';
+    overlay.querySelector('#pdv-delivery-items').value = window.PdvCore.itemsToText(App.state.cart);
+
+    overlay.querySelector('form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var data = {
+        name: overlay.querySelector('#pdv-delivery-name').value.trim(),
+        phone: overlay.querySelector('#pdv-delivery-phone').value.trim(),
+        address: overlay.querySelector('#pdv-delivery-address').value.trim(),
+        itemsText: overlay.querySelector('#pdv-delivery-items').value.trim(),
+        fee: Number(overlay.querySelector('#pdv-delivery-fee').value) || 0,
+        notes: overlay.querySelector('#pdv-delivery-notes').value.trim(),
+        scheduledFor: overlay.querySelector('#pdv-delivery-schedule').value || ''
+      };
+      if (!data.name || !data.phone || !data.address || !data.itemsText) {
+        App.toast('Preencha nome, telefone, endereço e artigos.', 'error');
+        return;
+      }
+      closeOverlay();
+      onConfirm(data);
+    });
+  }
+
+  function startSale(deliveryData) {
     if (App.state.cart.length === 0) {
       App.toast('O carrinho está vazio.', 'error');
       return;
@@ -764,7 +864,9 @@ function executeScanner() {
         }
         pendingFiadoCustomer = customer;
         renderCustomerChip();
-        finalizeSale();
+        // v1.6 — retoma direto: os dados de entrega (se pedidos) já foram
+        // confirmados antes de abrir o seletor de cliente.
+        startSale(pendingDeliveryData);
       }).catch(function () { unlock(); });
       return;
     }
@@ -877,9 +979,31 @@ function executeScanner() {
       els.cashReceived.value = '';
       els.paymentMethod.value = 'Dinheiro';
       onPaymentMethodChange();
-      loadProducts();
-      openReceiptModal(sale);
-      App.toast('Venda finalizada com sucesso!', 'success');
+
+      // v1.6 — a entrega nasce DEPOIS de a venda estar garantida: se falhar,
+      // a venda continua válida e o utilizador pode registá-la à mão nas Entregas.
+      var deliveryPromise;
+      if (deliveryData) {
+        var nowIso = new Date().toISOString();
+        var record = window.PdvCore.buildDeliveryFromSale(sale, deliveryData, userName, nowIso);
+        if (deliveryData.itemsText) record.itemsText = deliveryData.itemsText;
+        deliveryPromise = window.db.deliveries.add(record).then(function (deliveryId) {
+          App.toast('Venda finalizada e entrega #' + deliveryId + ' registada.', 'success');
+        }).catch(function (err) {
+          console.error(err);
+          App.toast('Venda concluída, mas falhou o registo da entrega: ' + err.message, 'error');
+        });
+      } else {
+        deliveryPromise = Promise.resolve();
+      }
+
+      deliveryPromise.then(function () {
+        pendingDeliveryData = null;
+        if (els.deliveryCheck) els.deliveryCheck.checked = false;
+        loadProducts();
+        openReceiptModal(sale);
+        if (!deliveryData) App.toast('Venda finalizada com sucesso!', 'success');
+      });
     }).catch(function (err) {
       console.error(err);
       App.toast('Erro ao finalizar a venda: ' + err.message, 'error');
