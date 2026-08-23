@@ -16,8 +16,8 @@
     views: ['pdv', 'products', 'register', 'customers', 'deliveries', 'purchases', 'reports', 'settings'], // v4 'purchases' · v5 'deliveries'
     updateConfig: {
       manifestUrl: 'https://telsioisidoro786-crypton.github.io/nexfatura-updates/update.json',
-  version: '1.4.1',
-  versionCode: 10401,
+  version: '1.5.0',
+  versionCode: 10500,
       checkIntervalMs: 24 * 60 * 60 * 1000
     }
   };
@@ -137,7 +137,10 @@
       } else {
         var intPart = dParts[0];
         var fracPart = dParts[1] || '';
-        var leadingZero = intPart.length > 1 && intPart.charAt(0) === '0';
+        // Milhares nunca começam por «0» — «0.500» é decimal (0,5), não 500.
+        // Fix: a verificação anterior exigia length > 1 e falhava para «0.»
+        // isolado (bug apanhado pelos testes: '0.500' → 500).
+        var leadingZero = intPart.charAt(0) === '0';
         var looksThousands = /^\d{1,3}$/.test(intPart) && fracPart.length === 3 && !leadingZero;
         cleaned = looksThousands ? intPart + fracPart : s;
       }

@@ -4,7 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="format-detection" content="telephone=no">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob: gap: https://wa.me whatsapp:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data: blob: content: https: http: *; connect-src 'self' https: http:;"><link rel="icon" type="image/png" href="img/icon.png">
+<!-- v1.5 — CSP endurecida: sem 'unsafe-inline' em scripts (não há scripts inline), rede limitada ao manifesto OTA e tiles OSM -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob: gap:; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: content:; connect-src 'self' https://telsioisidoro786-crypton.github.io https://tile.openstreetmap.org;"><link rel="icon" type="image/png" href="img/icon.png">
 <link rel="apple-touch-icon" href="img/icon.png">
 <title>NexFatura - PDV Offline</title>
 <link rel="stylesheet" href="css/app.css">
@@ -1126,7 +1127,8 @@
   <!-- v6 — Exportação em PDF (gerador próprio, sem bibliotecas) -->
   <script src="js/pdf.js"></script>
   <script src="js/reports.js"></script>
-  <script src="js/settings.js"></script>
-  <script src="js/auth.js"></script>
+<script src="js/settings.js"></script>
+<script src="js/security.js"></script>
+<script src="js/auth.js"></script>
 </body>
 </html>

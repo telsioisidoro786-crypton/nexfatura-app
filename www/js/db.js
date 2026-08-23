@@ -83,6 +83,24 @@
   window.generateBarcode = generateBarcode;
 
   /**
+   * v1.5 — Variante assíncrona que devolve um código ainda não existente na
+   * base (o índice &barcode é único). Tenta até 5 vezes; se todas colidirem
+   * (praticamente impossível), devolve o último — a verificação no save do
+   * products.js continua como rede de segurança final.
+   */
+  window.generateUniqueBarcode = function () {
+    var attemptsLeft = 5;
+    function attempt(lastCode) {
+      if (attemptsLeft-- <= 0) return Promise.resolve(lastCode);
+      var code = generateBarcode();
+      return db.products.where('barcode').equals(code).first().then(function (hit) {
+        return hit ? attempt(code) : code;
+      });
+    }
+    return attempt(null);
+  };
+
+  /**
    * Hash determinístico (dupla ronda FNV/djb2 com salto fixo) para guardar PINs
    * localmente sem os armazenar em texto claro. Não é criptografia forte — é
    * uma proteção de conveniência num dispositivo offline. Síncrono de propósito

@@ -76,8 +76,11 @@
     els.modal.addEventListener('click', function (e) { if (e.target === els.modal) closeModal(); });
     els.form.addEventListener('submit', onSubmitForm);
     els.fieldGenerateBarcode.addEventListener('click', function () {
-      els.fieldBarcode.value = window.generateBarcode();
-      renderBarcodePreview();
+      // v1.5 — geração à prova de colisão (consulta a base antes de preencher)
+      window.generateUniqueBarcode().then(function (code) {
+        els.fieldBarcode.value = code;
+        renderBarcodePreview();
+      });
     });
     els.fieldScanBarcode.addEventListener('click', function () {
       openProductScanner(function (scannedCode) {
@@ -587,7 +590,15 @@ function executeProductScanner(onSuccessCallback) {
     els.modalDeleteBtn.classList.toggle('hidden', !product);
 
     els.fieldName.value = product ? product.name : '';
-    els.fieldBarcode.value = product ? product.barcode : window.generateBarcode();
+    if (product) {
+      els.fieldBarcode.value = product.barcode;
+    } else {
+      // v1.5 — geração à prova de colisão; preview atualizado quando chegar o código
+      window.generateUniqueBarcode().then(function (code) {
+        els.fieldBarcode.value = code;
+        renderBarcodePreview();
+      });
+    }
     renderCategorySelect();
     els.fieldCategory.value = product ? product.category : '';
     els.fieldNewCategory.value = '';

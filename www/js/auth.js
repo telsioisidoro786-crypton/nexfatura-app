@@ -140,12 +140,16 @@
     if (!id || isNaN(id)) { els.hint.classList.add('hidden'); return; }
     window.db.users.get(id).then(function (u) {
       if (!u) { els.hint.classList.add('hidden'); return; }
-      if (normalizeRole(u.role) === 'admin' && u.pinHash === window.hashPin(window.DEFAULT_ADMIN_PIN)) {
-        els.hint.textContent = 'PIN inicial do administrador: ' + window.DEFAULT_ADMIN_PIN + ' — altere-o em Definições → Utilizadores.';
-        els.hint.classList.remove('hidden');
-      } else {
-        els.hint.classList.add('hidden');
-      }
+      // v1.5 — deteção do PIN inicial suporta formato legado e pbkdf2 (Security)
+      var p = window.Security.isDefaultPinHash(u.pinHash);
+      return Promise.resolve(p).then(function (isDefault) {
+        if (normalizeRole(u.role) === 'admin' && isDefault) {
+          els.hint.textContent = 'PIN inicial do administrador: ' + window.DEFAULT_ADMIN_PIN + ' — será pedido um novo PIN após entrar.';
+          els.hint.classList.remove('hidden');
+        } else {
+          els.hint.classList.add('hidden');
+        }
+      });
     });
   }
 
@@ -172,13 +176,16 @@
 
     if (els.userSelect.value === '__recover__') {
       // Cria um novo administrador com PIN indicado (caso extremo: ninguém ativo).
-      window.db.transaction('rw', window.db.users, function () {
-        return window.db.users.add({
-          username: 'Administrador',
-          pinHash: window.hashPin(pin),
-          role: 'admin',
-          active: 1,
-          createdAt: new Date().toISOString()
+      // v1.5 — PIN já gravado em PBKDF2 (Security).
+      window.Security.hashPin(pin).then(function (hash) {
+        return window.db.transaction('rw', window.db.users, function () {
+          return window.db.users.add({
+            username: 'Administrador',
+            pinHash: hash,
+            role: 'admin',
+            active: 1,
+            createdAt: new Date().toISOString()
+          });
         });
       }).then(function (id) {
         finishLogin({ id: id, username: 'Administrador', role: 'admin' });
@@ -195,12 +202,41 @@
         showError('Utilizador indisponível.');
         return;
       }
-      if (user.pinHash !== window.hashPin(pin)) {
-        showError('PIN incorreto.');
+      // v1.5 — bloqueio por tentativas falhadas (por nome de utilizador).
+      var lock = window.Security.checkLockout(user.username);
+      if (lock.locked) {
+        showError('Bloqueado por tentativas excessivas. Tente dentro de ' + lock.remainingMin + ' min.');
         els.pinInput.value = '';
         return;
       }
-      finishLogin(user);
+      // v1.5 — verificação unificada (pbkdf2 ou legado) + migração transparente.
+      return window.Security.verifyPin(pin, user.pinHash).then(function (result) {
+        if (!result.ok) {
+          var after = window.Security.recordFailure(user.username);
+          showError(after.locked
+            ? 'PIN incorreto. Utilizador bloqueado por ' + after.remainingMin + ' min.'
+            : 'PIN incorreto. Restam ' + after.attemptsLeft + ' tentativas.');
+          els.pinInput.value = '';
+          return;
+        }
+        window.Security.clearFailures(user.username);
+        var proceed = function () { finishLogin(user); };
+        if (result.needsUpgrade) {
+          // Migração silenciosa legado → pbkdf2 no primeiro login bem-sucedido.
+          window.Security.hashPin(pin).then(function (hash) {
+            return window.db.users.update(user.id, { pinHash: hash });
+          }).then(proceed);
+          return;
+        }
+        // v1.5 — PIN inicial «1234» (qualquer formato): troca obrigatória antes de entrar.
+        window.Security.isDefaultPinHash(user.pinHash).then(function (isDefault) {
+          if (isDefault) {
+            openUserForm(user, 'pin', { forced: true, onSuccess: proceed });
+          } else {
+            proceed();
+          }
+        });
+      });
     }).catch(function (err) {
       console.error(err);
       showError('Erro ao verificar credenciais.');
@@ -348,21 +384,32 @@
   /**
    * Formulário dinâmico (padrão App.confirm) para criar utilizador ou alterar PIN.
    * mode: 'new' | 'pin'
+   * v1.5 — opts.forced: modal não fechável (troca obrigatória do PIN inicial);
+   *        após gravar chama opts.onSuccess (continua o login pendente).
    */
-  function openUserForm(user, modeOverride) {
+  function openUserForm(user, modeOverride, opts) {
+    var options = opts || {};
     var mode = modeOverride || (user ? 'pin' : 'new');
-    var title = mode === 'new' ? 'Novo Utilizador' : 'Alterar PIN';
+    var forced = !!options.forced;
+    var title = mode === 'new' ? 'Novo Utilizador' : (forced ? 'Defina um novo PIN' : 'Alterar PIN');
+    var subtitle = mode === 'new' ? '' :
+      '<p class="card-subtitle">' +
+      (forced
+        ? 'Por segurança, <strong>' + escapeHtml(user.username) + '</strong> tem de substituir o PIN inicial antes de continuar.'
+        : 'A alterar o PIN de <strong>' + escapeHtml(user.username) + '</strong>.') +
+      '</p>';
     var overlay = document.createElement('div');
     overlay.className = 'modal-overlay';
     overlay.innerHTML =
       '<div class="modal-box">' +
       '<div class="modal-box-header"><h2>' + title + '</h2>' +
-      '<button type="button" class="icon-btn" data-action="close" aria-label="Fechar">✕</button></div>' +
+      (forced ? '' : '<button type="button" class="icon-btn" data-action="close" aria-label="Fechar">✕</button>') +
+      '</div>' +
       '<form class="modal-form">' +
       (mode === 'new'
         ? '<label class="field-label" for="user-form-name">Nome do utilizador</label>' +
           '<input id="user-form-name" type="text" class="input-field" maxlength="24" required>'
-        : '<p class="card-subtitle">A alterar o PIN de <strong>' + escapeHtml(user.username) + '</strong>.</p>') +
+        : subtitle) +
       '<label class="field-label" for="user-form-pin">PIN (4 a 6 dígitos)</label>' +
       '<input id="user-form-pin" type="password" inputmode="numeric" autocomplete="off" class="input-field" maxlength="6" required>' +
       (mode === 'new'
@@ -370,16 +417,18 @@
           '<select id="user-form-role" class="input-field select-field">' +
           '<option value="cashier">Caixista</option><option value="admin">Administrador</option></select>'
         : '') +
-      '<button type="submit" class="btn btn-primary btn-block btn-lg">Guardar</button>' +
+      '<button type="submit" class="btn btn-primary btn-block btn-lg">' + (forced ? 'Continuar' : 'Guardar') + '</button>' +
       '</form></div>';
     document.body.appendChild(overlay);
     requestAnimationFrame(function () { overlay.classList.add('modal-visible'); });
 
     function close() {
+      if (forced) return; // troca obrigatória não pode ser dispensada
       overlay.classList.remove('modal-visible');
       setTimeout(function () { overlay.remove(); }, 200);
     }
-    overlay.querySelector('[data-action="close"]').addEventListener('click', close);
+    var closeBtn = overlay.querySelector('[data-action="close"]');
+    if (closeBtn) closeBtn.addEventListener('click', close);
     overlay.addEventListener('click', function (e) { if (e.target === overlay) close(); });
 
     overlay.querySelector('form').addEventListener('submit', function (e) {
@@ -389,28 +438,37 @@
         App.toast('O PIN deve ter entre 4 e 6 dígitos.', 'error');
         return;
       }
-      var payload = { pinHash: window.hashPin(pin) };
-      var chain;
-      if (mode === 'new') {
-        var name = overlay.querySelector('#user-form-name').value.trim();
-        var role = overlay.querySelector('#user-form-role').value;
-        if (!name) {
-          App.toast('Indique o nome do utilizador.', 'error');
-          return;
-        }
-        payload.username = name;
-        payload.role = role;
-        payload.active = 1; // IndexedDB não indexa booleans
-        payload.createdAt = new Date().toISOString();
-        chain = window.db.users.add(payload);
-      } else {
-        chain = window.db.users.update(user.id, payload);
+      // v1.5 — bloqueia reutilizar «1234» quando a troca é obrigatória.
+      if (forced && pin === window.DEFAULT_ADMIN_PIN) {
+        App.toast('Escolha um PIN diferente do inicial.', 'error');
+        return;
       }
-      chain.then(function () {
-        App.toast(mode === 'new' ? 'Utilizador criado.' : 'PIN atualizado.', 'success');
-        close();
-        renderUsersCard();
-        if (!els.overlay.classList.contains('hidden')) showLock();
+      // v1.5 — hash PBKDF2 (assíncrono).
+      window.Security.hashPin(pin).then(function (hash) {
+        var payload = { pinHash: hash };
+        var chain;
+        if (mode === 'new') {
+          var name = overlay.querySelector('#user-form-name').value.trim();
+          var role = overlay.querySelector('#user-form-role').value;
+          if (!name) {
+            App.toast('Indique o nome do utilizador.', 'error');
+            return;
+          }
+          payload.username = name;
+          payload.role = role;
+          payload.active = 1; // IndexedDB não indexa booleans
+          payload.createdAt = new Date().toISOString();
+          chain = window.db.users.add(payload);
+        } else {
+          chain = window.db.users.update(user.id, payload);
+        }
+        return chain.then(function () {
+          App.toast(mode === 'new' ? 'Utilizador criado.' : 'PIN atualizado.', 'success');
+          close();
+          renderUsersCard();
+          if (!els.overlay.classList.contains('hidden')) showLock();
+          if (options.onSuccess) options.onSuccess();
+        });
       }).catch(function (err) {
         console.error(err);
         var msg = (err && err.message && err.message.indexOf('uniqueness') !== -1)
