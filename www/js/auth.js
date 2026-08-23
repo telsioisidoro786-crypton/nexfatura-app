@@ -17,19 +17,27 @@
   // -----------------------------------------------------------------------
   function getUser() { return window.App ? window.App.state.currentUser : null; }
   function isLogged() { return !!getUser(); }
-  function isAdmin() { return isLogged() && getUser().role === 'admin'; }
+  /** v6 — Normaliza o papel para comparações seguras. Falha fechada:
+   *  só 'admin'/'administrador' (qualquer capitalização) é administrador;
+   *  valores legados/desconhecidos ('caixa', 'caixista', null…) ficam
+   *  sempre com permissões de caixista. */
+  function normalizeRole(role) {
+    var r = String(role || '').toLowerCase().trim();
+    return (r === 'admin' || r === 'administrador') ? 'admin' : 'cashier';
+  }
+  function isAdmin() { return isLogged() && normalizeRole(getUser().role) === 'admin'; }
 
-  /** Vistas permitidas por perfil. Caixista opera a frente de caixa e clientes.
-   *  v4 — 'purchases' (Compras e Fornecedores) é restrito ao administrador. */
+  /** Vistas permitidas por perfil. Caixista opera a frente de caixa, clientes
+   *  e entregas (v5). 'purchases' (Compras) e Definições ficam só no admin. */
   var ACCESS_BY_ROLE = {
-    admin: ['pdv', 'products', 'register', 'reports', 'customers', 'purchases', 'settings'],
-    cashier: ['pdv', 'customers']
+    admin: ['pdv', 'products', 'register', 'reports', 'customers', 'deliveries', 'purchases', 'settings'],
+    cashier: ['pdv', 'customers', 'deliveries']
   };
 
   Auth.canAccess = function (viewName) {
     var user = getUser();
     if (!user) return false;
-    var allowed = ACCESS_BY_ROLE[user.role] || ACCESS_BY_ROLE.cashier;
+    var allowed = ACCESS_BY_ROLE[normalizeRole(user.role)] || ACCESS_BY_ROLE.cashier;
     return allowed.indexOf(viewName) !== -1;
   };
 
@@ -40,6 +48,8 @@
     cacheEls();
     bindEvents();
     window.App.state.currentUser = null;
+    // v6 — baseline fechada: nada visível atrás do ecrã de bloqueio até haver login.
+    applyRoleUI();
     showLock();
   };
 
@@ -102,7 +112,7 @@
         users.forEach(function (u) {
           var opt = document.createElement('option');
           opt.value = String(u.id);
-          opt.textContent = u.username + (u.role === 'admin' ? ' · Administrador' : '');
+          opt.textContent = u.username + (normalizeRole(u.role) === 'admin' ? ' · Administrador' : '');
           if (u.id === lastId) opt.selected = true;
           els.userSelect.appendChild(opt);
         });
@@ -130,7 +140,7 @@
     if (!id || isNaN(id)) { els.hint.classList.add('hidden'); return; }
     window.db.users.get(id).then(function (u) {
       if (!u) { els.hint.classList.add('hidden'); return; }
-      if (u.role === 'admin' && u.pinHash === window.hashPin(window.DEFAULT_ADMIN_PIN)) {
+      if (normalizeRole(u.role) === 'admin' && u.pinHash === window.hashPin(window.DEFAULT_ADMIN_PIN)) {
         els.hint.textContent = 'PIN inicial do administrador: ' + window.DEFAULT_ADMIN_PIN + ' — altere-o em Definições → Utilizadores.';
         els.hint.classList.remove('hidden');
       } else {
@@ -148,7 +158,8 @@
     }
 
     var finishLogin = function (user) {
-      window.App.state.currentUser = { id: user.id, username: user.username, role: user.role };
+      // v6 — papel normalizado no estado da sessão (fonte única de verdade).
+      window.App.state.currentUser = { id: user.id, username: user.username, role: normalizeRole(user.role) };
       localStorage.setItem('nexfatura_last_user', String(user.id));
       hideError();
       els.pinInput.value = '';
@@ -199,6 +210,8 @@
   function logout() {
     window.App.state.currentUser = null;
     renderHeaderChip();
+    // v6 — repõe a UI na baseline fechada enquanto bloqueado.
+    applyRoleUI();
     showLock();
   }
 
@@ -213,8 +226,21 @@
     // Tabs não autorizadas ficam escondidas para caixistas.
     document.querySelectorAll('.tab-btn').forEach(function (btn) {
       var view = btn.getAttribute('data-view');
+      // O botão «Mais» não representa uma vista — nunca é escondido por perfil.
+      if (!view) return;
       btn.classList.toggle('hidden', !Auth.canAccess(view));
     });
+
+    // v6 — se nenhum item do submenu for acessível, o próprio botão «Mais»
+    // desaparece (evita abrir um popover vazio para o caixista).
+    var moreWrap = document.querySelector('.tab-more-wrap');
+    if (moreWrap) {
+      var anySubVisible = Array.prototype.some.call(
+        document.querySelectorAll('.submenu-item'),
+        function (item) { return !item.classList.contains('hidden'); }
+      );
+      moreWrap.classList.toggle('hidden', !anySubVisible);
+    }
 
     // Se a vista atual deixou de ser acessível, volta ao PDV.
     if (user && !Auth.canAccess(window.App.state.currentView)) {
@@ -225,7 +251,7 @@
     var adminOnlyIds = ['register-sangria-btn', 'register-suprimento-btn', 'register-close-btn'];
     adminOnlyIds.forEach(function (id) {
       var el = document.getElementById(id);
-      if (el) el.classList.toggle('hidden', !(user && user.role === 'admin'));
+      if (el) el.classList.toggle('hidden', !isAdmin());
     });
 
     // Gestão de utilizadores só visível ao administrador.
@@ -236,7 +262,7 @@
     var user = getUser();
     if (!els.chip) return;
     if (user) {
-      els.chip.textContent = user.username + (user.role === 'admin' ? ' · Admin' : ' · Caixista');
+      els.chip.textContent = user.username + (normalizeRole(user.role) === 'admin' ? ' · Admin' : ' · Caixista');
       els.chip.className = 'badge badge-open';
       els.chip.classList.add('user-chip');
     } else {
@@ -262,7 +288,7 @@
         row.innerHTML =
           '<div class="printer-row-main">' +
           '<div class="printer-row-name">' + escapeHtml(u.username) +
-          (u.role === 'admin' ? ' <span class="tag-default">Admin</span>' : '') +
+          (normalizeRole(u.role) === 'admin' ? ' <span class="tag-default">Admin</span>' : '') +
           (!u.active ? ' <span class="tag-cancelled">Inativo</span>' : '') +
           (self ? ' <span class="tag-default">(você)</span>' : '') + '</div>' +
           '<div class="printer-row-meta">PIN ••••</div>' +
@@ -284,7 +310,7 @@
 
   function countActiveAdmins(exceptId) {
     return window.db.users.filter(function (u) {
-      return u.active && u.role === 'admin' && u.id !== exceptId;
+      return u.active && normalizeRole(u.role) === 'admin' && u.id !== exceptId;
     }).count();
   }
 
@@ -308,7 +334,7 @@
     };
     if (!next) {
       countActiveAdmins(user.id).then(function (n) {
-        if (user.role === 'admin' && n === 0) {
+        if (normalizeRole(user.role) === 'admin' && n === 0) {
           App.toast('Tem de existir pelo menos um administrador ativo.', 'error');
           return;
         }
@@ -399,11 +425,7 @@
 
   function openPinForm(user) { openUserForm(user, 'pin'); }
 
-  function escapeHtml(str) {
-    var div = document.createElement('div');
-    div.textContent = str || '';
-    return div.innerHTML;
-  }
+  var escapeHtml = window.App.escapeHtml; // centralizado em app.js
 
   window.Auth = Auth;
 })(window);

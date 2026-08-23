@@ -15,11 +15,9 @@
   var els = {};
 
   var allCustomers = [];
-  var allCreditTx = []; // apenas os últimos N carregados para performance da lista
+  var allBalances = {}; // v7 — mapa customerId → saldo, agregado sobre TODAS as creditTx
   var currentSearch = '';
   var selectedCustomer = null;
-
-  var TX_LOAD_LIMIT = 2000;
 
   // -----------------------------------------------------------------------
   // Init
@@ -57,23 +55,33 @@
   function refresh() {
     return Promise.all([
       window.db.customers.orderBy('name').toArray(),
-      window.db.creditTx.limit(TX_LOAD_LIMIT).toArray()
+      loadAllBalances()
     ]).then(function (results) {
       allCustomers = results[0];
-      allCreditTx = results[1];
+      allBalances = results[1];
       renderMetrics();
       renderList();
     });
   }
 
+  /**
+   * v7 — agrega TODAS as transações da base de dados (sem limite) num mapa
+   * customerId → saldo. Antes carregava apenas as primeiras 2000 por id
+   * (as mais antigas): a partir desse limiar, os pagamentos recentes ficavam
+   * fora do cálculo e a lista mostrava saldos errados.
+   */
+  function loadAllBalances() {
+    var map = {};
+    return window.db.creditTx.each(function (tx) {
+      if (tx.type !== 'debit' && tx.type !== 'payment') return;
+      var bal = map[tx.customerId] || 0;
+      map[tx.customerId] = tx.type === 'debit' ? bal + tx.amount : bal - tx.amount;
+    }).then(function () { return map; });
+  }
+
   /** Saldo de um cliente = soma(débitos) − soma(pagamentos). Positivo = deve. */
   function balanceFor(customerId) {
-    return allCreditTx.reduce(function (bal, tx) {
-      if (tx.customerId !== customerId) return bal;
-      if (tx.type === 'debit') return bal + tx.amount;
-      if (tx.type === 'payment') return bal - tx.amount;
-      return bal;
-    }, 0);
+    return allBalances[customerId] || 0;
   }
 
   /** Helper público: saldo recalculado diretamente da base de dados. */
@@ -96,11 +104,7 @@
   // -----------------------------------------------------------------------
   // Renderização
   // -----------------------------------------------------------------------
-  function escapeHtml(str) {
-    var div = document.createElement('div');
-    div.textContent = str || '';
-    return div.innerHTML;
-  }
+  var escapeHtml = window.App.escapeHtml; // centralizado em app.js
 
   function renderMetrics() {
     els.totalCount.textContent = allCustomers.length;
@@ -217,20 +221,26 @@
     var deleteBtn = modal.root.querySelector('#customer-form-delete-btn');
     if (deleteBtn) {
       deleteBtn.addEventListener('click', function () {
-        var hasTx = allCreditTx.some(function (tx) { return tx.customerId === customer.id; });
-        if (hasTx) {
-          App.toast('Cliente tem movimentos na conta-corrente e não pode ser eliminado.', 'error');
-          return;
-        }
-        App.confirm('Eliminar o cliente "' + customer.name + '"?', { dangerous: true, confirmText: 'Eliminar' })
-          .then(function (ok) {
-            if (!ok) return;
-            window.db.customers.delete(customer.id).then(function () {
-              App.toast('Cliente eliminado.', 'success');
-              modal.close();
-              refresh();
+        // v7 — verifica na base de dados (sem limite): a lista truncada podia
+        // omitir movimentos antigos e deixar creditTx órfãos após eliminar.
+        window.db.creditTx.where('customerId').equals(customer.id).count().then(function (txCount) {
+          if (txCount > 0) {
+            App.toast('Cliente tem movimentos na conta-corrente e não pode ser eliminado.', 'error');
+            return;
+          }
+          App.confirm('Eliminar o cliente "' + customer.name + '"?', { dangerous: true, confirmText: 'Eliminar' })
+            .then(function (ok) {
+              if (!ok) return;
+              window.db.customers.delete(customer.id).then(function () {
+                App.toast('Cliente eliminado.', 'success');
+                modal.close();
+                refresh();
+              });
             });
-          });
+        }).catch(function (err) {
+          console.error(err);
+          App.toast('Erro ao verificar os movimentos do cliente.', 'error');
+        });
       });
     }
 
@@ -246,8 +256,9 @@
     window.Customers.getBalance(customer.id).then(function (balance) {
       return window.db.creditTx
         .where('customerId').equals(customer.id)
-        .reverse().sortBy('createdAt')
+        .sortBy('createdAt')
         .then(function (txs) {
+          txs.reverse(); // v7 — mais recente no topo, como nas movimentações do caixa
           var rowsHtml = txs.map(function (tx) {
             var label = tx.type === 'debit'
               ? 'Venda fiado' + (tx.receiptNumber ? ' · ' + escapeHtml(tx.receiptNumber) : '')

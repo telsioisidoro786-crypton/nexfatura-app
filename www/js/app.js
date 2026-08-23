@@ -13,7 +13,7 @@
       currentUser: null,           // v3 — utilizador autenticado { id, username, role }
       cart: [] // { productId, name, price, qty, stockQuantity }
     },
-    views: ['pdv', 'products', 'register', 'customers', 'purchases', 'reports', 'settings'], // v4 — vista 'purchases'
+    views: ['pdv', 'products', 'register', 'customers', 'deliveries', 'purchases', 'reports', 'settings'], // v4 'purchases' · v5 'deliveries'
     updateConfig: {
       manifestUrl: 'https://telsioisidoro786-crypton.github.io/nexfatura-updates/update.json',
   version: '1.4.1',
@@ -107,12 +107,45 @@
     return parts.join(',') + ' Kz';
   };
 
+  /**
+   * Converte o texto de um input monetário em número.
+   * Aceita tanto valores do teclado numérico («10.50», decimal com ponto,
+   * formato que os campos <input type="number"> devolvem) quanto texto no
+   * formato pt/AO colado ou digitado («12.500,50»: «.» milhares, «,» decimal).
+   * Regra para um único ponto sem vírgula: 1-2 casas decimais ⇒ decimal;
+   * exatamente 3 casas com parte inteira de 1-3 dígitos ⇒ milhar («1.250»⇒1250),
+   * exceto quando começa por 0 («0.500»⇒0,5).
+   */
   App.parseCurrencyInput = function (str) {
-    if (typeof str === 'number') return str;
+    if (typeof str === 'number') return isFinite(str) ? str : 0;
     if (!str) return 0;
-    var cleaned = String(str).replace(/[^\d,.-]/g, '').replace(/\./g, '').replace(',', '.');
+    var s = String(str).trim().replace(/[^\d,.-]/g, '');
+    if (!s) return 0;
+    var hasComma = s.indexOf(',') !== -1;
+    var hasDot = s.indexOf('.') !== -1;
+    var cleaned;
+    if (hasComma && hasDot) {
+      cleaned = s.replace(/\./g, '').replace(/,/g, '.');
+    } else if (hasComma) {
+      var cParts = s.split(',');
+      var cLast = cParts.pop();
+      cleaned = cParts.join('') + '.' + cLast;
+    } else if (hasDot) {
+      var dParts = s.split('.');
+      if (dParts.length > 2) {
+        cleaned = dParts.join('');
+      } else {
+        var intPart = dParts[0];
+        var fracPart = dParts[1] || '';
+        var leadingZero = intPart.length > 1 && intPart.charAt(0) === '0';
+        var looksThousands = /^\d{1,3}$/.test(intPart) && fracPart.length === 3 && !leadingZero;
+        cleaned = looksThousands ? intPart + fracPart : s;
+      }
+    } else {
+      cleaned = s;
+    }
     var n = parseFloat(cleaned);
-    return isNaN(n) ? 0 : n;
+    return isNaN(n) ? 0 : Math.max(0, n);
   };
 
   App.formatDateTime = function (isoString) {
@@ -123,6 +156,29 @@
     var hh = String(d.getHours()).padStart(2, '0');
     var min = String(d.getMinutes()).padStart(2, '0');
     return dd + '/' + mm + '/' + yy + ' ' + hh + ':' + min;
+  };
+
+  /**
+   * v7 — data de HOJE no fuso local em formato AAAA-MM-DD. Substitui
+   * `new Date().toISOString().slice(0,10)` nos nomes de ficheiros: entre a
+   * meia-noite e a 01:00 (Angola = UTC+1) o ISO devolvia o dia anterior.
+   */
+  App.localDateStamp = function () {
+    var now = new Date();
+    var y = now.getFullYear();
+    var m = String(now.getMonth() + 1).padStart(2, '0');
+    var d = String(now.getDate()).padStart(2, '0');
+    return y + '-' + m + '-' + d;
+  };
+
+  /**
+   * Escapa HTML de valores dinâmicos antes de serem injetados em innerHTML.
+   * Helper central — substitui as cópias locais que existiam em cada módulo.
+   */
+  App.escapeHtml = function (str) {
+    var div = document.createElement('div');
+    div.textContent = str === null || str === undefined ? '' : String(str);
+    return div.innerHTML;
   };
 
   // ================================================================
@@ -493,6 +549,64 @@
   };
 
   // -----------------------------------------------------------------------
+  // Tab bar — submenu «Mais» (Caixa Físico, Relatórios, Compras, Definições)
+  // Os itens do submenu mantêm .tab-btn + data-view, por isso a navegação
+  // (binding em boot) e as permissões de perfil (auth.js) funcionam sem
+  // alterações. Aqui só controlamos abrir/fechar e o estado ativo.
+  // -----------------------------------------------------------------------
+  App.MORE_TAB_VIEWS = ['register', 'reports', 'purchases', 'settings'];
+
+  function closeTabSubmenu() {
+    var menu = document.getElementById('tab-submenu');
+    var moreBtn = document.getElementById('tab-more-btn');
+    if (menu) menu.classList.remove('open');
+    if (moreBtn) {
+      moreBtn.classList.remove('open');
+      moreBtn.setAttribute('aria-expanded', 'false');
+    }
+  }
+
+  function toggleTabSubmenu(force) {
+    var menu = document.getElementById('tab-submenu');
+    var moreBtn = document.getElementById('tab-more-btn');
+    if (!menu || !moreBtn) return;
+    var willOpen = typeof force === 'boolean'
+      ? force
+      : !menu.classList.contains('open');
+    menu.classList.toggle('open', willOpen);
+    moreBtn.classList.toggle('open', willOpen);
+    moreBtn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+  }
+
+  function initTabSubmenu() {
+    var moreBtn = document.getElementById('tab-more-btn');
+    var menu = document.getElementById('tab-submenu');
+    if (!moreBtn || !menu) return;
+
+    // Índice por item para a animação em cascata (CSS usa --i no delay).
+    Array.prototype.forEach.call(menu.querySelectorAll('.submenu-item'), function (item, i) {
+      item.style.setProperty('--i', String(i));
+    });
+
+    moreBtn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      toggleTabSubmenu();
+    });
+
+    // Fecha ao tocar fora do botão «Mais» e do popover.
+    document.addEventListener('click', function (e) {
+      if (!menu.classList.contains('open')) return;
+      if (moreBtn.contains(e.target) || menu.contains(e.target)) return;
+      closeTabSubmenu();
+    });
+
+    // Acessibilidade: Esc fecha o submenu.
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') closeTabSubmenu();
+    });
+  }
+
+  // -----------------------------------------------------------------------
   // Router
   // -----------------------------------------------------------------------
   App.navigate = function (viewName) {
@@ -508,12 +622,20 @@
       if (tab) tab.classList.toggle('tab-active', v === viewName);
     });
 
+    // v6 — submenu «Mais»: fecha ao navegar e reflete o estado ativo quando
+    // a vista atual vive dentro dele (Caixa Físico/Relatórios/Compras/Definições).
+    closeTabSubmenu();
+    var moreTab = document.getElementById('tab-more-btn');
+    if (moreTab) moreTab.classList.toggle('tab-active', App.MORE_TAB_VIEWS.indexOf(viewName) !== -1);
+
     if (viewName === 'pdv' && window.PDV) window.PDV.onShow();
     if (viewName === 'products' && window.Products) window.Products.onShow();
     if (viewName === 'register' && window.Register) window.Register.onShow();
     if (viewName === 'customers' && window.Customers) window.Customers.onShow();
     // v4 — vista Compras e Fornecedores
     if (viewName === 'purchases' && window.Purchases) window.Purchases.onShow();
+    // v5 — vista Entregas
+    if (viewName === 'deliveries' && window.Deliveries) window.Deliveries.onShow();
     if (viewName === 'reports' && window.Reports) window.Reports.onShow();
     if (viewName === 'settings' && window.Settings) window.Settings.onShow();
 
@@ -533,10 +655,10 @@
       var badge = document.getElementById('register-status-badge');
       if (!badge) return session;
       if (session) {
-        badge.textContent = 'Caixa Aberto';
+        badge.textContent = 'Aberto';
         badge.className = 'badge badge-open';
       } else {
-        badge.textContent = 'Caixa Fechado';
+        badge.textContent = 'Fechado';
         badge.className = 'badge badge-closed';
       }
       return session;
@@ -548,10 +670,13 @@
   // -----------------------------------------------------------------------
  function boot() {
     document.querySelectorAll('.tab-btn').forEach(function (btn) {
+      // O botão «Mais» não tem data-view — abre o submenu (ver initTabSubmenu).
+      if (!btn.getAttribute('data-view')) return;
       btn.addEventListener('click', function () {
         App.navigate(btn.getAttribute('data-view'));
       });
     });
+    initTabSubmenu();
 
     window.dbReady.then(function () {
       return App.refreshRegisterBadge();
@@ -562,6 +687,8 @@
       if (window.Customers) window.Customers.init();
       // v4 — módulo de Compras e Fornecedores
       if (window.Purchases) window.Purchases.init();
+      // v5 — módulo de Entregas
+      if (window.Deliveries) window.Deliveries.init();
       if (window.Reports) window.Reports.init();
       if (window.Settings) window.Settings.init();
 

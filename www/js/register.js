@@ -28,9 +28,18 @@
     els.openBtn = document.getElementById('register-open-btn');
 
     els.sessionOpenedAt = document.getElementById('register-session-opened-at');
+    els.sessionOpenedBy = document.getElementById('register-session-opened-by'); // v6
+    els.sessionDuration = document.getElementById('register-session-duration'); // v6
     els.sessionFloat = document.getElementById('register-session-float');
     els.sessionCashSales = document.getElementById('register-session-cash-sales');
     els.sessionExpected = document.getElementById('register-session-expected');
+    // v6 — estatísticas da sessão
+    els.statSalesCount = document.getElementById('stat-sales-count');
+    els.statSalesTotal = document.getElementById('stat-sales-total');
+    els.statAvgTicket = document.getElementById('stat-avg-ticket');
+    els.statDiscounts = document.getElementById('stat-discounts');
+    els.methodList = document.getElementById('register-method-list');
+    els.historyList = document.getElementById('register-history-list');
     els.movementsList = document.getElementById('register-movements-list');
     els.sangriaBtn = document.getElementById('register-sangria-btn');
     els.suprimentoBtn = document.getElementById('register-suprimento-btn');
@@ -87,19 +96,24 @@
       App.state.activeRegisterSession = currentSession;
       els.closedView.classList.toggle('hidden', !!currentSession);
       els.openView.classList.toggle('hidden', !currentSession);
+      if (!currentSession) stopDurationTicker(); // v6
       if (currentSession) return renderOpenView();
+    }).then(function () {
+      return renderHistory(); // v6 — visível com caixa aberto ou fechado
     }).then(function () {
       App.refreshRegisterBadge();
     });
   }
 
-  function getSessionMovements() {
-    return window.db.registerMovements.where('sessionId').equals(currentSession.id).toArray();
+  function getSessionMovements(session) {
+    var target = session || currentSession;
+    return window.db.registerMovements.where('sessionId').equals(target.id).toArray();
   }
 
-  function getSessionCashSalesTotal() {
+  function getSessionCashSalesTotal(session) {
+    var target = session || currentSession;
     return window.db.sales
-      .where('registerSessionId').equals(currentSession.id)
+      .where('registerSessionId').equals(target.id)
       .and(function (s) { return s.status === 'completed' && s.paymentMethod === 'Dinheiro'; })
       .toArray()
       .then(function (sales) {
@@ -107,8 +121,9 @@
       });
   }
 
-  function computeExpectedCash() {
-    return getSessionMovements().then(function (movements) {
+  function computeExpectedCash(session) {
+    var target = session || currentSession;
+    return getSessionMovements(target).then(function (movements) {
       var sangriaTotal = movements.filter(function (m) { return m.type === 'sangria'; }).reduce(function (s, m) { return s + m.amount; }, 0);
       var suprimentoTotal = movements.filter(function (m) { return m.type === 'suprimento'; }).reduce(function (s, m) { return s + m.amount; }, 0);
       // v3 — recebimentos de fiado em dinheiro também entram no caixa físico.
@@ -116,8 +131,8 @@
       // v4 — devoluções a clientes e compras pagas em dinheiro saem do caixa físico.
       var devolucaoTotal = movements.filter(function (m) { return m.type === 'devolucao'; }).reduce(function (s, m) { return s + m.amount; }, 0);
       var compraTotal = movements.filter(function (m) { return m.type === 'compra'; }).reduce(function (s, m) { return s + m.amount; }, 0);
-      return getSessionCashSalesTotal().then(function (cashSales) {
-        var expected = currentSession.openingFloat + cashSales + suprimentoTotal + recebimentoTotal - sangriaTotal - devolucaoTotal - compraTotal;
+      return getSessionCashSalesTotal(target).then(function (cashSales) {
+        var expected = target.openingFloat + cashSales + suprimentoTotal + recebimentoTotal - sangriaTotal - devolucaoTotal - compraTotal;
         return {
           expected: expected, cashSales: cashSales,
           sangriaTotal: sangriaTotal, suprimentoTotal: suprimentoTotal, recebimentoTotal: recebimentoTotal,
@@ -137,16 +152,31 @@
   function renderOpenView() {
     els.sessionOpenedAt.textContent = App.formatDateTime(currentSession.openedAt);
     els.sessionFloat.textContent = App.formatKz(currentSession.openingFloat);
+    // v6 — operador e duração da sessão (atualiza a cada 30 s).
+    els.sessionOpenedBy.textContent = currentSession.openedBy || '—';
+    startDurationTicker();
 
-    return computeExpectedCash().then(function (data) {
-      els.sessionCashSales.textContent = App.formatKz(data.cashSales);
-      els.sessionExpected.textContent = App.formatKz(data.expected);
+    return Promise.all([computeExpectedCash(), getSessionSales(currentSession.id)]).then(function (results) {
+      var cashData = results[0];
+      var stats = summarizeSales(results[1]);
+
+      els.sessionCashSales.textContent = App.formatKz(cashData.cashSales);
+      els.sessionExpected.textContent = App.formatKz(cashData.expected);
+
+      // v6 — cartão «Análise da Sessão»
+      if (els.statSalesCount) {
+        els.statSalesCount.textContent = String(stats.count);
+        els.statSalesTotal.textContent = App.formatKz(stats.total);
+        els.statAvgTicket.textContent = App.formatKz(stats.count ? stats.total / stats.count : 0);
+        els.statDiscounts.textContent = '− ' + App.formatKz(stats.discounts);
+      }
+      renderMethodRows(stats);
 
       els.movementsList.innerHTML = '';
-      if (data.movements.length === 0) {
+      if (cashData.movements.length === 0) {
         els.movementsList.innerHTML = '<div class="empty-hint">Nenhuma movimentação registada.</div>';
       } else {
-        data.movements.slice().reverse().forEach(function (m) {
+        cashData.movements.slice().reverse().forEach(function (m) {
           var row = document.createElement('div');
           row.className = 'movement-row';
           // v3/v4 — inclui recebimento (fiado), devolução e compra a fornecedor.
@@ -176,11 +206,136 @@
     });
   }
 
-  function escapeHtml(str) {
-    var div = document.createElement('div');
-    div.textContent = str || '';
-    return div.innerHTML;
+  // -----------------------------------------------------------------------
+  // v6 — Estatísticas da sessão e histórico (análise do administrador)
+  // -----------------------------------------------------------------------
+  var METHOD_ORDER = ['Dinheiro', 'Multicaixa (TPA)', 'Express / Transferência', 'Fiado (Cliente)'];
+
+  /** Vendas concluídas de uma sessão (usa o índice registerSessionId). */
+  function getSessionSales(sessionId) {
+    return window.db.sales
+      .where('registerSessionId').equals(sessionId)
+      .and(function (s) { return s.status === 'completed'; })
+      .toArray();
   }
+
+  /** Agrega vendas: nº, total, descontos, dinheiro e totais por método. */
+  function summarizeSales(sales) {
+    var stats = { count: sales.length, total: 0, discounts: 0, cashTotal: 0, byMethod: {} };
+    sales.forEach(function (s) {
+      stats.total += s.total;
+      stats.discounts += (s.discount || 0);
+      if (!stats.byMethod[s.paymentMethod]) stats.byMethod[s.paymentMethod] = { count: 0, total: 0 };
+      stats.byMethod[s.paymentMethod].count += 1;
+      stats.byMethod[s.paymentMethod].total += s.total;
+      if (s.paymentMethod === 'Dinheiro') stats.cashTotal += s.total;
+    });
+    return stats;
+  }
+
+  function formatDuration(fromIso, toIso) {
+    var ms = Math.max(0, new Date(toIso).getTime() - new Date(fromIso).getTime());
+    var min = Math.floor(ms / 60000);
+    var h = Math.floor(min / 60);
+    var m = min % 60;
+    return h > 0 ? (h + 'h ' + (m < 10 ? '0' : '') + m + 'm') : (min + 'm');
+  }
+
+  var durationTimer = null;
+
+  function stopDurationTicker() {
+    if (durationTimer) { clearInterval(durationTimer); durationTimer = null; }
+  }
+
+  function startDurationTicker() {
+    stopDurationTicker();
+    if (!els.sessionDuration) return;
+    var tick = function () {
+      if (!currentSession) return;
+      els.sessionDuration.textContent = formatDuration(currentSession.openedAt, new Date().toISOString());
+    };
+    tick();
+    durationTimer = setInterval(tick, 30000);
+  }
+
+  function appendMethodRow(name, entry) {
+    var row = document.createElement('div');
+    row.className = 'method-row';
+    row.innerHTML =
+      '<div class="method-row-name">' + escapeHtml(name) +
+      ' <span class="method-row-count">' + entry.count + '</span></div>' +
+      '<div class="movement-row-amount amount-positive">' + App.formatKz(entry.total) + '</div>';
+    els.methodList.appendChild(row);
+  }
+
+  function renderMethodRows(stats) {
+    els.methodList.innerHTML = '';
+    METHOD_ORDER.forEach(function (name) {
+      if (stats.byMethod[name]) appendMethodRow(name, stats.byMethod[name]);
+    });
+    // Métodos fora da lista conhecida (à prova de futuro).
+    Object.keys(stats.byMethod).forEach(function (name) {
+      if (METHOD_ORDER.indexOf(name) !== -1) return;
+      appendMethodRow(name, stats.byMethod[name]);
+    });
+    if (!Object.keys(stats.byMethod).length) {
+      els.methodList.innerHTML = '<div class="empty-hint">Ainda sem vendas nesta sessão.</div>';
+    }
+  }
+
+  /** Últimas sessões fechadas com total vendido e diferença do fecho. */
+  function renderHistory() {
+    if (!els.historyList) return Promise.resolve();
+    return Promise.all([
+      window.db.registerSessions.where('status').equals('closed').toArray(),
+      window.db.sales.where('status').equals('completed').toArray()
+    ]).then(function (results) {
+      var closed = results[0]
+        .filter(function (s) { return !!s.closedAt; })
+        .sort(function (a, b) { return new Date(b.closedAt) - new Date(a.closedAt); })
+        .slice(0, 15);
+
+      var totalsBySession = {};
+      results[1].forEach(function (sale) {
+        var sid = sale.registerSessionId;
+        if (!sid) return;
+        if (!totalsBySession[sid]) totalsBySession[sid] = { count: 0, total: 0 };
+        totalsBySession[sid].count += 1;
+        totalsBySession[sid].total += sale.total;
+      });
+
+      els.historyList.innerHTML = '';
+      if (!closed.length) {
+        els.historyList.innerHTML = '<div class="empty-hint">Sem sessões fechadas ainda.</div>';
+        return;
+      }
+      closed.forEach(function (s) {
+        var agg = totalsBySession[s.id] || { count: 0, total: 0 };
+        var diff = s.difference || 0;
+        var diffLabel = diff === 0 ? 'Exato' : (diff > 0 ? 'Sobra' : 'Quebra');
+        var diffCls = diff === 0 ? 'diff-zero' : (diff > 0 ? 'diff-positive' : 'diff-negative');
+        var row = document.createElement('div');
+        row.className = 'history-row';
+        row.innerHTML =
+          '<div class="history-row-main">' +
+          '<div class="history-row-title">Sessão #' + s.id + ' · ' + App.formatDateTime(s.closedAt) + '</div>' +
+          '<div class="history-row-meta">' +
+          formatDuration(s.openedAt, s.closedAt) +
+          (agg.count ? ' · ' + agg.count + ' vendas' : '') +
+          (s.openedBy ? ' · ' + escapeHtml(s.openedBy) : '') +
+          '</div></div>' +
+          '<div class="history-row-side">' +
+          '<div class="history-row-total">' + App.formatKz(agg.total) + '</div>' +
+          '<div class="history-row-diff ' + diffCls + '">' + diffLabel + ': ' + App.formatKz(Math.abs(diff)) + '</div>' +
+          '</div>';
+        els.historyList.appendChild(row);
+      });
+    }).catch(function (err) {
+      console.error(err);
+    });
+  }
+
+  var escapeHtml = window.App.escapeHtml; // centralizado em app.js
 
   // -----------------------------------------------------------------------
   // Abertura de Caixa
@@ -191,24 +346,39 @@
       App.toast('Indique um saldo inicial válido.', 'error');
       return;
     }
-    window.db.registerSessions.add({
-      status: 'open',
-      openedAt: new Date().toISOString(),
-      openedBy: operatorName(), // v3 — auditoria
-      closedAt: null,
-      closedBy: null,
-      openingFloat: floatValue,
-      expectedCash: null,
-      actualCash: null,
-      difference: null,
-      closingNotes: ''
+    // v7 — trava o botão durante o processo (evita duplo toque a criar
+    // duas sessões) e verifica dentro de uma transação que não existe
+    // nenhum caixa aberto: antes, duas aberturas concorrentes criavam
+    // sessões «open» duplicadas/órfãs que corrompiam o fecho.
+    els.openBtn.disabled = true;
+    var openedAt = new Date().toISOString();
+    window.db.transaction('rw', window.db.registerSessions, function () {
+      return window.db.registerSessions.where('status').equals('open').first().then(function (existing) {
+        if (existing) {
+          throw new Error('Já existe um caixa aberto (sessão #' + existing.id + '). Feche-o antes de abrir outro.');
+        }
+        return window.db.registerSessions.add({
+          status: 'open',
+          openedAt: openedAt,
+          openedBy: operatorName(), // v3 — auditoria
+          closedAt: null,
+          closedBy: null,
+          openingFloat: floatValue,
+          expectedCash: null,
+          actualCash: null,
+          difference: null,
+          closingNotes: ''
+        });
+      });
     }).then(function () {
       els.openingFloatInput.value = '';
       App.toast('Caixa aberto com sucesso.', 'success');
       refresh();
     }).catch(function (err) {
       console.error(err);
-      App.toast('Erro ao abrir o caixa.', 'error');
+      App.toast(err && err.message ? err.message : 'Erro ao abrir o caixa.', 'error');
+    }).finally(function () {
+      els.openBtn.disabled = false;
     });
   }
 
@@ -243,6 +413,10 @@
       App.toast('Indique o motivo do movimento.', 'error');
       return;
     }
+    // v7 — trava o botão durante a gravação: duplos toques criavam dois
+    // movimentos idênticos no caixa.
+    var submitBtn = els.movementForm.querySelector('button[type="submit"]');
+    if (submitBtn) submitBtn.disabled = true;
     window.db.registerMovements.add({
       sessionId: currentSession.id,
       type: pendingMovementType,
@@ -257,6 +431,8 @@
     }).catch(function (err) {
       console.error(err);
       App.toast('Erro ao registar movimento.', 'error');
+    }).finally(function () {
+      if (submitBtn) submitBtn.disabled = false;
     });
   }
 
@@ -296,36 +472,58 @@
       App.toast('Indique o valor contado em caixa.', 'error');
       return;
     }
-    var diff = actual - expectedCashCache;
+
+    // v7 — trava o botão: sem isto, dois toques rápidos fechavam a sessão
+    // duas vezes (o segundo update corrompia os valores guardados).
+    els.closeConfirmBtn.disabled = true;
 
     App.confirm('Confirmar o fecho de caixa? Esta ação não pode ser desfeita.', { confirmText: 'Fechar Caixa' })
       .then(function (ok) {
         if (!ok) return;
-        // v3 — guarda os dados da sessão antes do fecho para o Relatório Z.
         var closedSession = currentSession;
-        var summaryPromise = computeExpectedCash();
-        return Promise.all([summaryPromise, getSessionMethodTotals()]).then(function (results) {
-          var cashData = results[0];
-          var methodTotals = results[1];
-          return window.db.registerSessions.update(currentSession.id, {
-            status: 'closed',
-            closedAt: new Date().toISOString(),
-            closedBy: operatorName(), // v3 — auditoria
-            expectedCash: expectedCashCache,
-            actualCash: actual,
-            difference: diff
-          }).then(function () {
-            App.toast('Caixa fechado. ' + (diff === 0 ? 'Valores conferem.' : (diff > 0 ? 'Sobra de ' : 'Quebra de ') + App.formatKz(Math.abs(diff))), diff < 0 ? 'error' : 'success');
-            closeCloseModal();
-            refresh();
-            // v3 — apresenta o Relatório Z com o resumo completo da sessão.
-            openZReport(closedSession, cashData, methodTotals, diff, actual);
+        var closedAt = new Date().toISOString();
+        var closedBy = operatorName(); // v3 — auditoria
+        if (!closedSession) throw new Error('Nenhuma sessão de caixa aberta.');
+
+        // v7 — tudo dentro de UMA transação: revalida que a sessão continua
+        // aberta e RECALCULA o esperado no momento exato do fecho. Antes
+        // usava-se um valor calculado quando o modal foi aberto, que ficava
+        // obsoleto se uma venda/movimento acontecesse entretanto.
+        return window.db.transaction('rw', window.db.registerSessions, window.db.sales, window.db.registerMovements, function () {
+          return window.db.registerSessions.get(closedSession.id).then(function (session) {
+            if (!session || session.status !== 'open') {
+              throw new Error('Esta sessão de caixa já não está aberta.');
+            }
+            return computeExpectedCash(session).then(function (cashData) {
+              return getSessionMethodTotals(session).then(function (methodTotals) {
+                var diff = actual - cashData.expected;
+                return window.db.registerSessions.update(session.id, {
+                  status: 'closed',
+                  closedAt: closedAt,
+                  closedBy: closedBy,
+                  expectedCash: cashData.expected,
+                  actualCash: actual,
+                  difference: diff
+                }).then(function () {
+                  return { cashData: cashData, methodTotals: methodTotals, diff: diff };
+                });
+              });
+            });
           });
+        }).then(function (result) {
+          App.toast('Caixa fechado. ' + (result.diff === 0 ? 'Valores conferem.' : (result.diff > 0 ? 'Sobra de ' : 'Quebra de ') + App.formatKz(Math.abs(result.diff))), result.diff < 0 ? 'error' : 'success');
+          closeCloseModal();
+          refresh();
+          // v3 — apresenta o Relatório Z com o resumo completo da sessão.
+          openZReport(closedSession, result.cashData, result.methodTotals, result.diff, actual);
         });
       })
       .catch(function (err) {
         console.error(err);
-        App.toast('Erro ao fechar o caixa.', 'error');
+        App.toast(err && err.message ? err.message : 'Erro ao fechar o caixa.', 'error');
+      })
+      .finally(function () {
+        els.closeConfirmBtn.disabled = false;
       });
   }
 
@@ -337,9 +535,10 @@
 
   /** Totais de vendas da sessão agrupados por método de pagamento.
    *  v4 — devolve também o total de descontos concedidos. */
-  function getSessionMethodTotals() {
+  function getSessionMethodTotals(session) {
+    var target = session || currentSession;
     return window.db.sales
-      .where('registerSessionId').equals(currentSession.id)
+      .where('registerSessionId').equals(target.id)
       .and(function (s) { return s.status === 'completed'; })
       .toArray()
       .then(function (sales) {

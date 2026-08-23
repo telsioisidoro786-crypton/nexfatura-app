@@ -38,6 +38,10 @@ replay_pid*
 *.apk
 ota-publish/apks/
 
+# ---- Snapshots manuais e cofres locais (o git substitui os backups manuais) ----
+backup-pre-v5/
+/NexFatura/
+
 # ---- Sistema / IDE ----
 .gradle/
 Thumbs.db

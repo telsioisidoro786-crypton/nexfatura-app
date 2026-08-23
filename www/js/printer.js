@@ -57,35 +57,113 @@
   };
 
   // -----------------------------------------------------------------------
+  // Permissões de execução (Android 12+ exige BLUETOOTH_CONNECT/SCAN)
+  // -----------------------------------------------------------------------
+
+  /** Versão do Android inferida do user-agent (0 quando desconhecida/browser). */
+  Printer.androidVersion = function () {
+    var m = /Android\s+(\d+)/i.exec(navigator.userAgent || '');
+    return m ? parseInt(m[1], 10) : 0;
+  };
+
+  function permissionsPlugin() {
+    return (window.cordova && window.cordova.plugins) ? window.cordova.plugins.permissions : null;
+  }
+
+  function hasPermission(perms, perm) {
+    return new Promise(function (resolve) {
+      perms.hasPermission(perm, function (st) { resolve(!!(st && st.hasPermission)); },
+        function () { resolve(false); });
+    });
+  }
+
+  function requestPermissions(perms, list, confirmPerm) {
+    return new Promise(function (resolve) {
+      perms.requestPermissions(list, function () { resolve(true); }, function () { resolve(false); });
+    }).then(function (requested) {
+      // Confirma pelo estado real (o callback do plugin varia entre versões).
+      if (!requested) return false;
+      return hasPermission(perms, confirmPerm);
+    });
+  }
+
+  /**
+   * Garante BLUETOOTH_CONNECT (+ SCAN) antes de qualquer operação Bluetooth.
+   * Em Android < 12 ou fora do Cordova não há nada a pedir → resolve true.
+   * Resolve false quando o utilizador nega — o chamador converte em erro claro.
+   */
+  Printer.ensureBluetoothPermissions = function () {
+    var perms = permissionsPlugin();
+    if (!perms || Printer.androidVersion() < 12) return Promise.resolve(true);
+    var P_CONNECT = perms.BLUETOOTH_CONNECT || 'android.permission.BLUETOOTH_CONNECT';
+    var P_SCAN = perms.BLUETOOTH_SCAN || 'android.permission.BLUETOOTH_SCAN';
+    return hasPermission(perms, P_CONNECT).then(function (granted) {
+      return granted ? true : requestPermissions(perms, [P_CONNECT, P_SCAN], P_CONNECT);
+    });
+  };
+
+  /** Descoberta de dispositivos visíveis exige localização no Android ≤ 11. */
+  Printer.ensureLocationForScan = function () {
+    var perms = permissionsPlugin();
+    if (!perms || Printer.androidVersion() > 30) return Promise.resolve(true);
+    var P_LOC = perms.ACCESS_FINE_LOCATION || 'android.permission.ACCESS_FINE_LOCATION';
+    return hasPermission(perms, P_LOC).then(function (granted) {
+      return granted ? true : requestPermissions(perms, [P_LOC], P_LOC);
+    });
+  };
+
+  // -----------------------------------------------------------------------
   // Descoberta de dispositivos
   // -----------------------------------------------------------------------
 
-  /** Lista dispositivos Bluetooth. Prefere o plugin Cordova (SPP clássico). */
+  /** Lista dispositivos Bluetooth. Prefere o plugin Cordova (SPP clássico).
+   *  v6 — pede permissões de runtime primeiro; sem emparelhados, tenta
+   *  descobrir dispositivos visíveis (merge, sem duplicados). */
   Printer.scanBluetooth = function () {
-    if (window.bluetoothSerial) {
-      return new Promise(function (resolve, reject) {
-        window.bluetoothSerial.list(function (devices) {
-          resolve((devices || []).map(function (d) {
-            return { name: d.name || d.address, identifier: d.address, transport: 'bluetoothSerial' };
-          }));
-        }, function (err) { reject(new Error(err || 'Falha ao listar dispositivos Bluetooth emparelhados.')); });
-      });
+    if (!window.bluetoothSerial && !(navigator && navigator.bluetooth)) {
+      return Promise.reject(new Error('NO_BLUETOOTH_API'));
     }
-    if (navigator.bluetooth) {
+    return Printer.ensureBluetoothPermissions().then(function (granted) {
+      if (!granted) throw new Error('BT_PERM_DENIED');
+
+      if (window.bluetoothSerial) {
+        return new Promise(function (resolve, reject) {
+          window.bluetoothSerial.list(function (devices) {
+            var paired = (devices || []).map(function (d) {
+              return { name: d.name || d.address, identifier: d.address, transport: 'bluetoothSerial', paired: true };
+            });
+            if (paired.length > 0) { resolve(paired); return; }
+
+            // Nada emparelhado: procura impressoras ligadas/visíveis agora.
+            Printer.ensureLocationForScan().then(function (locOk) {
+              if (!locOk) { resolve(paired); return; } // devolve lista vazia → UI orienta
+              window.bluetoothSerial.discoverUnpairedDevices(function (found) {
+                var seen = {};
+                paired.concat((found || []).map(function (d) {
+                  return { name: d.name || d.address, identifier: d.address, transport: 'bluetoothSerial', paired: false };
+                })).forEach(function (d) { seen[d.identifier] = d; });
+                resolve(Object.keys(seen).map(function (k) { return seen[k]; }));
+              }, function () { resolve(paired); }); // descoberta falhou → fica com os emparelhados
+            });
+          }, function (err) {
+            reject(new Error('Falha ao aceder ao Bluetooth: ' + err));
+          });
+        });
+      }
+
       return navigator.bluetooth.requestDevice({
         acceptAllDevices: true,
         optionalServices: [BLE_PRINTER_SERVICE]
       }).then(function (device) {
         return [{ name: device.name || 'Dispositivo Bluetooth', identifier: device.id, transport: 'webBluetooth', _device: device }];
       });
-    }
-    return Promise.reject(new Error('NO_BLUETOOTH_API'));
+    });
   };
 
-  /** Lista/seleciona um dispositivo USB via WebUSB. */
+  /** Seleciona um dispositivo USB via WebUSB (browser/dev; ver NO_USB_API). */
   Printer.scanUsb = function () {
-    if (!navigator.usb) return Promise.reject(new Error('NO_USB_API'));
-    return navigator.usb.requestDevice({ filters: [] }).then(function (device) {
+    if (!(navigator && navigator.usb)) return Promise.reject(new Error('NO_USB_API'));
+    return navigator.usb.requestDevice({ acceptAllDevices: true }).then(function (device) {
       return [{
         name: device.productName || ('USB ' + device.vendorId.toString(16) + ':' + device.productId.toString(16)),
         identifier: device.vendorId + ':' + device.productId,
@@ -203,27 +281,11 @@
   /** Liga a uma impressora previamente guardada (registo da tabela `printers`). */
   Printer.connect = function (printer) {
     if (printer.type === 'bluetooth') {
-      if (window.bluetoothSerial) {
-        return new Promise(function (resolve, reject) {
-          window.bluetoothSerial.connect(printer.identifier, function () {
-            resolve({ transport: 'bluetoothSerial', printer: printer });
-          }, function (err) { reject(new Error('Não foi possível ligar via Bluetooth: ' + err)); });
-        });
-      }
-      if (navigator.bluetooth) {
-        return navigator.bluetooth.getDevices().then(function (devices) {
-          var device = devices.find(function (d) { return d.id === printer.identifier; });
-          if (!device) throw new Error('Dispositivo Bluetooth não encontrado. Volte a emparelhar em Definições.');
-          return device.gatt.connect();
-        }).then(function (server) {
-          return server.getPrimaryService(BLE_PRINTER_SERVICE).then(function (service) {
-            return service.getCharacteristic(BLE_PRINTER_WRITE_CHAR);
-          });
-        }).then(function (characteristic) {
-          return { transport: 'webBluetooth', characteristic: characteristic, printer: printer };
-        });
-      }
-      return Promise.reject(new Error('NO_BLUETOOTH_API'));
+      // Android 12+: ligar/ler exige BLUETOOTH_CONNECT concedido em runtime.
+      return Printer.ensureBluetoothPermissions().then(function (granted) {
+        if (!granted) throw new Error('BT_PERM_DENIED');
+        return connectBluetooth(printer);
+      });
     }
 
     if (printer.type === 'usb') {
@@ -247,6 +309,31 @@
     }
 
     return Promise.reject(new Error('TIPO_DESCONHECIDO'));
+  }
+
+  /** Ligação Bluetooth propriamente dita (após permissões garantidas). */
+  function connectBluetooth(printer) {
+    if (window.bluetoothSerial) {
+      return new Promise(function (resolve, reject) {
+        window.bluetoothSerial.connect(printer.identifier, function () {
+          resolve({ transport: 'bluetoothSerial', printer: printer });
+        }, function (err) { reject(new Error('Não foi possível ligar via Bluetooth: ' + err)); });
+      });
+    }
+    if (navigator.bluetooth) {
+      return navigator.bluetooth.getDevices().then(function (devices) {
+        var device = devices.find(function (d) { return d.id === printer.identifier; });
+        if (!device) throw new Error('Dispositivo Bluetooth não encontrado. Volte a emparelhar em Definições.');
+        return device.gatt.connect();
+      }).then(function (server) {
+        return server.getPrimaryService(BLE_PRINTER_SERVICE).then(function (service) {
+          return service.getCharacteristic(BLE_PRINTER_WRITE_CHAR);
+        });
+      }).then(function (characteristic) {
+        return { transport: 'webBluetooth', characteristic: characteristic, printer: printer };
+      });
+    }
+    return Promise.reject(new Error('NO_BLUETOOTH_API'));
   };
 
   function writeBytes(connection, bytes) {

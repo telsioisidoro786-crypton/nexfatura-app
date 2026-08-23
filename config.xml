@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <widget id="com.minipdv.app" version="1.4.1" xmlns="http://www.w3.org/ns/widgets" xmlns:android="http://schemas.android.com/apk/res/android" xmlns:cdv="http://cordova.apache.org/ns/1.0" xmlns:tools="http://schemas.android.com/tools">
     <name>NexFatura</name>
-    <description>Sistema NexFatura â€” Ponto de Venda Offline.</description>
+    <description>Sistema NexFatura — Ponto de Venda Offline.</description>
     <author email="dev@nexfatura.com" href="https://nexfatura.com">NexFatura Team</author>
     <content src="index.html" />
     <icon src="res/icon.png" />
@@ -62,19 +62,19 @@
         <preference name="deployment-target" value="13.0" />
         <icon src="res/icon.png" />
         <config-file parent="NSCameraUsageDescription" target="*-Info.plist">
-            <string>Precisamos da cÃ¢mara para ler cÃ³digos de barras dos produtos</string>
+            <string>Precisamos da câmara para ler códigos de barras dos produtos</string>
         </config-file>
         <config-file parent="NSPhotoLibraryUsageDescription" target="*-Info.plist">
-            <string>Precisamos aceder Ã  galeria para ler cÃ³digos de barras</string>
+            <string>Precisamos aceder à galeria para ler códigos de barras</string>
         </config-file>
         <config-file parent="NSBluetoothAlwaysUsageDescription" target="*-Info.plist">
-            <string>Precisamos do Bluetooth para conectar a impressoras tÃ©rmicas</string>
+            <string>Precisamos do Bluetooth para conectar a impressoras térmicas</string>
         </config-file>
         <config-file parent="NSBluetoothPeripheralUsageDescription" target="*-Info.plist">
-            <string>Precisamos do Bluetooth para conectar a impressoras tÃ©rmicas</string>
+            <string>Precisamos do Bluetooth para conectar a impressoras térmicas</string>
         </config-file>
         <config-file parent="NSPhotoLibraryAddUsageDescription" target="*-Info.plist">
-            <string>Precisamos aceder Ã  galeria para guardar recibos</string>
+            <string>Precisamos aceder à galeria para guardar recibos</string>
         </config-file>
     </platform>
     <plugin name="cordova-plugin-android-permissions" spec="^1.1.5" />

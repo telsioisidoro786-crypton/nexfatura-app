@@ -50,6 +50,14 @@
     returns: '++id, saleId, createdAt'
   });
 
+  // v5 — Entregas (domicílio): encomendas registadas manualmente ou ligadas a
+  // uma venda, com ciclo de estados pendente → em rota → entregue/falhada.
+  // Campos lat/lng ficam reservados para a etapa de GPS. Tabela puramente
+  // aditiva; nada existente é alterado.
+  db.version(5).stores({
+    deliveries: '++id, customerId, saleId, status, createdAt'
+  });
+
   window.db = db;
 
   // ---------------------------------------------------------------------
@@ -130,7 +138,8 @@
     paymentAccountHolder: '',
     defaultPrinterId: null,
     autoBackupEnabled: false,   // v3 — backup automático diário
-    lastAutoBackupAt: null      // v3 — data ISO do último backup automático
+    lastAutoBackupAt: null,     // v3 — data ISO do último backup automático
+    receiptCounter: 0           // v7 — último nº sequencial usado nos recibos
   };
 
   var DEFAULT_ADMIN_USER = {
@@ -216,7 +225,7 @@
   // ---------------------------------------------------------------------
   // Backup / Restauro (exportação e importação completa da base de dados)
   // ---------------------------------------------------------------------
-  var BACKUP_TABLES = ['products', 'categories', 'sales', 'registerSessions', 'registerMovements', 'settings', 'printers', 'users', 'customers', 'creditTx', 'suppliers', 'purchases', 'returns'];
+  var BACKUP_TABLES = ['products', 'categories', 'sales', 'registerSessions', 'registerMovements', 'settings', 'printers', 'users', 'customers', 'creditTx', 'suppliers', 'purchases', 'returns', 'deliveries'];
 
   /** Recolhe todas as tabelas e devolve um objeto pronto a ser convertido em JSON. */
   window.exportBackupData = function () {

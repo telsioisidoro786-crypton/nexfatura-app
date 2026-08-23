@@ -9,6 +9,7 @@
   var Reports = {};
   var els = {};
   var allSales = [];
+  var allDeliveries = []; // v5 — desempenho das entregas
   var selectedSale = null;
   var currentPeriod = 'today';
 
@@ -62,6 +63,17 @@
     els.chartTabWeekly = document.getElementById('reports-chart-tab-weekly');
     els.chartSvg = document.getElementById('reports-chart-svg');
     els.chartInfo = document.getElementById('reports-chart-info');
+
+    // v5 — desempenho das entregas
+    els.delTotal = document.getElementById('reports-del-total');
+    els.delDelivered = document.getElementById('reports-del-delivered');
+    els.delFailed = document.getElementById('reports-del-failed');
+    els.delSuccess = document.getElementById('reports-del-success');
+    els.delAvgTime = document.getElementById('reports-del-avgtime');
+    els.delFees = document.getElementById('reports-del-fees');
+    els.delFlow = document.getElementById('reports-del-flow');
+    els.delTop = document.getElementById('reports-del-top');
+    els.delEmpty = document.getElementById('reports-del-empty');
   }
 
   function bindEvents() {
@@ -71,6 +83,7 @@
       renderSummary();
       renderPaymentBreakdown();
       renderAbc();
+      renderDeliveryPerformance(); // v5
     });
     els.saleModalCloseBtn.addEventListener('click', closeSaleModal);
     els.saleModal.addEventListener('click', function (e) { if (e.target === els.saleModal) closeSaleModal(); });
@@ -98,12 +111,18 @@
   }
 
   function refresh() {
-    return window.db.sales.orderBy('createdAt').reverse().toArray().then(function (sales) {
-      allSales = sales;
+    return Promise.all([
+      window.db.sales.orderBy('createdAt').reverse().toArray(),
+      // v5 — entregas para o painel de desempenho
+      window.db.deliveries ? window.db.deliveries.toArray() : Promise.resolve([])
+    ]).then(function (results) {
+      allSales = results[0];
+      allDeliveries = results[1];
       renderSummary();
       renderList();
       renderPaymentBreakdown();
       renderAbc();
+      renderDeliveryPerformance(); // v5
       // v5 — gráfico de vendas
       if (els.chartSvg) renderChart();
     });
@@ -155,11 +174,7 @@
     });
   }
 
-  function escapeHtml(str) {
-    var div = document.createElement('div');
-    div.textContent = str || '';
-    return div.innerHTML;
-  }
+  var escapeHtml = window.App.escapeHtml; // centralizado em app.js
 
   function openSaleModal(sale) {
     selectedSale = sale;
@@ -232,41 +247,94 @@
           if (!ok) return null;
           var cancelledBy = (window.App && window.App.state.currentUser)
             ? window.App.state.currentUser.username : null; // v3 — auditoria
-          return window.db.transaction('rw', window.db.sales, window.db.products, window.db.creditTx, function () {
-            var restocks = sale.items.map(function (i) {
-              return window.db.products.get(i.productId).then(function (product) {
-                if (!product) return;
-                return window.db.products.update(i.productId, {
-                  stockQuantity: product.stockQuantity + i.qty,
-                  updatedAt: new Date().toISOString()
+
+          // v7 — trava o botão durante o processamento.
+          els.saleModalCancelBtn.disabled = true;
+
+          return window.db.transaction('rw',
+            window.db.sales, window.db.products, window.db.creditTx,
+            window.db.registerMovements, window.db.registerSessions,
+            function () {
+              // v7 — revalida dentro da transação que a venda ainda está
+              // concluída (proteção contra duplos cliques em «Cancelar Venda»).
+              return window.db.sales.get(sale.id).then(function (fresh) {
+                if (!fresh || fresh.status !== 'completed') {
+                  throw new Error('Esta venda já foi cancelada.');
+                }
+                var nowIso = new Date().toISOString();
+                var restocks = sale.items.map(function (i) {
+                  return window.db.products.get(i.productId).then(function (product) {
+                    if (!product) return;
+                    return window.db.products.update(i.productId, {
+                      stockQuantity: product.stockQuantity + i.qty,
+                      updatedAt: nowIso
+                    });
+                  });
+                });
+                // v3/v7 — cancelar uma venda fiado anula o débito através de um
+                // CONTRA-LANÇAMENTO (type 'payment'). Antes as linhas de débito
+                // eram APAGADAS, destruindo a trilha de auditoria da conta.
+                var creditReversal = (sale.paymentMethod === 'Fiado (Cliente)' && sale.customerId)
+                  ? window.db.creditTx.add({
+                      customerId: sale.customerId,
+                      saleId: sale.id,
+                      type: 'payment',
+                      amount: sale.total,
+                      method: 'Cancelamento',
+                      note: 'Cancelamento da venda ' + sale.receiptNumber,
+                      userName: cancelledBy,
+                      createdAt: nowIso
+                    })
+                  : Promise.resolve(null);
+                return Promise.all(restocks).then(function () {
+                  return creditReversal.then(function () {
+                    // v7 — ajuste do CAIXA FÍSICO: se a venda foi em DINHEIRO e a
+                    // sessão onde ocorreu continua ABERTA, retira o valor do caixa
+                    // (movimento devolucao). Antes o cancelamento ignorava o
+                    // caixa por completo e o esperado nunca batia certo.
+                    var cashAdjusted = Promise.resolve(false);
+                    if (sale.paymentMethod === 'Dinheiro' && sale.registerSessionId) {
+                      cashAdjusted = window.db.registerSessions.get(sale.registerSessionId).then(function (session) {
+                        if (!session || session.status !== 'open') return false;
+                        return window.db.registerMovements.add({
+                          sessionId: session.id,
+                          type: 'devolucao',
+                          amount: sale.total,
+                          reason: 'Cancelamento da venda ' + sale.receiptNumber,
+                          userName: cancelledBy,
+                          createdAt: nowIso
+                        }).then(function () { return true; });
+                      });
+                    }
+                    return cashAdjusted.then(function (adjusted) {
+                      return window.db.sales.update(sale.id, {
+                        status: 'cancelled',
+                        cancelledAt: nowIso,
+                        cancelledBy: cancelledBy
+                      }).then(function () { return adjusted; });
+                    });
+                  });
                 });
               });
+            })
+            .then(function (adjusted) {
+              if (adjusted) {
+                App.toast('Venda cancelada, stock reposto e caixa ajustado.', 'success');
+              } else if (sale.paymentMethod === 'Dinheiro') {
+                App.toast('Venda cancelada e stock reposto. A sessão de caixa já estava fechada — o caixa físico não foi alterado.', 'info');
+              } else {
+                App.toast('Venda cancelada e stock reposto.', 'success');
+              }
+              closeSaleModal();
+              refresh();
+            })
+            .finally(function () {
+              els.saleModalCancelBtn.disabled = false;
             });
-            // v3 — cancelar uma venda fiado anula também o débito na conta do cliente.
-            var creditReversal = sale.paymentMethod === 'Fiado (Cliente)'
-              ? window.db.creditTx
-                  .where('saleId').equals(sale.id)
-                  .and(function (tx) { return tx.type === 'debit'; })
-                  .delete()
-              : Promise.resolve();
-            return Promise.all(restocks).then(function () {
-              return creditReversal.then(function () {
-                return window.db.sales.update(sale.id, {
-                  status: 'cancelled',
-                  cancelledAt: new Date().toISOString(),
-                  cancelledBy: cancelledBy
-                });
-              });
-            });
-          }).then(function () {
-            App.toast('Venda cancelada e stock reposto.', 'success');
-            closeSaleModal();
-            refresh();
-          });
         });
     }).catch(function (err) {
       console.error(err);
-      App.toast('Erro ao cancelar a venda.', 'error');
+      App.toast(err && err.message ? err.message : 'Erro ao cancelar a venda.', 'error');
     });
   }
 
@@ -549,6 +617,120 @@
   }
 
   // -----------------------------------------------------------------------
+  // v5 — Desempenho das Entregas (fluxo por estado, tempos e top clientes)
+  // -----------------------------------------------------------------------
+  function filteredDeliveries() {
+    if (currentPeriod === 'all') return allDeliveries;
+    var now = new Date();
+    var cutoff;
+    if (currentPeriod === 'today') {
+      cutoff = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    } else { // '7d'
+      cutoff = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+    }
+    return allDeliveries.filter(function (d) { return new Date(d.createdAt) >= cutoff; });
+  }
+
+  function formatDuration(ms) {
+    if (!ms || ms < 0) return '—';
+    var minutes = Math.round(ms / 60000);
+    if (minutes < 60) return minutes + ' min';
+    var hours = minutes / 60;
+    if (hours < 24) return (Math.round(hours * 10) / 10).toString().replace('.', ',') + ' h';
+    var days = Math.floor(hours / 24);
+    return days + ' d ' + Math.round(hours - days * 24) + ' h';
+  }
+
+  function renderDeliveryPerformance() {
+    if (!els.delTotal || !els.delFlow) return; // secção não presente
+
+    var list = filteredDeliveries();
+    var delivered = list.filter(function (d) { return d.status === 'delivered'; });
+    var failed = list.filter(function (d) { return d.status === 'failed'; });
+    var closed = delivered.length + failed.length;
+
+    els.delTotal.textContent = String(list.length);
+    els.delDelivered.textContent = String(delivered.length);
+    els.delFailed.textContent = String(failed.length);
+    els.delSuccess.textContent = closed > 0
+      ? Math.round((delivered.length / closed) * 100) + '%'
+      : '—';
+
+    // Tempo médio entre o registo e a confirmação de entrega.
+    var durations = delivered
+      .filter(function (d) { return d.deliveredAt && d.createdAt; })
+      .map(function (d) { return new Date(d.deliveredAt) - new Date(d.createdAt); })
+      .filter(function (ms) { return ms >= 0; });
+    var avgMs = durations.length > 0
+      ? durations.reduce(function (a, b) { return a + b; }, 0) / durations.length
+      : 0;
+    els.delAvgTime.textContent = durations.length > 0 ? formatDuration(avgMs) : '—';
+
+    var fees = delivered.reduce(function (sum, d) { return sum + (Number(d.fee) || 0); }, 0);
+    els.delFees.textContent = App.formatKz(fees);
+
+    // Fluxo por estado com barras proporcionais.
+    var flowOrder = [
+      { key: 'pending', label: 'Pendente' },
+      { key: 'enroute', label: 'Em rota' },
+      { key: 'delivered', label: 'Entregue' },
+      { key: 'failed', label: 'Falhada' }
+    ];
+    var maxCount = 0;
+    flowOrder.forEach(function (f) {
+      f.count = list.filter(function (d) { return d.status === f.key; }).length;
+      if (f.count > maxCount) maxCount = f.count;
+    });
+
+    els.delFlow.innerHTML = '';
+    els.delTop.innerHTML = '';
+    els.delEmpty.classList.toggle('hidden', list.length !== 0);
+
+    flowOrder.forEach(function (f) {
+      var pct = maxCount > 0 ? Math.round((f.count / maxCount) * 100) : 0;
+      var row = document.createElement('div');
+      row.className = 'delivery-flow-row';
+      row.innerHTML =
+        '<span class="delivery-flow-label">' + f.label + '</span>' +
+        '<span class="delivery-flow-bar-wrap"><span class="delivery-flow-bar delivery-flow-' + f.key +
+        '" style="width:' + pct + '%"></span></span>' +
+        '<span class="delivery-flow-count">' + f.count + '</span>';
+      els.delFlow.appendChild(row);
+    });
+
+    // Top clientes por número de entregas no período.
+    var byCustomer = {};
+    list.forEach(function (d) {
+      var name = (d.customerName || 'Avulso').trim();
+      if (!byCustomer[name]) byCustomer[name] = { name: name, count: 0, fees: 0 };
+      byCustomer[name].count += 1;
+      byCustomer[name].fees += Number(d.fee) || 0;
+    });
+    var top = Object.keys(byCustomer).map(function (k) { return byCustomer[k]; })
+      .sort(function (a, b) { return b.count - a.count; })
+      .slice(0, 5);
+
+    if (top.length > 0) {
+      var maxValue = top[0].count;
+      top.forEach(function (entry, idx) {
+        var pct = maxValue > 0 ? Math.round((entry.count / maxValue) * 100) : 0;
+        var row = document.createElement('div');
+        row.className = 'abc-row';
+        row.innerHTML =
+          '<div class="abc-row-rank">' + (idx + 1) + 'º</div>' +
+          '<div class="abc-row-main">' +
+          '<div class="abc-row-name">' + escapeHtml(entry.name) + '</div>' +
+          '<div class="abc-row-bar-wrap"><div class="abc-row-bar" style="width:' + pct + '%"></div></div>' +
+          '</div>' +
+          '<div class="abc-row-value">' + entry.count + (entry.count === 1 ? ' entrega' : ' entregas') + '</div>';
+        els.delTop.appendChild(row);
+      });
+    } else {
+      els.delTop.innerHTML = '<p class="empty-hint">Sem dados de clientes neste período.</p>';
+    }
+  }
+
+  // -----------------------------------------------------------------------
   // Exportação CSV do histórico de vendas do período selecionado
   // -----------------------------------------------------------------------
   function csvEscape(value) {
@@ -586,8 +768,7 @@
 
     // BOM UTF-8 para o Excel reconhecer acentos corretamente.
     var csvContent = '\uFEFF' + rows.join('\n');
-    var stamp = new Date().toISOString().slice(0, 10);
-    var filename = 'minipdv-vendas-' + currentPeriod + '-' + stamp + '.csv';
+    var filename = 'minipdv-vendas-' + currentPeriod + '-' + App.localDateStamp() + '.csv';
 
     els.exportCsvBtn.disabled = true;
     App.saveOrShareFile(filename, csvContent, 'text/csv;charset=utf-8;', 'Histórico de vendas — Mini-PDV Offline')
@@ -739,8 +920,7 @@
         ' · ' + sales.length + ' vendas listadas.');
 
       var blob = doc.build();
-      var stamp = new Date().toISOString().slice(0, 10);
-      var filename = 'nexfatura-relatorio-' + currentPeriod + '-' + stamp + '.pdf';
+      var filename = 'nexfatura-relatorio-' + currentPeriod + '-' + App.localDateStamp() + '.pdf';
 
       return App.saveOrShareFile(filename, blob, 'application/pdf', 'Relatório de vendas — NexFatura')
         .then(function () {
@@ -855,6 +1035,9 @@
 
     // Escala vertical com teto "redondo" (1, 2, 5 × potência de 10).
     var maxTotal = Math.max.apply(null, buckets.map(function (b) { return b.total; }));
+    // v7 — vendas concluídas com total 0 Kz davam Math.log(0) = −Infinity e
+    // a escala virava NaN (grelha e barras desapareciam). Teto mínimo = 1.
+    if (!(maxTotal > 0)) maxTotal = 1;
     var mag = Math.pow(10, Math.floor(Math.log(maxTotal) / Math.log(10)));
     var niceMax = Math.max(1, Math.ceil(maxTotal / mag) * mag);
 

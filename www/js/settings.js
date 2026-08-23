@@ -153,6 +153,7 @@
   /** v3 — mostra quando correu o último backup automático. */
   function renderAutoBackupStatus(lastAt) {
     if (!els.autoBackupStatus) return;
+    els.autoBackupStatus.style.color = '';
     if (!lastAt) {
       els.autoBackupStatus.textContent = 'Ainda não foi efetuado nenhum backup automático.';
     } else {
@@ -200,18 +201,30 @@
       if (Date.now() - last < 24 * 60 * 60 * 1000) return false;
       return window.exportBackupData().then(function (backup) {
         var json = JSON.stringify(backup);
-        var stamp = new Date().toISOString().slice(0, 10);
-        var filename = 'nexfatura-auto-' + stamp + '.json';
+        var filename = 'nexfatura-auto-' + App.localDateStamp() + '.json';
         return App.saveFileSilent('backups', filename, json, 'application/json');
       }).then(function (saved) {
-        // Atualiza o carimbo mesmo que a gravação falhe (ex.: browser dev),
-        // para não repetir a tentativa a cada arranque no mesmo dia.
-        return window.db.settings.update(1, { lastAutoBackupAt: new Date().toISOString() })
+        // v7 — o carimbo só é atualizado quando a gravação teve um desfecho
+        // conhecido: true (gravou) ou false (browser dev, nada a gravar —
+        // atualiza para não repetir a tentativa a cada arranque).
+        var atIso = new Date().toISOString();
+        return window.db.settings.update(1, { lastAutoBackupAt: atIso })
           .then(function () {
             if (saved === true) App.toast('Backup automático diário efetuado.', 'info');
-            renderAutoBackupStatus(new Date().toISOString());
+            renderAutoBackupStatus(atIso);
             return saved;
           });
+      }).catch(function (err) {
+        // v7 — falha REAL de escrita (armazenamento cheio, permissões…):
+        // NÃO atualiza o carimbo — volta a tentar no próximo arranque — e
+        // avisa em vez de fingir que gravou («Último: hoje» mentia).
+        console.error('Backup automático falhou:', err);
+        if (els.autoBackupStatus) {
+          els.autoBackupStatus.textContent = 'Falhou o backup automático (' + (err && err.message ? err.message : 'erro') + '). Será tentado novamente no próximo arranque.';
+          els.autoBackupStatus.style.color = 'var(--color-danger)';
+        }
+        App.toast('AVISO: backup automático falhou — os dados não foram salvaguardados hoje.', 'error');
+        throw err; // propaga para o registo no arranque (app.js)
       });
     });
   };
@@ -323,11 +336,7 @@
     });
   }
 
-  function escapeHtml(str) {
-    var div = document.createElement('div');
-    div.textContent = str || '';
-    return div.innerHTML;
-  }
+  var escapeHtml = window.App.escapeHtml; // centralizado em app.js
 
   function testPrint(printer) {
     App.toast('A enviar impressão de teste…', 'info');
@@ -375,8 +384,9 @@
 
   function describePrinterError(err) {
     var msg = (err && err.message) || String(err);
-    if (msg.indexOf('NO_BLUETOOTH_API') !== -1) return 'Nenhuma API Bluetooth disponível neste dispositivo.';
-    if (msg.indexOf('NO_USB_API') !== -1) return 'Nenhuma API USB disponível neste dispositivo.';
+    if (msg.indexOf('BT_PERM_DENIED') !== -1) return 'Permissão de Bluetooth negada. Autorize «Dispositivos próximos» para a aplicação nas definições do Android.';
+    if (msg.indexOf('NO_BLUETOOTH_API') !== -1) return 'Bluetooth indisponível neste dispositivo.';
+    if (msg.indexOf('NO_USB_API') !== -1) return 'Impressão USB direta não suportada no aplicativo. Use uma impressora Bluetooth ou «Impressão do sistema».';
     return msg;
   }
 
@@ -410,7 +420,9 @@
     scanFn()
       .then(function (devices) {
         if (!devices || devices.length === 0) {
-          App.toast('Nenhum dispositivo encontrado.', 'error');
+          App.toast(type === 'bluetooth'
+            ? 'Nenhuma impressora Bluetooth encontrada. Ligue-a e certifique-se de que está visível/emparelhada.'
+            : 'Nenhum dispositivo USB encontrado.', 'error');
           showStep('choose');
           return;
         }
@@ -419,11 +431,7 @@
       })
       .catch(function (err) {
         console.error(err);
-        App.toast(describePrinterError(err) + (
-          type === 'bluetooth'
-            ? ' Instale o plugin cordova-plugin-bluetooth-serial para suporte Bluetooth clássico.'
-            : ' Verifique se o WebUSB está disponível/ativado.'
-        ), 'error');
+        App.toast(describePrinterError(err), 'error');
         showStep('choose');
       });
   }
@@ -478,8 +486,7 @@
     els.exportBackupBtn.disabled = true;
     window.exportBackupData().then(function (backup) {
       var json = JSON.stringify(backup, null, 2);
-      var stamp = new Date().toISOString().slice(0, 10);
-      var filename = 'minipdv-backup-' + stamp + '.json';
+      var filename = 'minipdv-backup-' + App.localDateStamp() + '.json';
       return App.saveOrShareFile(filename, json, 'application/json', 'Backup do Mini-PDV Offline');
     }).then(function () {
       // v1.4.1 — regista quando o backup saiu do telefone, para o aviso de segurança.

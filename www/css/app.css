@@ -28,7 +28,7 @@
   --radius-md: 12px;
   --radius-lg: 18px;
   --font-sans: 'Poppins', 'Montserrat', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  --font-mono: 'Montserrat', ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
 }
@@ -238,6 +238,11 @@ input, textarea { -webkit-user-select: text; user-select: text; }
   background: linear-gradient(135deg, #7B2FF7 0%, #5B1FC4 100%);
   color: #fff; font-size: 11px; font-weight: 800; padding: 3px 7px;
   border-radius: 999px; box-shadow: 0 2px 4px rgba(0,0,0,.2);
+  animation: badgePop .18s cubic-bezier(.3, 1.6, .6, 1);
+}
+@keyframes badgePop {
+  from { transform: scale(.4); }
+  to { transform: scale(1); }
 }
 
 /* --------------------------------------------------------- Floating bar */
@@ -741,143 +746,6 @@ input, textarea { -webkit-user-select: text; user-select: text; }
   border-radius: 999px;
 }
 /* =========================================================================
-   SplashScreen Moderna & Minimalista
-   ========================================================================= */
-.splash-screen {
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 100vw;
-  height: 100vh;
-  z-index: 999;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  /* Utiliza uma imagem de fundo opcional (ex.: ../res/background.png) com
-     overlay de cor; se o ficheiro não existir, o gradiente por si só já
-     cobre o ecrã inteiro, por isso não há impacto visual nem erro visível. */
-  background: linear-gradient(135deg, rgba(15, 23, 42, 0.92), rgba(18, 18, 18, 0.95)),
-              url('../res/background.png') center/cover no-repeat;
-  transition: opacity 0.5s ease, visibility 0.5s ease;
-}
-
-.splash-screen.fade-out {
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-}
-
-.splash-content {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  animation: splashContentIn 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-.splash-logo-wrapper {
-  position: relative;
-  width: 110px;
-  height: 110px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin-bottom: 20px;
-}
-
-/* Logótipo com brilho leve e elevação suave */
-.splash-logo {
-  width: 64px;
-  height: 64px;
-  object-fit: contain;
-  z-index: 2;
-  filter: drop-shadow(0 8px 16px rgba(123, 47, 247, 0.35));
-  animation: logoFloat 3s ease-in-out infinite;
-}
-
-/* Spinner Anel Minimalista ao redor da Logo */
-.splash-spinner {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  border: 2px solid rgba(255, 255, 255, 0.08);
-  border-top-color: var(--color-primary, #7B2FF7);
-  border-right-color: rgba(123, 47, 247, 0.4);
-  border-radius: 50%;
-  animation: spin 1.2s linear infinite;
-  z-index: 1;
-}
-
-/* Pulso de luz difusa atrás do logo */
-.splash-pulse {
-  position: absolute;
-  width: 80px;
-  height: 80px;
-  background: radial-gradient(circle, rgba(123, 47, 247, 0.4) 0%, rgba(123, 47, 247, 0) 70%);
-  border-radius: 50%;
-  animation: pulseGlow 2s ease-in-out infinite;
-  z-index: 0;
-}
-
-/* Nome da marca */
-.splash-brand-name {
-  color: #FFFFFF;
-  font-size: 20px;
-  font-weight: 700;
-  letter-spacing: 1px;
-  margin-bottom: 16px;
-  text-transform: uppercase;
-  opacity: 0.9;
-}
-
-/* Barra de progresso linear fina no fundo */
-.splash-loader-bar {
-  width: 140px;
-  height: 3px;
-  background: rgba(255, 255, 255, 0.1);
-  border-radius: 3px;
-  overflow: hidden;
-}
-
-.splash-loader-progress {
-  width: 100%;
-  height: 100%;
-  background: linear-gradient(90deg, #7B2FF7, #A855F7);
-  border-radius: 3px;
-  transform: translateX(-100%);
-  animation: progressBar 1.8s ease-in-out infinite;
-}
-
-/* Keyframes das Animações */
-@keyframes spin {
-  0% { transform: rotate(0deg); }
-  100% { transform: rotate(360deg); }
-}
-
-@keyframes logoFloat {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-4px); }
-}
-
-@keyframes pulseGlow {
-  0%, 100% { transform: scale(0.9); opacity: 0.5; }
-  50% { transform: scale(1.3); opacity: 0.9; }
-}
-
-@keyframes splashContentIn {
-  from { opacity: 0; transform: scale(0.92); }
-  to { opacity: 1; transform: scale(1); }
-}
-
-@keyframes progressBar {
-  0% { transform: translateX(-100%); }
-  50% { transform: translateX(0%); }
-  100% { transform: translateX(100%); }
-}
-
-/* =========================================================================
    1. Splash Screen
    ========================================================================= */
 .splash-screen {
@@ -1364,3 +1232,561 @@ input, textarea { -webkit-user-select: text; user-select: text; }
   font-size: 9px;
 }
 .chart-info { min-height: 18px; }
+
+/* =========================================================================
+   v5 — Entregas (domicílio)
+   Reaproveita as classes existentes (metric-card, products-toolbar,
+   printer-row, balance-badge, kv-row, modal-*). Apenas estados e ajustes.
+   ========================================================================= */
+
+/* Estados da entrega (pill, mesmo formato do .balance-badge) */
+.delivery-status-pending {
+  background: var(--color-amber-tint); color: var(--color-amber);
+}
+.delivery-status-enroute {
+  background: var(--color-secondary-tint); color: var(--color-secondary);
+}
+.delivery-status-delivered {
+  background: #DCFCE7; color: #15803D;
+}
+.delivery-status-failed {
+  background: var(--color-danger-tint); color: var(--color-danger);
+}
+
+/* Filtro de estado na toolbar (mais estreito que a pesquisa) */
+.deliveries-filter-select {
+  flex: 0 0 auto;
+  width: auto;
+  min-width: 118px;
+}
+
+/* Modal alto: formulário de entrega com scroll interno */
+.modal-box-tall {
+  max-height: 86vh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.textarea-field {
+  resize: vertical;
+  min-height: 44px;
+  line-height: 1.45;
+  font-family: inherit;
+}
+
+/* Grelha taxa + agendamento no formulário */
+.delivery-form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+@media (max-width: 360px) {
+  .delivery-form-grid { grid-template-columns: 1fr; }
+}
+
+/* Endereço no detalhe (alinha à direita como o resto dos kv-row) */
+.delivery-detail-address {
+  text-align: right;
+  max-width: 60%;
+}
+
+/* Fluxo de estados no Relatório (linha: rótulo + barra + contagem) */
+.delivery-flow-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.delivery-flow-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.delivery-flow-label {
+  flex: 0 0 76px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+.delivery-flow-bar-wrap {
+  flex: 1 1 auto;
+  height: 10px;
+  background: var(--color-secondary-tint);
+  border-radius: 999px;
+  overflow: hidden;
+}
+.delivery-flow-bar {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  min-width: 0;
+  transition: width .25s ease;
+}
+.delivery-flow-pending { background: var(--color-amber); }
+.delivery-flow-enroute { background: var(--color-primary); }
+.delivery-flow-delivered { background: #16A34A; }
+.delivery-flow-failed { background: var(--color-danger); }
+.delivery-flow-count {
+  flex: 0 0 30px;
+  text-align: right;
+  font-size: 13px;
+  font-weight: 700;
+  font-family: var(--font-mono);
+}
+
+/* v5.2 — Provas de entrega: GPS, assinatura e referências */
+.delivery-gps-box {
+  background: var(--color-secondary-tint);
+  border-radius: var(--radius-md);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.delivery-gps-status {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-secondary);
+  word-break: break-all;
+}
+.signature-pad {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 480 / 180;
+  border: 1.5px dashed var(--color-border);
+  border-radius: var(--radius-md);
+  background: #FFFFFF;
+  touch-action: none;
+}
+.delivery-sign-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.delivery-ref-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+.delivery-map-btn { margin-top: 6px; margin-right: 8px; }
+.delivery-signature-img {
+  width: 100%;
+  max-width: 320px;
+  border: 1.5px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: #FFFFFF;
+}
+
+/* v5.3 — Mapa embutido (Leaflet local + cache de tiles) */
+.mini-map {
+  height: 260px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  overflow: hidden;
+  position: relative;
+  z-index: 0;
+  /* Grelha visível nos zonas sem tile em cache (offline) */
+  background-color: var(--color-secondary-tint);
+  background-image:
+    linear-gradient(var(--color-border) 1px, transparent 1px),
+    linear-gradient(90deg, var(--color-border) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+/* Pins por estado — CSS puro (sem imagens) */
+.delivery-pin {
+  display: block;
+  width: 22px;
+  height: 22px;
+  border-radius: 50% 50% 50% 0;
+  transform: rotate(-45deg);
+  border: 2.5px solid #FFFFFF;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.4);
+}
+.delivery-pin::after {
+  content: '';
+  position: absolute;
+  top: 50%; left: 50%;
+  width: 7px; height: 7px;
+  margin: -3.5px 0 0 -3.5px;
+  border-radius: 50%;
+  background: #FFFFFF;
+}
+.delivery-pin-pending { background: var(--color-amber); }
+.delivery-pin-enroute { background: var(--color-primary); }
+.delivery-pin-delivered { background: #16A34A; }
+.delivery-pin-failed { background: var(--color-danger); }
+
+/* Ecrã inteiro do mapa no detalhe da entrega */
+.map-fullscreen-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  background: var(--color-bg);
+  display: flex;
+  flex-direction: column;
+  opacity: 0;
+  transition: opacity .2s ease;
+}
+.map-fullscreen-overlay.visible { opacity: 1; }
+.map-fullscreen-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: calc(var(--safe-top) + 12px) 16px 12px;
+  background: var(--color-header);
+  color: var(--color-header-text);
+}
+.map-fullscreen-header h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+}
+.map-fullscreen-close { color: var(--color-header-text); }
+.map-fullscreen-canvas {
+  flex: 1 1 auto;
+  position: relative;
+  z-index: 0;
+}
+.map-fullscreen-address {
+  margin: 0;
+  padding: 10px 16px calc(var(--safe-bottom) + 10px);
+  background: var(--color-surface);
+  border-top: 1px solid var(--color-border);
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+
+/* v5.4 — Botão de notificação WhatsApp */
+.btn-whatsapp {
+  background: #25D366;
+  color: #FFFFFF;
+}
+.btn-whatsapp:active { background: #1FB857; }
+
+/* =========================================================================
+   v6 — Tab bar: 4 áreas principais + submenu animado «Mais»
+   Micro-interações nos separadores (hover/press) e o popover do submenu.
+   Os itens mantêm .tab-btn, por isso herdam os estilos base existentes.
+   ========================================================================= */
+
+/* --- Micro-interações nos separadores principais --- */
+.tab-btn {
+  position: relative;
+  padding: 12px 4px 11px;
+  transition: color .18s ease;
+}
+.tab-icon {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  transition: transform .18s cubic-bezier(.3, 1.4, .5, 1);
+}
+.tab-btn:active .tab-icon { transform: translateY(-1px) scale(.86); }
+.tab-btn:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -4px;
+  border-radius: 12px;
+}
+@media (hover: hover) {
+  .tab-btn:hover { color: var(--color-primary); }
+  .tab-btn:hover .tab-icon { transform: translateY(-3px); }
+}
+
+/* Indicador de ponto na aba ativa */
+.tab-btn::after {
+  content: '';
+  position: absolute;
+  bottom: 3px;
+  left: 50%;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--color-primary);
+  transform: translateX(-50%) scale(0);
+  transition: transform .18s ease;
+}
+.tab-btn.tab-active::after { transform: translateX(-50%) scale(1); }
+
+/* Com apenas 5 posições a barra respira melhor que no layout de 8 */
+.tab-bar { gap: 2px; }
+.tab-label { font-size: 0.68rem; }
+
+/* --- Botão «Mais» + popover do submenu --- */
+.tab-more-wrap {
+  flex: 1;
+  position: relative;
+  display: flex;
+}
+.tab-btn-more { flex: 1; }
+.tab-btn-more.open,
+.tab-btn-more[aria-expanded="true"] { color: var(--color-primary); }
+
+.tab-submenu {
+  position: absolute;
+  right: 2px;
+  bottom: calc(100% + 14px);
+  min-width: 236px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 10px;
+  background: var(--color-surface);
+  border: 1.5px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 14px 36px rgba(15, 23, 42, .22);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(10px) scale(.94);
+  transform-origin: bottom right;
+  transition:
+    opacity .16s ease,
+    transform .22s cubic-bezier(.2, .9, .3, 1.15),
+    visibility 0s linear .22s;
+  z-index: 40;
+}
+.tab-submenu.open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateY(0) scale(1);
+  transition-delay: 0s;
+}
+
+/* Setinha do popover apontando ao botão «Mais» */
+.tab-submenu::after {
+  content: '';
+  position: absolute;
+  bottom: -7.5px;
+  right: 24px;
+  width: 12px;
+  height: 12px;
+  background: var(--color-surface);
+  border-right: 1.5px solid var(--color-border);
+  border-bottom: 1.5px solid var(--color-border);
+  transform: rotate(45deg);
+  border-radius: 2px;
+}
+
+.submenu-item {
+  gap: 6px;
+  padding: 12px 4px 10px;
+  border-radius: var(--radius-md);
+  border: 1.5px solid transparent;
+  background: transparent;
+  box-shadow: none;
+  opacity: 0;
+  transform: translateY(8px);
+  transition:
+    opacity .15s ease,
+    transform .18s ease,
+    background .15s ease,
+    color .15s ease,
+    border-color .15s ease;
+}
+.tab-submenu.open .submenu-item {
+  opacity: 1;
+  transform: translateY(0);
+  /* Entrada em cascata: cada item atrasa 45 ms após o anterior */
+  transition-delay: calc(60ms + var(--i, 0) * 45ms);
+}
+.submenu-item::after { display: none; }  /* sem ponto indicador dentro do popover */
+@media (hover: hover) {
+  .submenu-item:hover {
+    background: var(--color-primary-tint);
+    color: var(--color-primary-dark);
+    border-color: rgba(123, 47, 247, .3);
+  }
+}
+.submenu-item:active { transform: scale(.95); }
+
+/* Ecrãs muito estreitos: popover mais compacto */
+@media (max-width: 360px) {
+  .tab-submenu { min-width: 204px; right: -6px; }
+}
+
+/* =========================================================================
+   v6 — Header minimalista
+   Marca sem texto, indicadores discretos e ações fantasma à direita.
+   ========================================================================= */
+.app-header-inner { padding: 9px 14px; gap: 10px; }
+.app-header-logo img { height: 30px; }
+
+.app-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+/* Estado do caixa: pílula fantasma com ponto de estado */
+#register-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 2px;
+  font-size: 11.5px;
+  letter-spacing: .3px;
+  background: transparent;
+  border: none;
+}
+#register-status-badge::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  flex-shrink: 0;
+}
+#register-status-badge.badge-open { color: #34D399; }
+#register-status-badge.badge-open::before {
+  box-shadow: 0 0 0 3px rgba(52, 211, 153, .16);
+  animation: statusPulse 2.4s ease-in-out infinite;
+}
+#register-status-badge.badge-closed { color: #94A3B8; }
+#register-status-badge.badge-closed::before { box-shadow: 0 0 0 3px rgba(148, 163, 184, .14); }
+
+@keyframes statusPulse {
+  0%, 100% { box-shadow: 0 0 0 3px rgba(52, 211, 153, .16); }
+  50%      { box-shadow: 0 0 0 5px rgba(52, 211, 153, .07); }
+}
+
+/* Chip do utilizador: texto discreto, sem fundo */
+#header-user-chip.user-chip {
+  background: transparent;
+  border: none;
+  padding: 4px 2px;
+  color: var(--color-header-text);
+  opacity: .72;
+  font-size: 11.5px;
+  max-width: 110px;
+  white-space: nowrap;
+}
+
+/* Botão bloquear: ação fantasma circular */
+.header-lock-btn {
+  min-width: 38px;
+  min-height: 38px;
+  border-radius: 50%;
+  background: transparent;
+  border-color: transparent;
+  opacity: .85;
+  transition: background .15s ease, opacity .15s ease, transform .12s ease;
+}
+@media (hover: hover) {
+  .header-lock-btn:hover {
+    background: rgba(255, 255, 255, .08);
+    border-color: transparent;
+    color: var(--color-header-text);
+    opacity: 1;
+  }
+}
+.header-lock-btn:active { transform: scale(.9); }
+
+/* Ecrãs estreitos: menos respiro horizontal */
+@media (max-width: 360px) {
+  .app-header-inner { padding: 9px 10px; }
+}
+
+/* =========================================================================
+   v6 — Caixa Físico: análise da sessão + histórico de sessões
+   ========================================================================= */
+
+/* Grelha 2×2 de estatísticas da sessão atual */
+.session-stats-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 4px;
+}
+.stat-box {
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.stat-label {
+  font-size: .68rem;
+  text-transform: uppercase;
+  letter-spacing: .5px;
+  color: var(--color-text-muted);
+  font-weight: 700;
+}
+.stat-value {
+  font-family: var(--font-mono);
+  font-size: 1rem;
+  font-weight: 800;
+  color: var(--color-text);
+}
+
+/* Linhas «por método de pagamento» */
+.method-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 9px 0;
+  border-bottom: 1px dashed var(--color-border);
+}
+.method-row:last-child { border-bottom: none; }
+.method-row-name {
+  font-size: .85rem;
+  font-weight: 600;
+  color: var(--color-text);
+}
+.method-row-count {
+  display: inline-block;
+  min-width: 20px;
+  text-align: center;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--color-primary-tint);
+  color: var(--color-primary-dark);
+  font-size: .68rem;
+  font-weight: 800;
+}
+
+/* Histórico de sessões fechadas */
+.history-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--color-border);
+}
+.history-row:last-child { border-bottom: none; }
+.history-row-title {
+  font-size: .86rem;
+  font-weight: 700;
+  color: var(--color-text);
+}
+.history-row-meta {
+  font-size: .72rem;
+  color: var(--color-text-muted);
+  margin-top: 2px;
+}
+.history-row-side {
+  text-align: right;
+  flex-shrink: 0;
+}
+.history-row-total {
+  font-family: var(--font-mono);
+  font-size: .92rem;
+  font-weight: 800;
+  color: var(--color-primary-dark);
+}
+.history-row-diff {
+  font-size: .7rem;
+  font-weight: 700;
+  margin-top: 2px;
+}

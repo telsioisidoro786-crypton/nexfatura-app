@@ -89,9 +89,14 @@
   }
 
   function bindEvents() {
+    // Debounce: evita reconstruir a grelha a cada tecla em listas grandes.
+    var searchDebounce = null;
     els.searchInput.addEventListener('input', function () {
-      currentSearch = els.searchInput.value.trim().toLowerCase();
-      renderGrid();
+      clearTimeout(searchDebounce);
+      searchDebounce = setTimeout(function () {
+        currentSearch = els.searchInput.value.trim().toLowerCase();
+        renderGrid();
+      }, 150);
     });
 
     els.scanBtn.addEventListener('click', openScanner);
@@ -223,11 +228,7 @@
     });
   }
 
-  function escapeHtml(str) {
-    var div = document.createElement('div');
-    div.textContent = str || '';
-    return div.innerHTML;
-  }
+  var escapeHtml = window.App.escapeHtml; // centralizado em app.js
 
   // -----------------------------------------------------------------------
   // Leitura de código de barras:
@@ -443,6 +444,11 @@ function executeScanner() {
     } catch (e) { /* áudio bloqueado sem interação prévia — ignora silenciosamente */ }
   }
 
+  /** Feedback tátil curto ao adicionar produtos (silencioso onde não suportado). */
+  function vibrateTick() {
+    try { if (navigator.vibrate) navigator.vibrate(15); } catch (e) { /* ignora */ }
+  }
+
   function addToCart(product) {
     var item = App.state.cart.find(function (i) { return i.productId === product.id; });
     var currentQty = item ? item.qty : 0;
@@ -465,6 +471,7 @@ function executeScanner() {
       item = App.state.cart.find(function (i) { return i.productId === product.id; });
     }
     playBeep();
+    vibrateTick();
     // v4 — aviso imediato quando a venda aproxima o produto do stock mínimo
     // ou o esgota por completo (o limiar 0 desativa o aviso).
     var minThreshold = product.minStockThreshold || 0;
@@ -578,7 +585,15 @@ function executeScanner() {
     var isCredit = els.paymentMethod.value === 'Fiado (Cliente)';
     els.changeRow.classList.toggle('hidden', !isCash);
     if (!isCash) els.cashReceived.value = '';
-    if (els.customerRow) els.customerRow.classList.toggle('hidden', !isCredit);
+    if (els.customerRow) {
+      els.customerRow.classList.toggle('hidden', !isCredit);
+      // v7 — ao sair do método fiado esquece o cliente escolhido: a próxima
+      // venda a crédito tem de selecionar novamente, nunca «herda» o anterior.
+      if (!isCredit && pendingFiadoCustomer) {
+        pendingFiadoCustomer = null;
+        renderCustomerChip();
+      }
+    }
     renderCartTotals();
   }
 
@@ -599,6 +614,9 @@ function executeScanner() {
       : 'Toque em «Escolher» para selecionar o cliente.';
   }
 
+  // v7 — limita o spam de avisos quando o desconto % é reduzido a 100%.
+  var lastPercentClampToast = 0;
+
   function renderCartTotals() {
     var subtotal = cartSubtotal();
     // v4 — descontos por linha + desconto da venda (valor ou %)
@@ -607,10 +625,22 @@ function executeScanner() {
     if (rawInput < 0) rawInput = 0;
     var saleDiscount = rawInput;
     if (els.discountType && els.discountType.value === 'percent') {
-      saleDiscount = subtotal * (rawInput / 100);
+      // v7 — desconto nunca excede 100%; valores maiores são reduzidos
+      // imediatamente (antes podia gerar total 0 Kz sem qualquer confirmação).
+      if (rawInput > 100) {
+        rawInput = 100;
+        els.discountInput.value = '100';
+        var now = Date.now();
+        if (now - lastPercentClampToast > 1500) {
+          lastPercentClampToast = now;
+          App.toast('O desconto em percentagem não pode passar de 100%.', 'info');
+        }
+      }
+      saleDiscount = Math.round(subtotal * (rawInput / 100) * 100) / 100;
     }
     var discount = lineDiscounts + saleDiscount;
     if (discount > subtotal) discount = subtotal;
+    if (discount < 0) discount = 0;
     var total = subtotal - discount;
 
     els.subtotalDisplay.textContent = App.formatKz(subtotal);
@@ -656,7 +686,12 @@ function executeScanner() {
     function computeAbs() {
       var v = App.parseCurrencyInput(valueInput.value);
       if (v < 0) v = 0;
-      return typeSelect.value === 'percent' ? gross * (v / 100) : v;
+      // v7 — percentagem limitada a 100% e desconto arredondado a 2 casas.
+      if (typeSelect.value === 'percent') {
+        if (v > 100) v = 100;
+        return Math.round(gross * (v / 100) * 100) / 100;
+      }
+      return v;
     }
     function renderPreview() {
       var abs = computeAbs();
@@ -708,26 +743,29 @@ function executeScanner() {
       return;
     }
 
+    // v7 — trava o botão desde o primeiro toque: sem isto, dois toques rápidos
+    // no método fiado abriam dois seletores de cliente sobrepostos.
+    els.finalizeBtn.disabled = true;
+    function unlock() { els.finalizeBtn.disabled = false; }
+
     var totals = renderCartTotals();
-    if (totals.total < 0) {
-      App.toast('O desconto não pode ser maior que o subtotal.', 'error');
-      return;
-    }
 
     var paymentMethod = els.paymentMethod.value;
 
     // v3 — Venda fiado exige cliente. Se ainda não foi escolhido, abre o seletor
-    // e retoma automaticamente a finalização depois da escolha.
+    // e retoma automaticamente a finalização depois da escolha (o botão continua
+    // travado até concluir, evitando seletores duplicados).
     if (paymentMethod === 'Fiado (Cliente)' && !pendingFiadoCustomer) {
       window.Customers.pickCustomer().then(function (customer) {
         if (!customer) {
           App.toast('Escolha um cliente para vender fiado.', 'error');
+          unlock();
           return;
         }
         pendingFiadoCustomer = customer;
         renderCustomerChip();
         finalizeSale();
-      });
+      }).catch(function () { unlock(); });
       return;
     }
 
@@ -737,12 +775,11 @@ function executeScanner() {
       cashReceived = App.parseCurrencyInput(els.cashReceived.value);
       if (cashReceived < totals.total) {
         App.toast('Valor recebido insuficiente para cobrir o total.', 'error');
+        unlock();
         return;
       }
       change = cashReceived - totals.total;
     }
-
-    els.finalizeBtn.disabled = true;
 
     var saleItems = App.state.cart.map(function (i) {
       return { productId: i.productId, name: i.name, price: i.price, qty: i.qty, discount: i.discount || 0 }; // v4 — desconto por linha
@@ -752,55 +789,88 @@ function executeScanner() {
     var user = App.state.currentUser;
     var userName = user ? user.username : null;
 
-    window.db.transaction('rw', window.db.sales, window.db.products, window.db.creditTx, function () {
-      return window.db.sales.orderBy('id').count().then(function (count) {
-        var receiptNumber = window.generateReceiptNumber(count + 1);
-        var sale = {
-          receiptNumber: receiptNumber,
-          registerSessionId: sessionId,
-          items: saleItems,
-          subtotal: totals.subtotal,
-          discount: totals.discount,
-          total: totals.total,
-          paymentMethod: paymentMethod,
-          cashReceived: cashReceived,
-          change: change,
-          status: 'completed',
-          createdAt: new Date().toISOString(),
-          // v3 — auditoria e cliente fiado
-          userName: userName,
-          customerId: pendingFiadoCustomer ? pendingFiadoCustomer.id : null,
-          customerName: pendingFiadoCustomer ? pendingFiadoCustomer.name : null
-        };
-        return window.db.sales.add(sale).then(function (saleId) {
-          sale.id = saleId;
-          // v3 — venda fiado regista o débito na conta-corrente do cliente.
-          var creditPromise = (paymentMethod === 'Fiado (Cliente)' && pendingFiadoCustomer)
-            ? window.db.creditTx.add({
-                customerId: pendingFiadoCustomer.id,
-                saleId: saleId,
-                type: 'debit',
-                amount: totals.total,
-                note: '',
-                receiptNumber: receiptNumber,
-                userName: userName,
-                createdAt: new Date().toISOString()
-              })
-            : Promise.resolve(null);
-          return creditPromise.then(function () {
-            var stockUpdates = saleItems.map(function (i) {
-              return window.db.products.get(i.productId).then(function (product) {
-                if (!product) return;
-                var newStock = Math.max(0, product.stockQuantity - i.qty);
-                return window.db.products.update(i.productId, { stockQuantity: newStock, updatedAt: new Date().toISOString() });
+    // v7 — settings entra na transação: o contador de recibos é reservado,
+    // escrito e a venda gravada tudo junto (tudo ou nada).
+    window.db.transaction('rw', window.db.sales, window.db.products, window.db.creditTx, window.db.settings, function () {
+      return window.db.settings.get(1).then(function (s) {
+        var seq = Number(s && s.receiptCounter) || 0;
+        // Reserva o próximo nº verificando o índice único &receiptNumber:
+        // mesmo que um restauro de backup recue o contador, avança até achar
+        // um número livre em vez de falhar com ConstraintError.
+        function reserveReceipt() {
+          seq += 1;
+          var candidate = window.generateReceiptNumber(seq);
+          return window.db.sales.where('receiptNumber').equals(candidate).first().then(function (existing) {
+            if (existing) return reserveReceipt();
+            return candidate;
+          });
+        }
+        return reserveReceipt().then(function (receiptNumber) {
+          var sale = {
+            receiptNumber: receiptNumber,
+            registerSessionId: sessionId,
+            items: saleItems,
+            subtotal: totals.subtotal,
+            discount: totals.discount,
+            total: totals.total,
+            paymentMethod: paymentMethod,
+            cashReceived: cashReceived,
+            change: change,
+            status: 'completed',
+            createdAt: new Date().toISOString(),
+            // v3 — auditoria e cliente fiado
+            userName: userName,
+            customerId: pendingFiadoCustomer ? pendingFiadoCustomer.id : null,
+            customerName: pendingFiadoCustomer ? pendingFiadoCustomer.name : null
+          };
+          return window.db.sales.add(sale).then(function (saleId) {
+            sale.id = saleId;
+            // v3 — venda fiado regista o débito na conta-corrente do cliente.
+            var creditPromise = (paymentMethod === 'Fiado (Cliente)' && pendingFiadoCustomer)
+              ? window.db.creditTx.add({
+                  customerId: pendingFiadoCustomer.id,
+                  saleId: saleId,
+                  type: 'debit',
+                  amount: totals.total,
+                  note: '',
+                  receiptNumber: receiptNumber,
+                  userName: userName,
+                  createdAt: new Date().toISOString()
+                })
+              : Promise.resolve(null);
+            return creditPromise.then(function () {
+              // v7 — revalida o stock REAL dentro da transação. Se outra venda
+              // ou ajuste entretanto reduziu o stock abaixo do pedido, lança
+              // erro → Dexie faz rollback de venda+crédito (antes vendia na
+              // mesma e esmagava o stock a zero em silêncio).
+              var stockUpdates = saleItems.map(function (i) {
+                return window.db.products.get(i.productId).then(function (product) {
+                  if (!product) {
+                    throw new Error('Produto "' + i.name + '" já não existe no catálogo.');
+                  }
+                  if (product.stockQuantity < i.qty) {
+                    throw new Error('Stock insuficiente de "' + i.name + '": disponível ' + product.stockQuantity + ' un., pedido ' + i.qty + '. Ajuste as quantidades e finalize novamente.');
+                  }
+                  var newStock = product.stockQuantity - i.qty;
+                  return window.db.products.update(i.productId, { stockQuantity: newStock, updatedAt: new Date().toISOString() });
+                });
+              });
+              return Promise.all(stockUpdates).then(function () {
+                var saveCounter = s
+                  ? window.db.settings.update(1, { receiptCounter: seq })
+                  : window.db.settings.add({ id: 1, receiptCounter: seq });
+                return saveCounter.then(function () { return sale; });
               });
             });
-            return Promise.all(stockUpdates).then(function () { return sale; });
           });
         });
       });
     }).then(function (sale) {
       App.state.cart = [];
+      // v7 — esquece o cliente fiado desta venda: a próxima tem de escolher
+      // novamente (antes reaproveitava o cliente anterior silenciosamente).
+      pendingFiadoCustomer = null;
+      renderCustomerChip();
       renderCartBar();
       closeCartSheet();
       els.discountInput.value = '';
