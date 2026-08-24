@@ -209,7 +209,16 @@
     return DbUpgrades.patchMissingSettings(db);
   }).catch(function (err) {
     console.error('Failed to open MiniPDVDB:', err);
-    alert('Erro crítico ao abrir a base de dados local: ' + err.message);
+    // v1.9 — downgrades são impossíveis no IndexedDB: uma base criada por uma
+    // versão NOVA do app nunca abre numa versão VELHA (ex.: OTA revertida ou
+    // APK antigo reinstalado por cima). Mensagem clara em vez de «VersionError».
+    if (err && err.name === 'VersionError') {
+      alert('Esta base de dados foi criada por uma versão mais recente do NexFatura.\n\n' +
+        'Instale a versão mais atual do aplicativo para continuar.\n' +
+        '(Detalhe técnico: ' + err.message + ')');
+    } else {
+      alert('Erro crítico ao abrir a base de dados local: ' + err.message);
+    }
   });
 
   /**
@@ -272,7 +281,10 @@
   // ---------------------------------------------------------------------
   // Backup / Restauro (exportação e importação completa da base de dados)
   // ---------------------------------------------------------------------
-  var BACKUP_TABLES = ['products', 'categories', 'sales', 'registerSessions', 'registerMovements', 'settings', 'printers', 'users', 'customers', 'creditTx', 'suppliers', 'purchases', 'returns', 'deliveries'];
+  // v1.9 (F1) — payables ENTROU na lista: backup sem dívidas seria restauro
+  // com contas de fornecedores evaporadas. O import já tolera backups antigos
+  // sem a tabela (filtra por Array.isArray), pelo que não quebra nada atrás.
+  var BACKUP_TABLES = ['products', 'categories', 'sales', 'registerSessions', 'registerMovements', 'settings', 'printers', 'users', 'customers', 'creditTx', 'suppliers', 'purchases', 'payables', 'returns', 'deliveries'];
 
   /** Recolhe todas as tabelas e devolve um objeto pronto a ser convertido em JSON. */
   window.exportBackupData = function () {
