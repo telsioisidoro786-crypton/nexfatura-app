@@ -101,3 +101,46 @@ describe('codStatusAfterCollect — estado pós-cobrança honesto', () => {
     assert.equal(Deliveries.codStatusAfterCollect(false), 'unreconciled');
   });
 });
+
+// v1.8.1 (B1) — defesa anti-dupla-cobrança: mesmo que a UI falhe
+// (duplo toque, dois fluxos sobrepostos), a tx recusa via esta guarda.
+describe('canCollectCod — trava anti-dupla-entrada de dinheiro', () => {
+  const base = {
+    id: 7, customerName: 'João', saleId: null,
+    status: 'delivered', codAmount: 5000, codStatus: 'pending'
+  };
+
+  it('entregue + COD pendente → pode cobrar (caso feliz)', () => {
+    assert.equal(Deliveries.canCollectCod(base), true);
+  });
+
+  it('já collected → RECUSA (segunda entrada seria dinheiro duplicado)', () => {
+    const d = Object.assign({}, base, { codStatus: 'collected' });
+    assert.equal(Deliveries.canCollectCod(d), false);
+  });
+
+  it('unreconciled → ainda pode (dinheiro nunca entrou em caixa nenhum)', () => {
+    const d = Object.assign({}, base, { codStatus: 'unreconciled' });
+    assert.equal(Deliveries.canCollectCod(d), true);
+  });
+
+  it('legacy sem campo codStatus → pode (comportamento antigo preservado)', () => {
+    const d = { id: 7, customerName: 'X', saleId: null, status: 'delivered', codAmount: 5000 };
+    assert.equal(Deliveries.canCollectCod(d), true);
+  });
+
+  it('ainda em rota → recusa (a cobrança é na porta, não antes)', () => {
+    const d = Object.assign({}, base, { status: 'enroute' });
+    assert.equal(Deliveries.canCollectCod(d), false);
+  });
+
+  it('ligada a venda → recusa (pagamento já registado no PDV)', () => {
+    const d = Object.assign({}, base, { saleId: 42 });
+    assert.equal(Deliveries.canCollectCod(d), false);
+  });
+
+  it('null/undefined → recusa sem rebentar', () => {
+    assert.equal(Deliveries.canCollectCod(null), false);
+    assert.equal(Deliveries.canCollectCod(undefined), false);
+  });
+});

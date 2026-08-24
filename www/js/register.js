@@ -196,6 +196,9 @@
       deliveries.forEach(function (d) {
         chain = chain.then(function () {
           return window.Deliveries.reconcileCod(d).catch(function (err) {
+            // v1.8.1 (B1) — «já reconciliado» é condição benigna (duplo
+            // toque/estado velho): ignora sem contar como falha.
+            if (err && err.message === 'COD_ALREADY_RECONCILED') return;
             console.error(err);
             failed += 1;
           });

@@ -807,15 +807,10 @@
 
   // -----------------------------------------------------------------------
   // Exportação CSV do histórico de vendas do período selecionado
+  // v1.8.1 (B2) — células via App.csvCell: números em vírgula decimal pt,
+  // null/undefined viram célula vazia (antes imprimia «undefined» literal
+  // e o Excel lia «1500.5» como texto).
   // -----------------------------------------------------------------------
-  function csvEscape(value) {
-    var str = String(value == null ? '' : value);
-    if (/[",;\n]/.test(str)) {
-      return '"' + str.replace(/"/g, '""') + '"';
-    }
-    return str;
-  }
-
   function onExportCsv() {
     var sales = filteredSales();
     if (sales.length === 0) {
@@ -823,7 +818,7 @@
       return;
     }
     var header = ['Recibo', 'Data', 'Estado', 'Método de Pagamento', 'Cliente', 'Operador', 'Subtotal', 'Desconto', 'Total', 'Itens'];
-    var rows = [header.map(csvEscape).join(';')];
+    var rows = [header.map(App.csvCell).join(';')];
 
     sales.forEach(function (s) {
       var itemsSummary = s.items.map(function (i) { return i.name + ' x' + i.qty; }).join(' | ');
@@ -838,7 +833,7 @@
         s.discount,
         s.total,
         itemsSummary
-      ].map(csvEscape).join(';'));
+      ].map(App.csvCell).join(';'));
     });
 
     // BOM UTF-8 para o Excel reconhecer acentos corretamente.

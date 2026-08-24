@@ -16,8 +16,8 @@
     views: ['pdv', 'products', 'register', 'customers', 'deliveries', 'purchases', 'reports', 'settings'], // v4 'purchases' · v5 'deliveries'
     updateConfig: {
       manifestUrl: 'https://telsioisidoro786-crypton.github.io/nexfatura-updates/update.json',
-  version: '1.7.1',
-  versionCode: 10701,
+  version: '1.8.0',
+  versionCode: 10800,
       checkIntervalMs: 24 * 60 * 60 * 1000
     }
   };
@@ -341,6 +341,26 @@
     a.remove();
     setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
   }
+
+  /**
+   * v1.8.1 (B2) — célula de CSV pronta para Excel português (delimitador
+   * «;»): números com vírgula decimal e 2 casas («1500,50» — o ponto era
+   * lido como texto/data); null/undefined/NaN viram célula VAZIA (nunca o
+   * literal «undefined»); strings com " ; \n quebradas são escapadas.
+   * Puro/testável.
+   */
+  App.csvCell = function (value) {
+    if (value == null || value === '') return '';
+    if (typeof value === 'number') {
+      if (!isFinite(value)) return '';
+      return value.toFixed(2).replace('.', ',');
+    }
+    if (typeof value === 'string') {
+      if (/[",;\n]/.test(value)) return '"' + value.replace(/"/g, '""') + '"';
+      return value;
+    }
+    return String(value);
+  };
 
   App.saveOrShareFile = function (filename, contents, mimeType, shareMessage) {
     if (isCordovaApp()) {

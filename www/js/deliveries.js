@@ -797,6 +797,30 @@
     };
   }
 
+  /**
+   * v1.8.1 (B3) — a assinatura em PNG cheio pesava ~50-200 KB por entrega.
+   * Redesenha para largura máx. 320 px sobre fundo BRANCO e grava JPEG
+   * qualidade 0,6 (~10-15 KB). JPEG não tem canal alfa: sem o fundo branco
+   * o traço ficava sobre preto. Fallback honesto para PNG se algo falhar.
+   */
+  function compressSignature(sourceCanvas) {
+    try {
+      var maxW = 320;
+      var scale = Math.min(1, maxW / sourceCanvas.width);
+      var out = document.createElement('canvas');
+      out.width = Math.max(1, Math.round(sourceCanvas.width * scale));
+      out.height = Math.max(1, Math.round(sourceCanvas.height * scale));
+      var ctx = out.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, out.width, out.height);
+      ctx.drawImage(sourceCanvas, 0, 0, out.width, out.height);
+      return out.toDataURL('image/jpeg', 0.6);
+    } catch (err) {
+      console.warn('Compressão da assinatura falhou; a gravar PNG.', err);
+      return sourceCanvas.toDataURL('image/png');
+    }
+  }
+
   function openProofModal(d) {
     var modal = buildOverlay(
       '<div class="modal-box modal-box-tall">' +
@@ -849,10 +873,21 @@
       pad.clear();
     });
 
-    modal.root.querySelector('#proof-confirm-btn').addEventListener('click', function () {
+    // v1.8.1 (B1) — trava anti-duplo-toque: um clique = um único fluxo
+    // de entrega/cobrança (dois toques rápidos chegavam a abrir dois).
+    var confirmBtn = modal.root.querySelector('#proof-confirm-btn');
+    var submitting = false;
+    confirmBtn.addEventListener('click', function () {
+      if (submitting) return;
+      submitting = true;
+      confirmBtn.disabled = true;
       if (!gpsResult || !gpsResult.ok) {
         App.confirm('A localização GPS não foi capturada. Confirmar a entrega mesmo assim?', {})
-          .then(function (ok) { if (ok) finalize(null); });
+          .then(function (ok) {
+            if (ok) { finalize(null); return; }
+            submitting = false; // cancelou o aviso de GPS — volta a permitir
+            confirmBtn.disabled = false;
+          });
         return;
       }
       finalize(gpsResult);
@@ -867,11 +902,14 @@
         lat: gps ? gps.lat : null,
         lng: gps ? gps.lng : null,
         acc: gps ? gps.acc : null,
-        signature: pad.isEmpty() ? null : canvasEl.toDataURL('image/png')
+        signature: pad.isEmpty() ? null : compressSignature(canvasEl)
       };
 
       function fail(err) {
         console.error(err);
+        // v1.8.1 (B1) — devolve o botão ao utilizador para poder repetir.
+        if (confirmBtn && confirmBtn.isConnected) { confirmBtn.disabled = false; }
+        submitting = false;
         App.toast('Erro ao guardar a confirmação.', 'error');
       }
       function done(msg, kind) {
@@ -909,7 +947,14 @@
           } else {
             done('Entrega confirmada. Caixa fechado — ' + App.formatKz(d.codAmount) + ' POR RECONCILIAR no Caixa.', 'warning');
           }
-        }).catch(fail);
+        }).catch(function (err) {
+          // v1.8.1 (B1) — a tx recusou porque outra execução já cobriu o COD.
+          if (err && err.message === 'COD_ALREADY_SETTLED') {
+            done('A cobrança deste COD já tinha sido registada.', 'info');
+            return;
+          }
+          fail(err);
+        });
       });
     }
   }
@@ -1023,12 +1068,21 @@
     // v1.8 — registar cobrança COD a partir do detalhe (entrega já entregue).
     var codBtn = detailModal.root.querySelector('#delivery-detail-cod-btn');
     if (codBtn) {
+      // v1.8.1 (B1) — trava anti-duplo-toque no fluxo que move dinheiro.
+      var codWorking = false;
       codBtn.addEventListener('click', function () {
+        if (codWorking) return;
+        codWorking = true;
+        codBtn.disabled = true;
         App.confirm(
           'Confirmar a cobrança de ' + App.formatKz(d.codAmount) + ' ao cliente ' + d.customerName + '?',
           { confirmText: 'Cobrar' }
         ).then(function (ok) {
-          if (!ok) return;
+          if (!ok) {
+            codWorking = false; // cancelou — reabre a possibilidade
+            codBtn.disabled = false;
+            return;
+          }
           registerCodCollection(d).then(function (codStatus) {
             if (codStatus === 'collected') {
               App.toast('COD de ' + App.formatKz(d.codAmount) + ' somado ao caixa.', 'success');
@@ -1038,8 +1092,17 @@
             if (detailModal) { detailModal.close(); detailModal = null; }
             refresh();
           }).catch(function (err) {
+            if (err && err.message === 'COD_ALREADY_SETTLED') {
+              // v1.8.1 — outra execução já registou; não é erro, é info.
+              App.toast('Esta cobrança já estava registada.', 'info');
+              if (detailModal) { detailModal.close(); detailModal = null; }
+              refresh();
+              return;
+            }
             console.error(err);
             App.toast('Erro ao registar a cobrança. Tente novamente.', 'error');
+            codWorking = false;
+            if (codBtn.isConnected) codBtn.disabled = false;
           });
         });
       });
@@ -1099,6 +1162,22 @@
   };
 
   /**
+   * Puro/testável — v1.8.1 (B1): esta entrega ainda aceita ENTRADA de
+   * dinheiro COD? Segunda linha de defesa contra dupla cobrança: mesmo
+   * que a UI falhe (duplo toque, dois fluxos sobrepostos), a transação
+   * recusa com COD_ALREADY_SETTLED.
+   * Regras: standalone + valor > 0 + entregue + dinheiro ainda não entrou
+   * ('collected' bloqueia; 'pending'/'unreconciled'/legacy sem campo passam).
+   * @param {Object} d estado EFETIVO da entrega (no finalize o chamador
+   *   aplica o patch de status antes de avaliar).
+   */
+  Deliveries.canCollectCod = function (d) {
+    if (!d || !Deliveries.codDecision(d).collectible) return false;
+    if (d.status !== 'delivered') return false;
+    return d.codStatus !== 'collected';
+  };
+
+  /**
    * Registra a cobrança COD de uma entrega: atualiza a entrega E adiciona
    * o movimento ao caixa DENTRO da mesma transação. Com caixa fechado,
    * marca unreconciled (o dinheiro fica com quem entregou até reconcílio).
@@ -1109,22 +1188,29 @@
    */
   function registerCodCollection(d, extras) {
     var iso = new Date().toISOString();
+    var extraPatch = extras || {};
     return App.getOpenSession().then(function (session) {
-      var movement = Deliveries.buildCodMovement(d, session, currentUserName(), iso);
-      var patch = {
-        codStatus: Deliveries.codStatusAfterCollect(!!session),
-        codCollectedAt: iso,
-        codCollectedBy: currentUserName(),
-        codSessionId: session ? session.id : null,
-        updatedAt: iso
-      };
-      if (extras) {
-        Object.keys(extras).forEach(function (k) { patch[k] = extras[k]; });
-      }
       return window.db.transaction('rw', window.db.deliveries, window.db.registerMovements, function () {
-        window.db.deliveries.update(d.id, patch);
-        if (movement) window.db.registerMovements.add(movement);
-      }).then(function () { return patch.codStatus; });
+        // v1.8.1 (B1) — lê o registo FRESCO dentro da tx: o `d` vindo da UI
+        // pode estar velho (duplo toque / dois fluxos sobrepostos).
+        return window.db.deliveries.get(d.id).then(function (fresh) {
+          var merged = Object.assign({}, fresh || {}, extraPatch);
+          if (!Deliveries.canCollectCod(merged)) {
+            throw new Error('COD_ALREADY_SETTLED');
+          }
+          var movement = Deliveries.buildCodMovement(merged, session, currentUserName(), iso);
+          var patch = {
+            codStatus: Deliveries.codStatusAfterCollect(!!session),
+            codCollectedAt: iso,
+            codCollectedBy: currentUserName(),
+            codSessionId: session ? session.id : null,
+            updatedAt: iso
+          };
+          Object.keys(extraPatch).forEach(function (k) { patch[k] = extraPatch[k]; });
+          window.db.deliveries.update(d.id, patch);
+          if (movement) window.db.registerMovements.add(movement);
+        });
+      }).then(function () { return session ? 'collected' : 'unreconciled'; });
     });
   }
 
@@ -1141,18 +1227,25 @@
       }
       var iso = new Date().toISOString();
       return window.db.transaction('rw', window.db.deliveries, window.db.registerMovements, function () {
-        window.db.registerMovements.add({
-          sessionId: session.id,
-          type: 'cod',
-          amount: Number(d.codAmount),
-          reason: 'COD entrega #' + d.id + ' — ' + (d.customerName || 'cliente') + ' (reconciliado)',
-          userName: currentUserName(),
-          createdAt: iso
-        });
-        return window.db.deliveries.update(d.id, {
-          codStatus: 'collected',
-          codSessionId: session.id,
-          updatedAt: iso
+        // v1.8.1 (B1) — estado fresco: só reconcilia o que está POR
+        // reconciliar (recusa com COD_ALREADY_RECONCILED se já somou).
+        return window.db.deliveries.get(d.id).then(function (fresh) {
+          if (!fresh || fresh.codStatus !== 'unreconciled') {
+            throw new Error('COD_ALREADY_RECONCILED');
+          }
+          window.db.registerMovements.add({
+            sessionId: session.id,
+            type: 'cod',
+            amount: Number(fresh.codAmount),
+            reason: 'COD entrega #' + fresh.id + ' — ' + (fresh.customerName || 'cliente') + ' (reconciliado)',
+            userName: currentUserName(),
+            createdAt: iso
+          });
+          return window.db.deliveries.update(d.id, {
+            codStatus: 'collected',
+            codSessionId: session.id,
+            updatedAt: iso
+          });
         });
       });
     });
