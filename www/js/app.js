@@ -16,8 +16,8 @@
     views: ['pdv', 'products', 'register', 'customers', 'deliveries', 'purchases', 'reports', 'settings'], // v4 'purchases' · v5 'deliveries'
     updateConfig: {
       manifestUrl: 'https://telsioisidoro786-crypton.github.io/nexfatura-updates/update.json',
-  version: '1.8.0',
-  versionCode: 10800,
+  version: '1.8.1',
+  versionCode: 10801,
       checkIntervalMs: 24 * 60 * 60 * 1000
     }
   };
