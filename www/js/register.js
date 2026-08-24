@@ -131,12 +131,14 @@
       // v4 — devoluções a clientes e compras pagas em dinheiro saem do caixa físico.
       var devolucaoTotal = movements.filter(function (m) { return m.type === 'devolucao'; }).reduce(function (s, m) { return s + m.amount; }, 0);
       var compraTotal = movements.filter(function (m) { return m.type === 'compra'; }).reduce(function (s, m) { return s + m.amount; }, 0);
+      // v1.8 — COD cobrado na porta entra no caixa como qualquer dinheiro.
+      var codTotal = movements.filter(function (m) { return m.type === 'cod'; }).reduce(function (s, m) { return s + m.amount; }, 0);
       return getSessionCashSalesTotal(target).then(function (cashSales) {
-        var expected = target.openingFloat + cashSales + suprimentoTotal + recebimentoTotal - sangriaTotal - devolucaoTotal - compraTotal;
+        var expected = target.openingFloat + cashSales + suprimentoTotal + recebimentoTotal + codTotal - sangriaTotal - devolucaoTotal - compraTotal;
         return {
           expected: expected, cashSales: cashSales,
           sangriaTotal: sangriaTotal, suprimentoTotal: suprimentoTotal, recebimentoTotal: recebimentoTotal,
-          devolucaoTotal: devolucaoTotal, compraTotal: compraTotal,
+          devolucaoTotal: devolucaoTotal, compraTotal: compraTotal, codTotal: codTotal,
           movements: movements
         };
       });
@@ -149,6 +151,67 @@
       ? window.App.state.currentUser.username : null;
   }
 
+  // -----------------------------------------------------------------------
+  // v1.8 (Sprint 4) — COD recolhido com o caixa fechado fica «unreconciled»
+  // (dinheiro com quem entregou). O Caixa aberto mostra-o num aviso até ser
+  // reconciliado — assim nenhum Kz fica invisível para o fecho.
+  // -----------------------------------------------------------------------
+  function getUnreconciledCod() {
+    return window.db.deliveries
+      .filter(function (d) { return d.codStatus === 'unreconciled'; })
+      .toArray()
+      .catch(function () { return []; });
+  }
+
+  function renderCodBanner(deliveries) {
+    var old = document.getElementById('register-cod-banner');
+    if (old) old.remove();
+    if (!deliveries.length || !currentSession) return;
+    var total = deliveries.reduce(function (s, d) { return s + (Number(d.codAmount) || 0); }, 0);
+    var box = document.createElement('div');
+    box.id = 'register-cod-banner';
+    box.style.cssText = 'background:#FFF7E6;border:1px solid #F59E0B;border-radius:8px;padding:10px;margin:0 0 12px;';
+    box.innerHTML =
+      '<strong>⚠ COD por reconciliar: ' + App.formatKz(total) + '</strong>' +
+      '<div class="movement-row-reason">' + deliveries.length + ' entrega(s) com dinheiro recolhido fora do caixa. Some ao caixa para o fecho bater certo.</div>';
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn btn-outline btn-sm';
+    btn.textContent = 'Reconciliar tudo (' + deliveries.length + ')';
+    btn.addEventListener('click', function () { onReconcileAll(deliveries, btn); });
+    box.appendChild(btn);
+    els.movementsList.parentNode.insertBefore(box, els.movementsList);
+  }
+
+  function onReconcileAll(deliveries, btn) {
+    var total = deliveries.reduce(function (s, d) { return s + (Number(d.codAmount) || 0); }, 0);
+    App.confirm(
+      'Somar ' + App.formatKz(total) + ' de ' + deliveries.length + ' entrega(s) COD ao caixa atual?',
+      { confirmText: 'Reconciliar' }
+    ).then(function (ok) {
+      if (!ok) return;
+      btn.disabled = true;
+      var chain = Promise.resolve();
+      var failed = 0;
+      deliveries.forEach(function (d) {
+        chain = chain.then(function () {
+          return window.Deliveries.reconcileCod(d).catch(function (err) {
+            console.error(err);
+            failed += 1;
+          });
+        });
+      });
+      chain.then(function () {
+        if (failed > 0) {
+          App.toast('Reconciliação concluída com ' + failed + ' falha(s) — reabra o Caixa para ver o restante.', 'warning');
+        } else {
+          App.toast(App.formatKz(total) + ' somados ao caixa.', 'success');
+        }
+        renderOpenView();
+      });
+    });
+  }
+
   function renderOpenView() {
     els.sessionOpenedAt.textContent = App.formatDateTime(currentSession.openedAt);
     els.sessionFloat.textContent = App.formatKz(currentSession.openingFloat);
@@ -156,9 +219,10 @@
     els.sessionOpenedBy.textContent = currentSession.openedBy || '—';
     startDurationTicker();
 
-    return Promise.all([computeExpectedCash(), getSessionSales(currentSession.id)]).then(function (results) {
+    return Promise.all([computeExpectedCash(), getSessionSales(currentSession.id), getUnreconciledCod()]).then(function (results) {
       var cashData = results[0];
       var stats = summarizeSales(results[1]);
+      renderCodBanner(results[2]); // v1.8
 
       els.sessionCashSales.textContent = App.formatKz(cashData.cashSales);
       els.sessionExpected.textContent = App.formatKz(cashData.expected);
@@ -185,7 +249,8 @@
             suprimento: 'Suprimento',
             recebimento: 'Recebimento fiado',
             devolucao: 'Devolução',
-            compra: 'Compra fornecedor'
+            compra: 'Compra fornecedor',
+            cod: 'COD na entrega' // v1.8
           };
           var label = labelMap[m.type] || m.type;
           // v4 — sangria, devolução e compra subtraem dinheiro ao caixa físico.
@@ -601,6 +666,7 @@
     if (discountTotal > 0) lines.push(line('Descontos:', '-' + App.formatKz(discountTotal)));
     lines.push(rule('-'));
     lines.push(line('Receb. fiado:', '+' + App.formatKz(cashData.recebimentoTotal)));
+    if (cashData.codTotal > 0) lines.push(line('COD entregas:', '+' + App.formatKz(cashData.codTotal))); // v1.8
     lines.push(line('Suprimentos:', '+' + App.formatKz(cashData.suprimentoTotal)));
     lines.push(line('Sangrias:', '-' + App.formatKz(cashData.sangriaTotal)));
     if (cashData.devolucaoTotal > 0) lines.push(line('Devoluções:', '-' + App.formatKz(cashData.devolucaoTotal)));

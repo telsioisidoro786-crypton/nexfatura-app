@@ -12,6 +12,11 @@
   var allDeliveries = []; // v5 — desempenho das entregas
   var selectedSale = null;
   var currentPeriod = 'today';
+  // v1.8 (Sprint 4) — a lista de vendas renderizava TODAS as linhas;
+  // com meses de uso eram milhares de nós de DOM de uma vez.
+  var salesPager = (window.App && window.App.createListPager)
+    ? window.App.createListPager({ pageSize: 50, onMore: function () { renderList(); } })
+    : null;
 
   Reports.init = function () {
     cacheEls();
@@ -79,6 +84,7 @@
   function bindEvents() {
     els.periodSelect.addEventListener('change', function () {
       currentPeriod = els.periodSelect.value;
+      if (salesPager) salesPager.reset(); // v1.8 — filtro mudou, volta à 1ª página
       renderList();
       renderSummary();
       renderPaymentBreakdown();
@@ -111,6 +117,7 @@
   }
 
   function refresh() {
+    if (salesPager) salesPager.reset(); // v1.8 — dados novos, volta à 1ª página
     return Promise.all([
       window.db.sales.orderBy('createdAt').reverse().toArray(),
       // v5 — entregas para o painel de desempenho
@@ -159,19 +166,27 @@
     els.list.innerHTML = '';
     els.emptyState.classList.toggle('hidden', sales.length !== 0);
 
-    sales.forEach(function (sale) {
-      var row = document.createElement('button');
-      row.type = 'button';
-      row.className = 'sale-row' + (sale.status === 'cancelled' ? ' sale-row-cancelled' : '');
-      row.innerHTML =
-        '<div>' +
-        '<div class="sale-row-receipt">' + escapeHtml(sale.receiptNumber) + (sale.status === 'cancelled' ? ' <span class="tag-cancelled">Cancelada</span>' : '') + '</div>' +
-        '<div class="sale-row-date">' + App.formatDateTime(sale.createdAt) + ' · ' + escapeHtml(sale.paymentMethod) + '</div>' +
-        '</div>' +
-        '<div class="sale-row-total">' + App.formatKz(sale.total) + '</div>';
-      row.addEventListener('click', function () { openSaleModal(sale); });
-      els.list.appendChild(row);
-    });
+    // v1.8 — render por páginas (botão «Mostrar mais» no fim da lista).
+    var renderRows = function (slice) {
+      slice.forEach(function (sale) {
+        var row = document.createElement('button');
+        row.type = 'button';
+        row.className = 'sale-row' + (sale.status === 'cancelled' ? ' sale-row-cancelled' : '');
+        row.innerHTML =
+          '<div>' +
+          '<div class="sale-row-receipt">' + escapeHtml(sale.receiptNumber) + (sale.status === 'cancelled' ? ' <span class="tag-cancelled">Cancelada</span>' : '') + '</div>' +
+          '<div class="sale-row-date">' + App.formatDateTime(sale.createdAt) + ' · ' + escapeHtml(sale.paymentMethod) + '</div>' +
+          '</div>' +
+          '<div class="sale-row-total">' + App.formatKz(sale.total) + '</div>';
+        row.addEventListener('click', function () { openSaleModal(sale); });
+        els.list.appendChild(row);
+      });
+    };
+    if (salesPager) {
+      salesPager.paginate(sales, renderRows, els.list);
+    } else {
+      renderRows(sales);
+    }
   }
 
   var escapeHtml = window.App.escapeHtml; // centralizado em app.js
@@ -192,10 +207,13 @@
       var returnsTotal = returns.reduce(function (sum, r) { return sum + r.total; }, 0);
       var returnsNotice = '';
       if (returns.length > 0) {
+        // v1.8 — mostrar quem (gerente) autorizou cada devolução, quando rasto existe.
+        var authorizedBy = returns.map(function (r) { return r.authorizedBy; }).filter(Boolean);
         returnsNotice =
           '<div class="sale-detail-totals">' +
           '<div class="sale-detail-item"><span>Devoluções registadas</span><span>' + returns.length + '</span></div>' +
           '<div class="sale-detail-item"><span>Total devolvido</span><span>-' + App.formatKz(returnsTotal) + '</span></div>' +
+          (authorizedBy.length ? '<div class="sale-detail-item"><span>Autorizada por</span><span>' + escapeHtml(authorizedBy.join(', ')) + '</span></div>' : '') +
           '</div>';
       }
 
@@ -481,7 +499,19 @@
 
       returnProcessing = true;
       confirmBtn.disabled = true;
-      var proceed = function () { processReturn(returnItems, total, method, reason, userName); };
+      // v1.8 (Sprint 4) — NENHUMA devolução sem PIN de gerente: mesmo com o
+      // telefone desbloqueado na mão do caixista/admin, a ação exige uma
+      // confirmação explícita de quem manda, e fica o rasto no registo.
+      var proceed = function () {
+        App.requestManagerPin('Autorização de Gerente — Devolução').then(function (manager) {
+          if (!manager) {
+            abort();
+            App.toast('Devolução cancelada — requer PIN de gerente.', 'info');
+            return;
+          }
+          processReturn(returnItems, total, method, reason, userName, manager.username);
+        });
+      };
       var abort = function () { returnProcessing = false; confirmBtn.disabled = false; };
 
       if (method === 'Dinheiro' && !App.state.activeRegisterSession) {
@@ -492,7 +522,7 @@
       proceed();
     });
 
-    function processReturn(returnItems, total, method, reason, userName) {
+    function processReturn(returnItems, total, method, reason, userName, authorizedBy) {
       var nowIso = new Date().toISOString();
       window.db.transaction('rw',
         window.db.sales, window.db.returns, window.db.products, window.db.registerMovements, window.db.creditTx,
@@ -528,6 +558,7 @@
             method: method,
             reason: reason,
             userName: userName,
+            authorizedBy: authorizedBy || null, // v1.8 — gerente que autorizou
             createdAt: nowIso
           }).then(function () {
             var restocks = returnItems.map(function (i) {

@@ -18,6 +18,10 @@
   // Itens em construção no formulário de nova compra
   var draftItems = [];
   var editingSupplierId = null;
+  // v1.8 (Sprint 4) — render por páginas (mesmo padrão de products/reports).
+  var purchasesPager = (window.App && window.App.createListPager)
+    ? window.App.createListPager({ pageSize: 50, onMore: function () { renderList(); } })
+    : null;
 
   Purchases.init = function () {
     cacheEls();
@@ -76,6 +80,7 @@
 
   function renderList() {
     var query = els.searchInput.value.trim().toLowerCase();
+    if (purchasesPager) purchasesPager.reset(); // v1.8 — filtro mudou, 1ª página
     var filtered = allPurchases.filter(function (p) {
       if (!query) return true;
       var haystack = (p.supplierName || 'sem fornecedor') + ' ' +
@@ -86,7 +91,9 @@
     els.list.innerHTML = '';
     els.emptyState.classList.toggle('hidden', filtered.length !== 0);
 
-    filtered.forEach(function (p) {
+    // v1.8 — render por páginas (botão «Mostrar mais» no fim da lista).
+    var renderRows = function (slice) {
+    slice.forEach(function (p) {
       var itemsCount = (p.items || []).reduce(function (s, i) { return s + i.qty; }, 0);
       var row = document.createElement('button');
       row.type = 'button';
@@ -103,6 +110,12 @@
       row.addEventListener('click', function () { openPurchaseDetailModal(p); });
       els.list.appendChild(row);
     });
+    };
+    if (purchasesPager) {
+      purchasesPager.paginate(filtered, renderRows, els.list);
+    } else {
+      renderRows(filtered);
+    }
   }
 
   // -----------------------------------------------------------------------

@@ -536,6 +536,10 @@ input, textarea { -webkit-user-select: text; user-select: text; }
   background: var(--color-header);
   border-left-color: var(--color-danger);
 }
+.toast-warning {
+  background: var(--color-header);
+  border-left-color: #F59E0B;
+}
 
 /* ------------------------------------------------------------- Settings */
 .update-status { font-size: 13px; margin: 10px 0; }

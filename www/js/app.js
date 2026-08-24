@@ -619,6 +619,154 @@
   };
 
   // -----------------------------------------------------------------------
+  // v1.8 (Sprint 4) — Autorização de gerente por PIN.
+  // Modal que pede o PIN de um utilizador com perfil **admin» e devolve
+  // Promise<{id, username} | null> (null = cancelado ou tentativas esgotadas).
+  // Usa-se em ações sensíveis (ex.: devoluções em reports.js).
+  //
+  // Decisões:
+  //  - NÃO conta para o lockout do login (Security.registerFailedAttempt):
+  //    é uma confirmação de intenção, não uma tentativa de entrada — e um
+  //    gerente não pode ficar impedido de autorizar porque um cliente
+  //    se apoderou do teclado entretanto. Limite próprio: 3 tentativas.
+  //  - Aceita o PIN de QUALQUER admin ativo (lojas têm mais que um gerente).
+  //  - Migra legacy hash → PBKDF2 em caso de sucesso (mesmo padrão do login).
+  // -----------------------------------------------------------------------
+  App.requestManagerPin = function (titleText) {
+    return new Promise(function (resolveOuter) {
+      var MAX_TRIES = 3;
+      var overlay = document.createElement('div');
+      overlay.className = 'modal-overlay';
+      overlay.innerHTML =
+        '<div class="confirm-box">' +
+        '<p class="confirm-message"><strong></strong></p>' +
+        '<input id="manager-pin-input" type="password" class="input-field" inputmode="numeric" ' +
+        'autocomplete="off" maxlength="12" placeholder="PIN do gerente">' +
+        '<p id="manager-pin-hint" class="card-subtitle"></p>' +
+        '<div class="confirm-actions">' +
+        '<button type="button" class="btn btn-ghost" data-action="cancel">Cancelar</button>' +
+        '<button type="button" class="btn btn-primary" data-action="confirm">Autorizar</button>' +
+        '</div></div>';
+      overlay.querySelector('.confirm-message strong').textContent = titleText || 'Autorização de Gerente';
+      document.body.appendChild(overlay);
+      requestAnimationFrame(function () { overlay.classList.add('modal-visible'); });
+
+      var input = overlay.querySelector('#manager-pin-input');
+      var hint = overlay.querySelector('#manager-pin-hint');
+      var settled = false;
+      var tries = 0;
+
+      function close(result) {
+        if (settled) return;
+        settled = true;
+        overlay.classList.remove('modal-visible');
+        setTimeout(function () { overlay.remove(); }, 200);
+        resolveOuter(result);
+      }
+
+      function attempt() {
+        var pin = String(input.value || '');
+        if (!pin) {
+          hint.textContent = 'Introduza o PIN.';
+          return;
+        }
+        window.db.users.where('active').equals(1).toArray().then(function (users) {
+          var admins = users.filter(function (u) {
+            return String(u.role || '').toLowerCase().trim() === 'admin';
+          });
+          var chain = Promise.resolve(null);
+          admins.forEach(function (u) {
+            chain = chain.then(function (found) {
+              if (found) return found;
+              return window.Security.verifyPin(pin, u.pinHash).then(function (res) {
+                if (!res.ok) return null;
+                // Migração silenciosa de hash legado → PBKDF2 (idempotente).
+                if (res.needsUpgrade && typeof window.Security.hashPin === 'function') {
+                  window.db.users.update(u.id, { pinHash: window.Security.hashPin(pin) })
+                    .catch(function () { /* best-effort */ });
+                }
+                return { id: u.id, username: u.username };
+              }).catch(function () { return null; });
+            });
+          });
+          return chain.then(function (manager) {
+            if (manager) { close(manager); return; }
+            tries += 1;
+            if (tries >= MAX_TRIES) {
+              close(null);
+              App.toast('Autorização cancelada — tentativas esgotadas.', 'error');
+              return;
+            }
+            hint.textContent = 'PIN incorreto (' + (MAX_TRIES - tries) + ' tentativa(s) restante(s)).';
+            input.value = '';
+            input.focus();
+          });
+        }).catch(function (err) {
+          console.error(err);
+          hint.textContent = 'Erro ao verificar utilizadores.';
+        });
+      }
+
+      overlay.addEventListener('click', function (e) { if (e.target === overlay) close(null); });
+      overlay.querySelector('[data-action="cancel"]').addEventListener('click', function () { close(null); });
+      overlay.querySelector('[data-action="confirm"]').addEventListener('click', attempt);
+      input.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') { e.preventDefault(); attempt(); }
+      });
+      setTimeout(function () { input.focus(); }, 250);
+    });
+  };
+
+  // -----------------------------------------------------------------------
+  // v1.8 (Sprint 4) — Pager incremental para listas grandes.
+  // Relatórios/produtos/compras desenhavam TODAS as linhas de uma vez —
+  // com milhares de registos a WebView engasgava (DOM, não fetch, é o
+  // gargalo). O pager corta o RENDER em páginas com botão «Mostrar mais».
+  //
+  // Uso no módulo:
+  //   var pager = App.createListPager({ pageSize: 50, onMore: renderList });
+  //   function refresh() { ...; pager.reset(); renderList(); }
+  //   function renderList() {
+  //     els.list.innerHTML = '';
+  //     pager.paginate(filtered, function (slice) { slice.forEach(row...); }, els.list);
+  //   }
+  // -----------------------------------------------------------------------
+  App.createListPager = function (opts) {
+    opts = opts || {};
+    var pageSize = opts.pageSize || 50;
+    var shown = pageSize;
+
+    return {
+      /** Recomeça na primeira página (refresh ou mudança de filtro). */
+      reset: function () { shown = pageSize; },
+      /**
+       * Desenha a página atual e gere o botão «Mostrar mais».
+       * @param {Array} filtered lista COMPLETA já filtrada
+       * @param {Function} renderSlice(slice) desenha apenas as linhas
+       * @param {HTMLElement} container recebe as linhas E o botão
+       */
+      paginate: function (filtered, renderSlice, container) {
+        var slice = filtered.slice(0, shown);
+        renderSlice(slice);
+        // Remove botão anterior (re-render completo a cada página).
+        var old = container.querySelector('.list-load-more');
+        if (old) old.remove();
+        var remaining = filtered.length - slice.length;
+        if (remaining <= 0) return;
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn btn-outline btn-block list-load-more';
+        btn.textContent = 'Mostrar mais (' + remaining + ' restantes)';
+        btn.addEventListener('click', function () {
+          shown += pageSize;
+          if (typeof opts.onMore === 'function') opts.onMore();
+        });
+        container.appendChild(btn);
+      }
+    };
+  };
+
+  // -----------------------------------------------------------------------
   // Tab bar — submenu «Mais» (Caixa Físico, Relatórios, Compras, Definições)
   // Os itens do submenu mantêm .tab-btn + data-view, por isso a navegação
   // (binding em boot) e as permissões de perfil (auth.js) funcionam sem

@@ -432,6 +432,13 @@
       '<div><label class="field-label" for="delivery-form-schedule">Agendada para</label>' +
       '<input id="delivery-form-schedule" type="datetime-local" class="input-field"></div>' +
       '</div>' +
+      // v1.8 — COD só faz sentido em encomenda sem venda (o dinheiro entra
+      // na porta); em vendas o pagamento já foi registado no PDV.
+      '<div id="delivery-form-cod-row">' +
+      '<label class="field-label" for="delivery-form-cod">Pagamento na entrega — COD (Kz)</label>' +
+      '<input id="delivery-form-cod" type="number" inputmode="decimal" min="0" step="1" class="input-field" placeholder="0">' +
+      '<p class="card-subtitle">O entregador cobra este valor ao cliente na porta. Entra no caixa no momento da entrega.</p>' +
+      '</div>' +
       '<label class="field-label" for="delivery-form-notes">Notas (opcional)</label>' +
       '<textarea id="delivery-form-notes" class="input-field textarea-field" rows="2" maxlength="300"></textarea>' +
       '<button type="submit" class="btn btn-primary btn-block btn-lg">' + (isNew ? 'Registar Entrega' : 'Guardar Alterações') + '</button>' +
@@ -441,6 +448,8 @@
 
     var nameEl = modal.root.querySelector('#delivery-form-name');
     var phoneEl = modal.root.querySelector('#delivery-form-phone');
+    var codRow = modal.root.querySelector('#delivery-form-cod-row');   // v1.8
+    var codInput = modal.root.querySelector('#delivery-form-cod');     // v1.8
     var refStatusEl = modal.root.querySelector('#delivery-form-ref-status');
     var refLat = isNew ? null : (typeof delivery.refLat === 'number' ? delivery.refLat : null);
     var refLng = isNew ? null : (typeof delivery.refLng === 'number' ? delivery.refLng : null);
@@ -491,6 +500,21 @@
     modal.root.querySelector('#delivery-form-items').value = isNew ? '' : (delivery.itemsText || '');
     modal.root.querySelector('#delivery-form-fee').value = isNew ? '' : String(delivery.fee || '');
     modal.root.querySelector('#delivery-form-notes').value = isNew ? '' : (delivery.notes || '');
+
+    // v1.8 — COD: apenas encomendas sem venda associada. Se já foi cobrado,
+    // o campo fica desativado e passa a ser só informativo.
+    var codAlreadyCollected = !isNew && delivery.codStatus === 'collected';
+    if (isNew || !delivery.saleId) {
+      codInput.value = isNew ? '' : String(delivery.codAmount || '');
+      if (codAlreadyCollected) {
+        codInput.disabled = true;
+        codRow.querySelector('.card-subtitle').textContent =
+          'COD de ' + App.formatKz(delivery.codAmount || 0) + ' já cobrado por ' + (delivery.codCollectedBy || '—') + '.';
+      }
+    } else {
+      codRow.classList.add('hidden');
+    }
+
     if (!isNew && delivery.scheduledFor) {
       modal.root.querySelector('#delivery-form-schedule').value = delivery.scheduledFor;
     }
@@ -512,6 +536,14 @@
       if (!payload.customerName || !payload.customerPhone || !payload.address || !payload.itemsText) {
         App.toast('Preencha nome, telefone, endereço e artigos.', 'error');
         return;
+      }
+
+      // v1.8 — COD só se aplica a encomendas sem venda; já cobrado não se mexe.
+      if (isNew || !delivery.saleId) {
+        if (!codAlreadyCollected) {
+          payload.codAmount = Math.max(0, Number(codInput.value) || 0);
+          if (isNew) payload.codStatus = payload.codAmount > 0 ? 'pending' : 'none';
+        }
       }
 
       var chain;
@@ -827,24 +859,66 @@
     });
 
     function finalize(gps) {
-      window.db.deliveries.update(d.id, {
+      var iso = new Date().toISOString();
+      var deliveryPatch = {
         status: 'delivered',
-        deliveredAt: new Date().toISOString(),
+        deliveredAt: iso,
         deliveredBy: currentUserName(),
         lat: gps ? gps.lat : null,
         lng: gps ? gps.lng : null,
         acc: gps ? gps.acc : null,
         signature: pad.isEmpty() ? null : canvasEl.toDataURL('image/png')
-      }).then(function () {
-        App.toast('Entrega confirmada. Bom trabalho!', 'success');
+      };
+
+      function fail(err) {
+        console.error(err);
+        App.toast('Erro ao guardar a confirmação.', 'error');
+      }
+      function done(msg, kind) {
+        App.toast(msg || 'Entrega confirmada. Bom trabalho!', kind || 'success');
         modal.close();
         refresh();
         if (detailModal) { detailModal.close(); detailModal = null; }
-      }).catch(function (err) {
-        console.error(err);
-        App.toast('Erro ao guardar a confirmação.', 'error');
+      }
+
+      // v1.8 — cobrança COD no momento da entrega (só encomendas sem venda).
+      var wantsCod = Deliveries.codDecision(d).collectible && d.codStatus !== 'collected';
+      if (!wantsCod) {
+        window.db.deliveries.update(d.id, deliveryPatch)
+          .then(function () { done(); })
+          .catch(fail);
+        return;
+      }
+      App.confirm(
+        'Cobrança na entrega (COD): o cliente pagou os ' + App.formatKz(d.codAmount) + ' desta encomenda?',
+        { confirmText: 'Sim, recebeu' }
+      ).then(function (paid) {
+        if (!paid) {
+          // Entrega confirmada mas dinheiro não recolhido — fica pendente e
+          // visível no detalhe para regularização posterior (sem silêncio).
+          window.db.deliveries.update(d.id, Object.assign({ updatedAt: iso }, deliveryPatch))
+            .then(function () {
+              done('Entrega confirmada SEM cobrança do COD — registe-a no detalhe da entrega.', 'info');
+            })
+            .catch(fail);
+          return;
+        }
+        registerCodCollection(d, deliveryPatch).then(function (codStatus) {
+          if (codStatus === 'collected') {
+            done('Entrega confirmada e ' + App.formatKz(d.codAmount) + ' somados ao caixa.');
+          } else {
+            done('Entrega confirmada. Caixa fechado — ' + App.formatKz(d.codAmount) + ' POR RECONCILIAR no Caixa.', 'warning');
+          }
+        }).catch(fail);
       });
     }
+  }
+
+  /** v1.8 — etiqueta legível do estado do COD. */
+  function codStatusLabel(status) {
+    if (status === 'collected') return 'Cobrado ✓';
+    if (status === 'unreconciled') return 'Por reconciliar ⚠';
+    return 'Por cobrar'; // pending | none | valor legacy
   }
 
   function openDetailModal(d) {
@@ -868,6 +942,11 @@
     }
     if (d.status === 'enroute') {
       actionsHtml += '<button type="button" id="delivery-detail-delivered-btn" class="btn btn-primary btn-block">Confirmar Entrega</button>';
+    }
+    // v1.8 — COD: cobrança registada depois da entrega (cliente pagou tarde,
+    // caixa estava fechado, ou «não recebeu» no momento da confirmação).
+    if (Deliveries.codDecision(d).needsCollection) {
+      actionsHtml += '<button type="button" id="delivery-detail-cod-btn" class="btn btn-primary btn-block">💰 Registar Cobrança COD (' + App.formatKz(d.codAmount) + ')</button>';
     }
     if (d.status === 'pending' || d.status === 'enroute') {
       actionsHtml += '<button type="button" id="delivery-detail-fail-btn" class="btn btn-outline btn-block">Marcar Falha</button>';
@@ -896,6 +975,13 @@
       '<h3 class="section-heading">Artigos</h3>' +
       '<div class="sale-detail-items">' + itemsHtml + '</div>' +
       (d.fee > 0 ? '<div class="kv-row kv-row-strong"><span>Taxa de entrega</span><span>' + App.formatKz(d.fee) + '</span></div>' : '') +
+      // v1.8 — estado do COD (só encomendas sem venda e com valor definido)
+      (!d.saleId && Number(d.codAmount) > 0
+        ? '<div class="kv-row"><span>Pagamento na entrega (COD)</span>' +
+          '<span class="balance-badge ' + (d.codStatus === 'collected' ? 'delivery-status-delivered' : 'delivery-status-pending') + '">' +
+          codStatusLabel(d.codStatus) + ' · ' + App.formatKz(d.codAmount) + '</span></div>' +
+          (d.codCollectedBy ? '<div class="kv-row"><span>Cobrado por</span><span>' + escapeHtml(d.codCollectedBy) + ' · ' + App.formatDateTime(d.codCollectedAt) + '</span></div>' : '')
+        : '') +
       '<h3 class="section-heading">Histórico</h3>' +
       timelineHtml +
       '<p class="card-subtitle">Registada por ' + escapeHtml(d.createdBy || '—') + '</p>' +
@@ -934,6 +1020,30 @@
     if (waBtn) {
       waBtn.addEventListener('click', function () { notifyWhatsApp(d); });
     }
+    // v1.8 — registar cobrança COD a partir do detalhe (entrega já entregue).
+    var codBtn = detailModal.root.querySelector('#delivery-detail-cod-btn');
+    if (codBtn) {
+      codBtn.addEventListener('click', function () {
+        App.confirm(
+          'Confirmar a cobrança de ' + App.formatKz(d.codAmount) + ' ao cliente ' + d.customerName + '?',
+          { confirmText: 'Cobrar' }
+        ).then(function (ok) {
+          if (!ok) return;
+          registerCodCollection(d).then(function (codStatus) {
+            if (codStatus === 'collected') {
+              App.toast('COD de ' + App.formatKz(d.codAmount) + ' somado ao caixa.', 'success');
+            } else {
+              App.toast('Caixa fechado — COD marcado POR RECONCILIAR.', 'warning');
+            }
+            if (detailModal) { detailModal.close(); detailModal = null; }
+            refresh();
+          }).catch(function (err) {
+            console.error(err);
+            App.toast('Erro ao registar a cobrança. Tente novamente.', 'error');
+          });
+        });
+      });
+    }
     var editBtn = detailModal.root.querySelector('#delivery-detail-edit-btn');
     if (editBtn) {
       editBtn.addEventListener('click', function () {
@@ -945,6 +1055,108 @@
 
     bindDetailExtras(detailModal.root, d);
   }
+
+  // -----------------------------------------------------------------------
+  // v1.8 (Sprint 4) — COD (Cash on Delivery): pagamento em dinheiro na
+  // porta, só para encomendas SEM venda associada (as vendas já foram
+  // pagas no balcão; cobrar de novo seria dupla contagem).
+  // O ciclo do dinheiro: pending → collected (entrou no caixa aberto)
+  //                    ou → unreconciled (caixa fechado — fica visível
+  //                    no Caixa até alguém o reconciliar).
+  // -----------------------------------------------------------------------
+
+  /** Puro/testável — decisão de cobrança para uma entrega. */
+  Deliveries.codDecision = function (d) {
+    var amount = Number(d && d.codAmount) > 0;
+    var status = (d && d.codStatus) || 'none';
+    var standalone = !d || !d.saleId;
+    if (!standalone || !amount) {
+      return { collectible: false, needsCollection: false };
+    }
+    return {
+      collectible: true,
+      needsCollection: d.status === 'delivered' && status !== 'collected'
+    };
+  };
+
+  /** Puro/testável — movimento de caixa do COD (null se não há sessão:
+   *  nesse caso o dinheiro fica «unreconciled» e NUNCA entra sem rasto). */
+  Deliveries.buildCodMovement = function (d, session, userName, iso) {
+    if (!session || !d) return null;
+    return {
+      sessionId: session.id,
+      type: 'cod',
+      amount: Number(d.codAmount),
+      reason: 'COD entrega #' + d.id + ' — ' + (d.customerName || 'cliente'),
+      userName: userName,
+      createdAt: iso
+    };
+  };
+
+  /** Puro/testável — estado após tentativa de cobrança. */
+  Deliveries.codStatusAfterCollect = function (hasOpenSession) {
+    return hasOpenSession ? 'collected' : 'unreconciled';
+  };
+
+  /**
+   * Registra a cobrança COD de uma entrega: atualiza a entrega E adiciona
+   * o movimento ao caixa DENTRO da mesma transação. Com caixa fechado,
+   * marca unreconciled (o dinheiro fica com quem entregou até reconcílio).
+   * @param {Object} d entrega (com codAmount > 0, saleId null)
+   * @param {Object} [extras] campos extra para o patch da entrega
+   *   (usado pelo finalize da prova de entrega: status/gps/assinatura)
+   * @returns {Promise<'collected'|'unreconciled'>}
+   */
+  function registerCodCollection(d, extras) {
+    var iso = new Date().toISOString();
+    return App.getOpenSession().then(function (session) {
+      var movement = Deliveries.buildCodMovement(d, session, currentUserName(), iso);
+      var patch = {
+        codStatus: Deliveries.codStatusAfterCollect(!!session),
+        codCollectedAt: iso,
+        codCollectedBy: currentUserName(),
+        codSessionId: session ? session.id : null,
+        updatedAt: iso
+      };
+      if (extras) {
+        Object.keys(extras).forEach(function (k) { patch[k] = extras[k]; });
+      }
+      return window.db.transaction('rw', window.db.deliveries, window.db.registerMovements, function () {
+        window.db.deliveries.update(d.id, patch);
+        if (movement) window.db.registerMovements.add(movement);
+      }).then(function () { return patch.codStatus; });
+    });
+  }
+
+  /**
+   * v1.8 — reconciliação tardia: um COD «unreconciled» entra no caixa
+   * aberto atual. Não altera codCollectedAt/By (quem cobrou não muda);
+   * o movimento leva o sufixo «(reconciliado)' para rasto.
+   * Usado pelo banner do Caixa Físico.
+   */
+  Deliveries.reconcileCod = function (d) {
+    return App.getOpenSession().then(function (session) {
+      if (!session) {
+        return Promise.reject(new Error('Não há caixa aberto para reconciliar.'));
+      }
+      var iso = new Date().toISOString();
+      return window.db.transaction('rw', window.db.deliveries, window.db.registerMovements, function () {
+        window.db.registerMovements.add({
+          sessionId: session.id,
+          type: 'cod',
+          amount: Number(d.codAmount),
+          reason: 'COD entrega #' + d.id + ' — ' + (d.customerName || 'cliente') + ' (reconciliado)',
+          userName: currentUserName(),
+          createdAt: iso
+        });
+        return window.db.deliveries.update(d.id, {
+          codStatus: 'collected',
+          codSessionId: session.id,
+          updatedAt: iso
+        });
+      });
+    });
+  };
 
   window.Deliveries = Deliveries;
   // v1.6 — helpers partilhados com o módulo de clientes (lembrete de cobrança)

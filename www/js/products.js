@@ -14,6 +14,11 @@
   var html5QrCode = null; // Para o scanner no formulário
   var scannerFlashOn = false; // Estado da lanterna
   var restockOnly = false; // v4 — filtro "só produtos para reposição"
+  // v1.8 (Sprint 4) — render por páginas: a lista desenhava todos os
+  // produtos de uma vez; com catálogo grande a WebView engasgava.
+  var productsPager = (window.App && window.App.createListPager)
+    ? window.App.createListPager({ pageSize: 50, onMore: function () { renderList(); } })
+    : null;
 
   Products.init = function () {
     cacheEls();
@@ -159,6 +164,7 @@
 
   function renderList() {
     var query = els.searchInput.value.trim().toLowerCase();
+    if (productsPager) productsPager.reset(); // v1.8 — filtro mudou, 1ª página
     var filtered = allProducts.filter(function (p) {
       // v4 — filtro "só reposição": apenas produtos no limiar de stock mínimo.
       if (restockOnly && p.stockQuantity > (p.minStockThreshold || 0)) return false;
@@ -169,7 +175,9 @@
     els.list.innerHTML = '';
     els.emptyState.classList.toggle('hidden', filtered.length !== 0);
 
-    filtered.forEach(function (p) {
+    // v1.8 — render por páginas (botão «Mostrar mais» no fim da lista).
+    var renderRows = function (slice) {
+      slice.forEach(function (p) {
       var isLow = p.stockQuantity <= (p.minStockThreshold || 0);
       var row = document.createElement('div');
       row.className = 'product-row';
@@ -201,7 +209,13 @@
         adjustStock(p.id, 1);
       });
       els.list.appendChild(row);
-    });
+      });
+    };
+    if (productsPager) {
+      productsPager.paginate(filtered, renderRows, els.list);
+    } else {
+      renderRows(filtered);
+    }
   }
 
   // v1.7 — ajuste ±1 atómico: get→cálculo→update dentro de transação rw.
