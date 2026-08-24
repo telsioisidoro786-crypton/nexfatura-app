@@ -550,6 +550,11 @@
               App.toast('Encomenda eliminada.', 'success');
               modal.close();
               refresh();
+            }).catch(function (err) {
+              // v1.7.1 (Sprint 3) — eliminação falhada deixava o modal aberto
+              // sem explicação nenhuma.
+              console.error(err);
+              App.toast('Erro ao eliminar a encomenda. Tente novamente.', 'error');
             });
           });
       });
@@ -599,6 +604,11 @@
         modal.close();
         refresh();
         if (detailModal) detailModal.close();
+      }).catch(function (err) {
+        // v1.7.1 (Sprint 3) — sem isto, falha de gravação morria em silêncio
+        // com o modal preso; agora avisa e mantém aberto para repetir.
+        console.error(err);
+        App.toast('Erro ao marcar como falhada. Tente novamente.', 'error');
       });
     });
   }
@@ -901,6 +911,10 @@
           detailModal.close();
           detailModal = null;
           refresh();
+        }).catch(function (err) {
+          // v1.7.1 (Sprint 3) — falha na transição ficava sem feedback nenhum.
+          console.error(err);
+          App.toast('Erro ao colocar em rota. Tente novamente.', 'error');
         });
       });
     }

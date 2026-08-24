@@ -177,11 +177,19 @@
   /**
    * Escapa HTML de valores dinâmicos antes de serem injetados em innerHTML.
    * Helper central — substitui as cópias locais que existiam em cada módulo.
+   * v1.7.1 (Sprint 3) — função PURA (sem DOM: testável e mais rápida) que
+   * escapa TAMBÉM aspas e backtick. Antes, value="' + escapeHtml(x) + '"
+   * deixava um nome com " sair do atributo e injetar atributos/eventos
+   * (a CSP bloqueava a execução, mas o formulário partia na mesma).
    */
   App.escapeHtml = function (str) {
-    var div = document.createElement('div');
-    div.textContent = str === null || str === undefined ? '' : String(str);
-    return div.innerHTML;
+    return String(str === null || str === undefined ? '' : str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;')
+      .replace(/`/g, '&#96;');
   };
 
   // ================================================================

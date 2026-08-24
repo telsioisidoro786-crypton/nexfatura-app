@@ -449,6 +449,12 @@
       els.closeExpectedDisplay.textContent = App.formatKz(data.expected);
       els.closeModal.classList.remove('hidden');
       requestAnimationFrame(function () { els.closeModal.classList.add('modal-visible'); });
+    }).catch(function (err) {
+      // v1.7.1 (Sprint 3) — sem isto, uma falha ao calcular o esperado
+      // deixava o toque em «Fechar Caixa» morto: modal nunca abria e não
+      // aparecia erro nenhum.
+      console.error(err);
+      App.toast('Erro ao calcular o valor esperado do caixa.', 'error');
     });
   }
 

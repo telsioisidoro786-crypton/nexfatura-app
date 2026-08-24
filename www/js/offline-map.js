@@ -20,25 +20,56 @@
   var HAS_L = typeof window.L !== 'undefined';
   var DB_NAME = 'NexFaturaTilesDB';
   var STORE = 'tiles';
+  var DB_VERSION = 2; // v1.7.1 (Sprint 3): registos {key, at, blob} + índice «at» p/ eviction
   var TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
   var FALLBACK_VIEW = [-8.8368, 13.2344]; // Luanda — vista por omissão
   var FALLBACK_ZOOM = 11;
+
+  // v1.7.1 — teto de tiles: ~600 × 10-40 KB ≈ 6-24 MB no pior caso.
+  // Sem teto, a cache crescia sem fim e o Android podia EVICTAR a
+  // MiniPDVDB (vendas!) num aparelho cheio — cache não pode competir
+  // com dados de negócio por espaço.
+  var MAX_TILES = 600;
 
   // -----------------------------------------------------------------------
   // Cache de tiles em IndexedDB
   // -----------------------------------------------------------------------
   var cacheDb = null;
+  var persistRequested = false;
+
+  /** v1.7.1 — pede armazenamento persistente (best-effort): sem isto,
+   *  o navegador trata tudo como «evictável» sob pressão de espaço. */
+  function requestPersistentStorage() {
+    if (persistRequested) return;
+    persistRequested = true;
+    try {
+      if (navigator.storage && typeof navigator.storage.persist === 'function') {
+        navigator.storage.persist().catch(function () { /* best-effort */ });
+      }
+    } catch (e) { /* ambientes sem storage API */ }
+  }
 
   function openCache() {
     if (cacheDb) return Promise.resolve(cacheDb);
     return new Promise(function (resolve) {
       if (!window.indexedDB) { resolve(null); return; }
       try {
-        var req = window.indexedDB.open(DB_NAME, 1);
+        var req = window.indexedDB.open(DB_NAME, DB_VERSION);
         req.onupgradeneeded = function (e) {
-          e.target.result.createObjectStore(STORE);
+          var db = e.target.result;
+          // v1 → v2: a forma dos registos mudou (blob solto → {key, at, blob}).
+          // É CACHE — descartar é seguro e mais simples que migrar.
+          if (e.oldVersion < 2 && db.objectStoreNames.contains(STORE)) {
+            db.deleteObjectStore(STORE);
+          }
+          var store = db.createObjectStore(STORE, { keyPath: 'key' });
+          store.createIndex('at', 'at');
         };
-        req.onsuccess = function (e) { cacheDb = e.target.result; resolve(cacheDb); };
+        req.onsuccess = function (e) {
+          cacheDb = e.target.result;
+          requestPersistentStorage();
+          resolve(cacheDb);
+        };
         req.onerror = function () { resolve(null); };
       } catch (e) { resolve(null); }
     });
@@ -51,7 +82,10 @@
         try {
           var tx = db.transaction(STORE, 'readonly');
           var req = tx.objectStore(STORE).get(key);
-          req.onsuccess = function () { resolve(req.result || null); };
+          req.onsuccess = function () {
+            var rec = req.result;
+            resolve(rec ? rec.blob : null);
+          };
           req.onerror = function () { resolve(null); };
         } catch (e) { resolve(null); }
       });
@@ -63,9 +97,52 @@
       if (!db || !blob) return;
       try {
         var tx = db.transaction(STORE, 'readwrite');
-        tx.objectStore(STORE).put(blob, key);
+        tx.objectStore(STORE).put({ key: key, at: Date.now(), blob: blob });
       } catch (e) { /* cache é best-effort */ }
+      // Eviction fire-and-forget: nunca bloqueia nem rebenta a renderização.
+      evictIfNeeded(db);
     });
+  }
+
+  /** v1.7.1 — mantém a cache dentro do teto: elimina os mais antigos
+   *  (por inserção) quando passa de MAX_TILES. Erros são ignorados. */
+  function evictIfNeeded(db) {
+    try {
+      var probe = db.transaction(STORE, 'readonly').objectStore(STORE);
+      var countReq = probe.count();
+      countReq.onsuccess = function () {
+        var excess = countReq.result - MAX_TILES;
+        if (excess <= 0) return;
+        try {
+          var tx = db.transaction(STORE, 'readwrite');
+          var idx = tx.objectStore(STORE).index('at');
+          var cursorReq = idx.openCursor();
+          cursorReq.onsuccess = function (e) {
+            var cursor = e.target.result;
+            if (!cursor || excess <= 0) return;
+            cursor.delete();
+            excess -= 1;
+            cursor.continue();
+          };
+        } catch (err) { /* best-effort */ }
+      };
+    } catch (err) { /* best-effort */ }
+  }
+
+  /** v1.7.1 — atribui o blob ao <img> e REVOGA o objectURL depois:
+   *  antes cada tile visto criava um URL que vivia para sempre na
+   *  memória da WebView (leak acumulado em dias de uso intenso). */
+  function setTileImage(img, blob, done) {
+    var url = URL.createObjectURL(blob);
+    img.onload = function () {
+      URL.revokeObjectURL(url);
+      done(null, img);
+    };
+    img.onerror = function () {
+      URL.revokeObjectURL(url);
+      done(new Error('tile inválido'), img);
+    };
+    img.src = url;
   }
 
   /** TileLayer com cache: 1º tenta a cache, depois a rede (e guarda). */
@@ -82,9 +159,10 @@
 
         tileGet(key).then(function (blob) {
           if (blob) {
-            // Cache hit — funciona 100% offline.
-            tile.src = URL.createObjectURL(blob);
-            setTimeout(function () { done(null, tile); }, 0);
+            // Cache hit — funciona 100% offline (objectURL revogado no load).
+            setTileImage(tile, blob, function (err) {
+              setTimeout(function () { done(err, tile); }, 0);
+            });
             return;
           }
           // Cache miss — tenta rede; se conseguir, guarda para a próxima.
@@ -95,8 +173,7 @@
             })
             .then(function (b) {
               tilePut(key, b);
-              tile.src = URL.createObjectURL(b);
-              done(null, tile);
+              setTileImage(tile, b, done);
             })
             .catch(function () {
               // Offline e sem cache — tile transparente; o CSS mostra padrão de grelha.

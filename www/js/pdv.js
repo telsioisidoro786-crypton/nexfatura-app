@@ -956,8 +956,16 @@ function executeScanner() {
 
     // v7 — settings entra na transação: o contador de recibos é reservado,
     // escrito e a venda gravada tudo junto (tudo ou nada).
-    window.db.transaction('rw', window.db.sales, window.db.products, window.db.creditTx, window.db.settings, function () {
-      return window.db.settings.get(1).then(function (s) {
+    // v1.7.1 (Sprint 3) — registerSessions também: a sessão é revalidada
+    // DENTRO da transação. Antes confiava só na memória (App.state): se o
+    // caixa fechasse entre abrir o carrinho e finalizar, a venda ficava
+    // ancorada numa sessão fechada — recibo órfão fora do Relatório Z.
+    window.db.transaction('rw', window.db.sales, window.db.products, window.db.creditTx, window.db.settings, window.db.registerSessions, function () {
+      return window.db.registerSessions.get(sessionId).then(function (session) {
+        if (!session || session.status !== 'open') {
+          throw new Error('O caixa fechou-se entretanto — a venda não foi gravada. Abra o caixa e finalize novamente.');
+        }
+        return window.db.settings.get(1).then(function (s) {
         var seq = Number(s && s.receiptCounter) || 0;
         // Reserva o próximo nº verificando o índice único &receiptNumber:
         // mesmo que um restauro de backup recue o contador, avança até achar
@@ -1027,11 +1035,12 @@ function executeScanner() {
                   ? window.db.settings.update(1, { receiptCounter: seq })
                   : window.db.settings.add({ id: 1, receiptCounter: seq });
                 return saveCounter.then(function () { return sale; });
-              });
-            });
-          });
-        });
-      });
+              }); // fecha Promise.all(stockUpdates)
+            }); // fecha creditPromise.then
+          }); // fecha sales.add.then
+        }); // fecha reserveReceipt.then
+      }); // fecha settings.get.then
+      }); // v1.7.1 — fecha o callback da revalidação da sessão
     }).then(function (sale) {
       // v1.7 — limpeza do carrinho na PRIMEIRA linha pós-commit, incluindo o
       // espelho persistido (síncrono): se a WebView morrer entre o commit e

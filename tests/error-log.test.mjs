@@ -21,7 +21,9 @@ describe('error log — anel persistente', () => {
     assert.equal(log[0].kind, 'manual');
     assert.match(log[0].message, /Falha X/);
     assert.ok(log[0].at); // carimbado
-    assert.equal(log[0].version, '1.6.0'); // contexto da versão
+    // v1.7.1 — compara com a FONTE DA VERDADE em vez de versão hardcoded
+    // (o bump 1.6.0→1.7.0 partia este teste sem motivo real).
+    assert.equal(log[0].version, App.updateConfig.version);
   });
 
   it('erro repetido <60s faz dedupe incrementando count', () => {

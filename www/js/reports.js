@@ -223,6 +223,11 @@
 
       els.saleModal.classList.remove('hidden');
       requestAnimationFrame(function () { els.saleModal.classList.add('modal-visible'); });
+    }).catch(function (err) {
+      // v1.7.1 (Sprint 3) — falha ao carregar devoluções deixava o toque no
+      // recibo morto, sem modal e sem mensagem nenhuma.
+      console.error(err);
+      App.toast('Não foi possível abrir os detalhes da venda.', 'error');
     });
   }
 
