@@ -21,11 +21,17 @@ module.exports = function (ctx) {
 
   var content = fs.readFileSync(gp, 'utf8');
   if (/org\.gradle\.jvmargs=.*-Xmx(2048|[3-9]\d{3})m/.test(content)) {
-    content = content.replace(
-      /org\.gradle\.jvmargs=.*/g,
-      '# Máquina de build: 4 GB RAM — Xmx maior faz o Windows matar o daemon\n' +
-      'org.gradle.jvmargs=-Xmx1024m'
-    );
+    // v1.8.1 — dedupe: se o comentário já lá está de uma corrida anterior,
+    // repõe APENAS a linha jvmargs (antes acumulava um comentário por build).
+    var comment = '# Máquina de build: 4 GB RAM — Xmx maior faz o Windows matar o daemon\n';
+    if (content.indexOf(comment.trim()) === -1) {
+      content = content.replace(
+        /org\.gradle\.jvmargs=.*/g,
+        comment + 'org.gradle.jvmargs=-Xmx1024m'
+      );
+    } else {
+      content = content.replace(/org\.gradle\.jvmargs=.*/g, 'org.gradle.jvmargs=-Xmx1024m');
+    }
     fs.writeFileSync(gp, content, 'utf8');
     console.log('fix-gradle-memory: org.gradle.jvmargs reposto para -Xmx1024m');
   }
