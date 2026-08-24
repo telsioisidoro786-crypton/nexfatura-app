@@ -370,8 +370,15 @@
 
       modal.root.querySelector('#receive-amount-input').value = due > 0 ? String(due) : '';
 
+      // v1.7 — trava anti-duplo-submit: este fluxo move dinheiro (creditTx +
+      // movimento de caixa) e era o único sem proteção. Dois toques rápidos
+      // registavam DOIS pagamentos e inflavam o caixa 2×.
+      var submitBtn = modal.root.querySelector('form button[type="submit"]');
+      var submitting = false;
+
       modal.root.querySelector('form').addEventListener('submit', function (e) {
         e.preventDefault();
+        if (submitting) return;
         var amount = App.parseCurrencyInput(modal.root.querySelector('#receive-amount-input').value);
         var method = modal.root.querySelector('#receive-method-select').value;
         var note = modal.root.querySelector('#receive-note-input').value.trim();
@@ -380,25 +387,39 @@
           App.toast('Indique um valor válido.', 'error');
           return;
         }
+        var start = function () {
+          submitting = true;
+          if (submitBtn) submitBtn.disabled = true;
+          doRegisterPayment(customer, amount, method, note, modal, onDone, function () {
+            // falha — reabilita para nova tentativa sem recarregar
+            submitting = false;
+            if (submitBtn) submitBtn.disabled = false;
+          });
+        };
         if (due > 0 && amount > due + 0.001) {
           App.confirm('O valor indicado excede a dívida de ' + App.formatKz(due) + '. Registar mesmo assim como crédito a favor do cliente?', {})
-            .then(function (ok) {
-              if (ok) doRegisterPayment(customer, amount, method, note, modal, onDone);
-            });
+            .then(function (ok) { if (ok) start(); });
           return;
         }
-        doRegisterPayment(customer, amount, method, note, modal, onDone);
+        start();
       });
 
       setTimeout(function () { modal.root.querySelector('#receive-amount-input').focus(); }, 250);
+    }).catch(function (err) {
+      console.error(err);
+      App.toast('Erro ao ler o saldo do cliente.', 'error');
     });
   }
 
-  function doRegisterPayment(customer, amount, method, note, modal, onDone) {
+  function doRegisterPayment(customer, amount, method, note, modal, onDone, onError) {
     var userName = currentUserName();
 
     // O caixa físico só é afetado quando o recebimento é em dinheiro.
     var sessionPromise = (method === 'Dinheiro') ? App.getOpenSession() : Promise.resolve(null);
+
+    // v1.7 — memória de onde o dinheiro foi realmente gravado, para o toast
+    // nunca afirmar mais do que a base de dados contém.
+    var cashRecorded = false;
 
     sessionPromise.then(function (session) {
       return window.db.transaction('rw', window.db.creditTx, window.db.registerMovements, function () {
@@ -422,23 +443,28 @@
               createdAt: new Date().toISOString()
             })
           : null;
+        if (session) cashRecorded = true;
         return Promise.all([addTx, addMovement]);
       });
     }).then(function () {
-      App.toast(sessionWasCash(method)
-        ? 'Pagamento registado e dinheiro somado ao caixa.'
-        : 'Pagamento registado.', 'success');
+      // v1.7 — toast honesto: com caixa fechado o movimento de caixa NÃO é
+      // gravado; dizer «dinheiro somado ao caixa» garantia divergência no
+      // fecho cego. Agora o operador sabe exatamente o que aconteceu.
+      if (method === 'Dinheiro' && cashRecorded) {
+        App.toast('Pagamento registado e dinheiro somado ao caixa.', 'success');
+      } else if (method === 'Dinheiro') {
+        App.toast('Pagamento registado no crédito do cliente. Caixa fechado — o dinheiro não entrou no caixa físico.', 'info');
+      } else {
+        App.toast('Pagamento registado.', 'success');
+      }
       modal.close();
       if (typeof onDone === 'function') onDone();
       refresh();
     }).catch(function (err) {
       console.error(err);
       App.toast('Erro ao registar o pagamento.', 'error');
+      if (typeof onError === 'function') onError();
     });
-  }
-
-  function sessionWasCash(method) {
-    return method === 'Dinheiro';
   }
 
   // -----------------------------------------------------------------------

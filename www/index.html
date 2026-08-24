@@ -152,6 +152,13 @@
             <path d="M10 11v7"/>
           </svg>
         </button>
+        <button id="pdv-reprint-btn" type="button" class="icon-btn" aria-label="Reimprimir último recibo">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="6 9 6 2 18 2 18 9"/>
+            <path d="M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2"/>
+            <rect x="6" y="14" width="12" height="8"/>
+          </svg>
+        </button>
         <input id="pdv-scan-file" type="file" accept="image/*" capture="environment" class="visually-hidden">
       </div>
 
@@ -611,6 +618,14 @@
         <p id="settings-update-status" class="update-status update-status-neutral">Verificação ainda não efetuada.</p>
         <button id="settings-check-updates-btn" type="button" class="btn btn-outline btn-block">Verificar atualizações</button>
         <label class="update-auto-row"><span>Verificar automaticamente ao iniciar</span><input id="settings-auto-update-toggle" type="checkbox" checked></label>
+      </div>
+
+      <!-- v1.7 — diagnóstico: log de erros persistente (suporte remoto) -->
+      <div class="card">
+        <h2 class="card-title">Diagnóstico</h2>
+        <p id="settings-errorlog-status" class="card-subtitle">Registo local dos últimos erros da aplicação.</p>
+        <button id="settings-export-errorlog-btn" type="button" class="btn btn-outline btn-block">Exportar registo de erros</button>
+        <button id="settings-clear-errorlog-btn" type="button" class="btn btn-ghost btn-block">Limpar registo de erros</button>
       </div>
 
   <!-- ===================== v3: GESTÃO DE UTILIZADORES (SÓ ADMIN) ===================== -->
@@ -1118,6 +1133,7 @@
   <script src="js/JsBarcode.all.min.js"></script>
   <script src="js/html5-qrcode.min.js"></script>
   <script src="js/db.js"></script>
+  <script src="js/print-queue.js"></script>
   <script src="js/printer.js"></script>
   <script src="js/app.js"></script>
   <script src="js/pdv-core.js"></script>

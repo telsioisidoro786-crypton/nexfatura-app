@@ -16,8 +16,8 @@
     views: ['pdv', 'products', 'register', 'customers', 'deliveries', 'purchases', 'reports', 'settings'], // v4 'purchases' · v5 'deliveries'
     updateConfig: {
       manifestUrl: 'https://telsioisidoro786-crypton.github.io/nexfatura-updates/update.json',
-  version: '1.5.0',
-  versionCode: 10500,
+  version: '1.7.0',
+  versionCode: 10700,
       checkIntervalMs: 24 * 60 * 60 * 1000
     }
   };
@@ -501,6 +501,65 @@
         App.toast(err.message || 'Não foi possível instalar a atualização.', 'error');
       });
   };
+
+  // -----------------------------------------------------------------------
+  // v1.7 — Log de erros persistente (anel em localStorage, máx. 50 entradas)
+  // Antes um erro grave morria só no console do WebView: suporte remoto era
+  // às cegas. Captura erros síncronos e promises rejeitadas sem handler,
+  // guarda versão/vista/utilizador para diagnóstico, e nunca deixa o logger
+  // rebentar a aplicação.
+  // -----------------------------------------------------------------------
+  var ERROR_LOG_KEY = 'nexfatura_errorlog';
+  var ERROR_LOG_MAX = 50;
+
+  function readErrorLog() {
+    try { return JSON.parse(localStorage.getItem(ERROR_LOG_KEY) || '[]') || []; }
+    catch (e) { return []; }
+  }
+
+  function pushErrorLog(kind, message, detail) {
+    try {
+      var entry = {
+        at: new Date().toISOString(),
+        version: App.updateConfig.version,
+        view: App.state.currentView,
+        user: App.state.currentUser ? App.state.currentUser.username : null,
+        kind: kind,
+        message: String(message == null ? '' : message).slice(0, 500),
+        detail: detail ? String(detail.stack || detail).slice(0, 1500) : ''
+      };
+      var log = readErrorLog();
+      // dedupe simples: mesmo erro repetido incrementa count em vez de crescer
+      var last = log[log.length - 1];
+      if (last && last.kind === entry.kind && last.message === entry.message && entry.at &&
+          new Date(entry.at) - new Date(last.at) < 60000) {
+        last.count = (last.count || 1) + 1;
+        last.at = entry.at;
+      } else {
+        log.push(entry);
+      }
+      while (log.length > ERROR_LOG_MAX) log.shift();
+      localStorage.setItem(ERROR_LOG_KEY, JSON.stringify(log));
+    } catch (e) { /* ignora — logging jamais pode falhar a app */ }
+  }
+
+  // v1.7 — guarda defensiva: o módulo tem de carregar em qualquer contexto
+  // (WebView, browser, sandbox de testes sem DOM completo).
+  if (typeof window.addEventListener === 'function') {
+    window.addEventListener('error', function (event) {
+      pushErrorLog('error', event.message, event.error || (event.filename + ':' + event.lineno + ':' + event.colno));
+    });
+    window.addEventListener('unhandledrejection', function (event) {
+      var reason = event.reason;
+      pushErrorLog('promise', (reason && reason.message) || String(reason), reason && reason.stack);
+    });
+  }
+
+  /** Entradas do log (mais recentes no fim). */
+  App.getErrorLog = function () { return readErrorLog(); };
+  /** Registo manual por módulos que apanham erros relevantes. */
+  App.pushErrorLog = function (message, detail) { pushErrorLog('manual', message, detail); };
+  App.clearErrorLog = function () { try { localStorage.removeItem(ERROR_LOG_KEY); } catch (e) {} };
 
   // -----------------------------------------------------------------------
   // Toasts

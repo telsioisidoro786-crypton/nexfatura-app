@@ -32,6 +32,11 @@
     cacheEls();
     bindEvents();
     bindPhysicalBarcodeScanner();
+    // v1.7 — recupera um carrinho deixado por um crash/fecho abrupto.
+    // A transação da venda revalida stock e produtos, por isso um carrinho
+    // «velho» nunca cria venda inválida — no pior caso o caixista ajusta qty.
+    restorePersistedCart();
+    renderCartBar();
     loadCategories().then(loadProducts);
   };
 
@@ -43,6 +48,7 @@
   function cacheEls() {
     els.searchInput = document.getElementById('pdv-search-input');
     els.scanBtn = document.getElementById('pdv-scan-btn');
+    els.reprintBtn = document.getElementById('pdv-reprint-btn');
     els.scanFile = document.getElementById('pdv-scan-file');
     els.categoryChips = document.getElementById('pdv-category-chips');
     els.grid = document.getElementById('pdv-product-grid');
@@ -103,6 +109,10 @@
     });
 
     els.scanBtn.addEventListener('click', openScanner);
+    // v1.7 — reimprimir o último recibo (ex.: atolou, cliente pediu cópia).
+    if (els.reprintBtn) {
+      els.reprintBtn.addEventListener('click', reprintLastReceipt);
+    }
     els.scanFile.addEventListener('change', handleScanFile);
     els.scannerCloseBtn.addEventListener('click', closeScanner);
     els.scannerPhotoFallbackBtn.addEventListener('click', function () {
@@ -439,6 +449,40 @@ function executeScanner() {
   // -----------------------------------------------------------------------
   // Cart
   // -----------------------------------------------------------------------
+  // v1.7 — persistência do carrinho. Antes vivia só em App.state (memória):
+  // a WebView a morrer a meio da digitação perdia a venda inteira. O espelho
+  // em localStorage é gravado a CADA mutação e limpo sincronamente na mesma
+  // microtask do commit da venda — encolhendo a janela «venda gravada mas
+  // carrinho ainda visível» para milissegundos.
+  var CART_STORAGE_KEY = 'nexfatura_cart_v1';
+
+  function persistCart() {
+    try { localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(App.state.cart)); } catch (e) { /* quota cheia — segue em memória */ }
+  }
+
+  function restorePersistedCart() {
+    try {
+      var raw = JSON.parse(localStorage.getItem(CART_STORAGE_KEY) || '[]');
+      if (!Array.isArray(raw)) throw new Error('formato inválido');
+      App.state.cart = raw.filter(function (i) {
+        return i && Number(i.productId) > 0 && Number(i.qty) > 0 &&
+          typeof i.price === 'number' && isFinite(i.price);
+      }).map(function (i) {
+        return {
+          productId: Number(i.productId),
+          barcode: i.barcode || '',
+          name: String(i.name || 'Produto'),
+          price: Number(i.price),
+          qty: Number(i.qty),
+          discount: Number(i.discount) || 0,
+          stockQuantity: Number(i.stockQuantity) || 0
+        };
+      });
+    } catch (e) {
+      App.state.cart = [];
+    }
+  }
+
   function playBeep() {
     try {
       var ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -482,6 +526,7 @@ function executeScanner() {
     }
     playBeep();
     vibrateTick();
+    persistCart();
     // v4 — aviso imediato quando a venda aproxima o produto do stock mínimo
     // ou o esgota por completo (o limiar 0 desativa o aviso).
     var minThreshold = product.minStockThreshold || 0;
@@ -510,6 +555,7 @@ function executeScanner() {
     } else {
       item.qty = newQty;
     }
+    persistCart();
     renderGrid();
     renderCartBar();
     renderCartSheet();
@@ -517,6 +563,7 @@ function executeScanner() {
 
   function removeCartItem(productId) {
     App.state.cart = App.state.cart.filter(function (i) { return i.productId !== productId; });
+    persistCart();
     renderGrid();
     renderCartBar();
     renderCartSheet();
@@ -717,6 +764,7 @@ function executeScanner() {
     overlay.querySelector('[data-action="cancel"]').addEventListener('click', close);
     overlay.querySelector('[data-action="clear"]').addEventListener('click', function () {
       item.discount = 0;
+      persistCart();
       close();
       renderCartSheet();
       renderCartBar();
@@ -729,6 +777,7 @@ function executeScanner() {
       }
       if (abs > gross) abs = gross;
       item.discount = Math.round(abs * 100) / 100;
+      persistCart();
       close();
       renderCartSheet();
       renderCartBar();
@@ -751,11 +800,16 @@ function executeScanner() {
    * abre o modal da entrega primeiro; a venda só arranca depois de confirmado.
    */
   function requestFinalize() {
+    // v1.7 — segundo toque ignorado: antes, dois toques rápidos com entrega
+    // marcada empilhavam dois modais de entrega (o botão só era travado dentro
+    // de startSale, depois do modal).
+    if (els.finalizeBtn.disabled) return;
     var wantsDelivery = els.deliveryCheck && els.deliveryCheck.checked;
     if (!wantsDelivery || pendingDeliveryData) {
       startSale(pendingDeliveryData);
       return;
     }
+    els.finalizeBtn.disabled = true; // os handlers de fecho do modal reativam
     openDeliveryForSaleModal(function (data) {
       pendingDeliveryData = data;
       startSale(data);
@@ -850,6 +904,15 @@ function executeScanner() {
 
     var totals = renderCartTotals();
 
+    // v1.7 — a taxa de entrega passa a ser RECEITA da venda: entra no total,
+    // no dinheiro recebido/troco, no débito fiado e no caixa. Antes era só um
+    // campo informativo da entrega — o valor cobrado à porta evaporava-se da
+    // contabilidade.
+    var deliveryFee = deliveryData
+      ? Math.max(0, window.PdvCore.round2(Number(deliveryData.fee) || 0))
+      : 0;
+    var grandTotal = window.PdvCore.round2(totals.total + deliveryFee);
+
     var paymentMethod = els.paymentMethod.value;
 
     // v3 — Venda fiado exige cliente. Se ainda não foi escolhido, abre o seletor
@@ -875,12 +938,12 @@ function executeScanner() {
     var change = 0;
     if (paymentMethod === 'Dinheiro') {
       cashReceived = App.parseCurrencyInput(els.cashReceived.value);
-      if (cashReceived < totals.total) {
-        App.toast('Valor recebido insuficiente para cobrir o total.', 'error');
+      if (cashReceived < grandTotal) {
+        App.toast('Valor recebido insuficiente para cobrir o total' + (deliveryFee > 0 ? ' (inclui taxa de entrega)' : '') + '.', 'error');
         unlock();
         return;
       }
-      change = cashReceived - totals.total;
+      change = cashReceived - grandTotal;
     }
 
     var saleItems = App.state.cart.map(function (i) {
@@ -914,7 +977,9 @@ function executeScanner() {
             items: saleItems,
             subtotal: totals.subtotal,
             discount: totals.discount,
-            total: totals.total,
+            // v1.7 — total da venda = produtos líquidos + taxa de entrega
+            deliveryFee: deliveryFee,
+            total: grandTotal,
             paymentMethod: paymentMethod,
             cashReceived: cashReceived,
             change: change,
@@ -933,7 +998,7 @@ function executeScanner() {
                   customerId: pendingFiadoCustomer.id,
                   saleId: saleId,
                   type: 'debit',
-                  amount: totals.total,
+                  amount: grandTotal, // v1.7 — o cliente deve também a taxa de entrega
                   note: '',
                   receiptNumber: receiptNumber,
                   userName: userName,
@@ -968,7 +1033,11 @@ function executeScanner() {
         });
       });
     }).then(function (sale) {
+      // v1.7 — limpeza do carrinho na PRIMEIRA linha pós-commit, incluindo o
+      // espelho persistido (síncrono): se a WebView morrer entre o commit e
+      // aqui, o risco de venda duplicada fica reduzido a uma janela de ~ms.
       App.state.cart = [];
+      persistCart();
       // v7 — esquece o cliente fiado desta venda: a próxima tem de escolher
       // novamente (antes reaproveitava o cliente anterior silenciosamente).
       pendingFiadoCustomer = null;
@@ -1055,6 +1124,8 @@ function executeScanner() {
     lines.push(new Array(cols + 1).join('-'));
     lines.push('Subtotal: ' + App.formatKz(sale.subtotal));
     if (sale.discount > 0) lines.push('Desconto: -' + App.formatKz(sale.discount));
+    // v1.7 — taxa de entrega visível no recibo (já incluída no total).
+    if (sale.deliveryFee > 0) lines.push('Taxa de entrega: ' + App.formatKz(sale.deliveryFee));
     lines.push('TOTAL: ' + App.formatKz(sale.total));
     lines.push('Pagamento: ' + sale.paymentMethod);
     if (sale.paymentMethod === 'Dinheiro') {
@@ -1108,7 +1179,30 @@ function executeScanner() {
       App.toast('Recibo enviado para impressão.', 'success');
     }).catch(function (err) {
       console.error(err);
-      App.toast('Falha ao imprimir. Verifique a impressora em Definições.', 'error');
+      // v1.7 — mensagem acionável (timeout, papel, alcance) em vez de genérica.
+      var detail = (window.Printer && window.Printer.describeError)
+        ? window.Printer.describeError(err)
+        : 'Falha ao imprimir. Verifique a impressora em Definições.';
+      App.toast(detail, 'error');
+    });
+  }
+
+  /**
+   * v1.7 — Reimprimir o último recibo. Usa a venda em memória quando existe;
+   * após reiniciar a aplicação, vai à BD buscar a última venda concluída
+   * (índice createdAt), por isso sobrevive a fechamentos do dia/aparelho.
+   */
+  function reprintLastReceipt() {
+    if (lastSale) { openReceiptModal(lastSale); return; }
+    window.db.sales.orderBy('createdAt').reverse().first().then(function (sale) {
+      if (!sale) {
+        App.toast('Ainda não há vendas nesta loja.', 'info');
+        return;
+      }
+      openReceiptModal(sale);
+    }).catch(function (err) {
+      console.error(err);
+      App.toast('Não foi possível carregar o último recibo.', 'error');
     });
   }
 

@@ -54,6 +54,11 @@
     els.updateCheckBtn = document.getElementById('settings-check-updates-btn');
     els.autoUpdateToggle = document.getElementById('settings-auto-update-toggle');
 
+    // v1.7 — diagnóstico
+    els.errorLogStatus = document.getElementById('settings-errorlog-status');
+    els.exportErrorLogBtn = document.getElementById('settings-export-errorlog-btn');
+    els.clearErrorLogBtn = document.getElementById('settings-clear-errorlog-btn');
+
     // v3 — backup automático diário
     els.autoBackupToggle = document.getElementById('settings-auto-backup-toggle');
     els.autoBackupStatus = document.getElementById('settings-auto-backup-status');
@@ -95,6 +100,22 @@
       App.setAutoUpdateCheck(els.autoUpdateToggle.checked);
       App.toast(els.autoUpdateToggle.checked ? 'Verificação automática ativada.' : 'Verificação automática desativada.', 'info');
     });
+
+    // v1.7 — diagnóstico: exportar/limpar log de erros
+    if (els.exportErrorLogBtn) {
+      els.exportErrorLogBtn.addEventListener('click', onExportErrorLog);
+    }
+    if (els.clearErrorLogBtn) {
+      els.clearErrorLogBtn.addEventListener('click', function () {
+        App.confirm('Limpar o registo de erros local? O histórico de diagnóstico será perdido.', { dangerous: true, confirmText: 'Limpar' })
+          .then(function (ok) {
+            if (!ok) return;
+            App.clearErrorLog();
+            renderErrorLogStatus();
+            App.toast('Registo de erros limpo.', 'info');
+          });
+      });
+    }
 
     // v3 — backup automático diário
     if (els.autoBackupToggle) {
@@ -145,6 +166,8 @@
         renderAutoBackupStatus(currentSettings.lastAutoBackupAt);
         renderBackupShareStatus(currentSettings.lastBackupSharedAt); // v1.4.1
       }
+
+      renderErrorLogStatus(); // v1.7
 
       renderPrintersList();
     });
@@ -305,6 +328,45 @@
   }
 
   // -----------------------------------------------------------------------
+  // v1.7 — Diagnóstico: log de erros persistente
+  // -----------------------------------------------------------------------
+  function renderErrorLogStatus() {
+    if (!els.errorLogStatus) return;
+    var entries = App.getErrorLog();
+    if (entries.length === 0) {
+      els.errorLogStatus.textContent = 'Sem erros registados. O registo guarda os últimos problemas para apoio técnico.';
+      return;
+    }
+    var total = entries.reduce(function (sum, e) { return sum + (e.count || 1); }, 0);
+    var lastAt = entries[entries.length - 1] && entries[entries.length - 1].at;
+    els.errorLogStatus.textContent = entries.length + ' ocorrência(s) no registo (' + total + ' evento(s)). Última: ' +
+      (lastAt ? App.formatDateTime(lastAt) : '?') + '.';
+  }
+
+  function onExportErrorLog() {
+    var entries = App.getErrorLog();
+    if (entries.length === 0) {
+      App.toast('Sem erros registados — nada a exportar.', 'info');
+      return;
+    }
+    var report = entries.map(function (e) {
+      var head = '[' + e.at + '] ' + (e.kind || '?') + (e.count > 1 ? ' x' + e.count : '') +
+        ' · v' + (e.version || '?') + ' · vista: ' + (e.view || '?') + ' · utilizador: ' + (e.user || '-');
+      var detail = e.detail ? '\n' + String(e.detail).split('\n').map(function (l) { return '    ' + l; }).join('\n') : '';
+      return head + '\n  ' + e.message + detail;
+    }).join('\n\n');
+    var filename = 'nexfatura-erros-' + App.localDateStamp() + '.txt';
+    App.saveOrShareFile(filename, report, 'text/plain', 'Registo de erros NexFatura')
+      .then(function () {
+        App.toast('Registo de erros exportado.', 'success');
+      })
+      .catch(function (err) {
+        console.error(err);
+        App.toast('Erro ao exportar o registo.', 'error');
+      });
+  }
+
+  // -----------------------------------------------------------------------
   // Impressoras
   // -----------------------------------------------------------------------
   function renderPrintersList() {
@@ -383,10 +445,13 @@
   }
 
   function describePrinterError(err) {
+    // v1.7 — delega no tradutor completo do Printer (watchdogs de
+    // ligação/escrita e falha pós-retry), mantendo o fallback local.
+    if (window.Printer && window.Printer.describeError) return window.Printer.describeError(err);
     var msg = (err && err.message) || String(err);
-    if (msg.indexOf('BT_PERM_DENIED') !== -1) return 'Permissão de Bluetooth negada. Autorize «Dispositivos próximos» para a aplicação nas definições do Android.';
+    if (msg.indexOf('BT_PERM_DENIED') !== -1) return 'Permissão de Bluetooth negada. Autorize "Dispositivos próximos" para a aplicação nas definições do Android.';
     if (msg.indexOf('NO_BLUETOOTH_API') !== -1) return 'Bluetooth indisponível neste dispositivo.';
-    if (msg.indexOf('NO_USB_API') !== -1) return 'Impressão USB direta não suportada no aplicativo. Use uma impressora Bluetooth ou «Impressão do sistema».';
+    if (msg.indexOf('NO_USB_API') !== -1) return 'Impressão USB direta não suportada no aplicativo. Use uma impressora Bluetooth ou "Impressão do sistema".';
     return msg;
   }
 

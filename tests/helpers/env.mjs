@@ -35,6 +35,11 @@ export function createSandbox(extra = {}) {
     sessionStorage: makeLocalStorage(),
     navigator: { userAgent: 'nexfatura-test' },
     location: { href: 'file:///app/index.html' },
+    // v1.7 — window.addEventListener existe no browser (log de erros global
+    // do app.js regista handlers na raiz); noop aqui, os eventos nunca disparam.
+    addEventListener() {},
+    removeEventListener() {},
+    dispatchEvent() { return true; },
     document: {
       readyState: 'loading',
       addEventListener() {},

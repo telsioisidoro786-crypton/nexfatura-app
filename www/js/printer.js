@@ -16,6 +16,10 @@
  * Se nenhuma API estiver disponível, é sempre oferecida uma alternativa de
  * "Impressão do sistema" (window.print) para que a funcionalidade nunca
  * fique completamente bloqueada em ambientes de desenvolvimento/teste.
+ *
+ * v1.7 «Impressão à prova de loja»: todos os trabalhos passam pela
+ * PrintQueue (js/print-queue.js) — nunca há duas impressões a entrelaçar
+ * bytes — e cada ligação/escrita tem watchdog com retry único.
  */
 (function (window) {
   'use strict';
@@ -33,6 +37,45 @@
   // de papel térmico mais comuns em Angola. Usado para o raster do
   // logótipo (imagem) — o texto usa colunas monospace, ver Printer.columnsForPaperWidth.
   var PAPER_WIDTH_PX = { '58': 384, '80': 576 };
+
+  // -----------------------------------------------------------------------
+  // v1.7 «Impressão à prova de loja» — watchdogs de transporte.
+  // Sem estes limites, um Bluetooth que cai no meio de uma impressão
+  // deixava a Promise pendente para sempre: recibo perdido em silêncio,
+  // botão morto e loja a imprimir à mão. Códigos «BT_TIMEOUT:*» são
+  // traduzidos em mensagens claras por Printer.describeError.
+  // -----------------------------------------------------------------------
+  var CONNECT_TIMEOUT_MS = 10000; // ligação ao dispositivo
+  var WRITE_TIMEOUT_MS = 20000;   // payload completo (recibos são pequenos)
+  var CHUNK_TIMEOUT_MS = 5000;    // cada bloco GATT/BLE
+  var CHUNK_DELAY_MS = 25;        // respiro entre blocos BLE
+
+  /** Promise com watchdog: rejeita com BT_TIMEOUT:<label> se não resolver em `ms`. */
+  function withTimeout(promise, ms, label) {
+    return new Promise(function (resolve, reject) {
+      var done = false;
+      var timer = setTimeout(function () {
+        if (done) return;
+        done = true;
+        reject(new Error('BT_TIMEOUT:' + label));
+      }, ms);
+      promise.then(function (value) {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        resolve(value);
+      }, function (err) {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        reject(err);
+      });
+    });
+  }
+
+  function delay(ms) {
+    return new Promise(function (resolve) { setTimeout(resolve, ms); });
+  }
 
   /** Devolve a largura útil de impressão em pontos para uma dada largura de papel ('58' ou '80'). */
   Printer.pxForPaperWidth = function (paperWidth) {
@@ -314,17 +357,19 @@
   /** Ligação Bluetooth propriamente dita (após permissões garantidas). */
   function connectBluetooth(printer) {
     if (window.bluetoothSerial) {
-      return new Promise(function (resolve, reject) {
+      // Watchdog: o plugin pode ficar mudo se o aparelho saiu do alcance
+      // ou a impressora foi desligada a meio do dia.
+      return withTimeout(new Promise(function (resolve, reject) {
         window.bluetoothSerial.connect(printer.identifier, function () {
           resolve({ transport: 'bluetoothSerial', printer: printer });
         }, function (err) { reject(new Error('Não foi possível ligar via Bluetooth: ' + err)); });
-      });
+      }), CONNECT_TIMEOUT_MS, 'BT_CONNECT');
     }
     if (navigator.bluetooth) {
       return navigator.bluetooth.getDevices().then(function (devices) {
         var device = devices.find(function (d) { return d.id === printer.identifier; });
         if (!device) throw new Error('Dispositivo Bluetooth não encontrado. Volte a emparelhar em Definições.');
-        return device.gatt.connect();
+        return withTimeout(device.gatt.connect(), CONNECT_TIMEOUT_MS, 'BT_CONNECT');
       }).then(function (server) {
         return server.getPrimaryService(BLE_PRINTER_SERVICE).then(function (service) {
           return service.getCharacteristic(BLE_PRINTER_WRITE_CHAR);
@@ -338,35 +383,89 @@
 
   function writeBytes(connection, bytes) {
     if (connection.transport === 'bluetoothSerial') {
-      return new Promise(function (resolve, reject) {
+      return withTimeout(new Promise(function (resolve, reject) {
         window.bluetoothSerial.write(bytes.buffer, resolve, function (err) {
           reject(new Error('Falha ao enviar dados para a impressora: ' + err));
         });
-      });
+      }), WRITE_TIMEOUT_MS, 'BT_WRITE').then(function () {});
     }
     if (connection.transport === 'webBluetooth') {
       // Fragmenta em blocos de 180 bytes (limite comum de MTU em GATT writes)
       var chunks = [];
       for (var i = 0; i < bytes.length; i += 180) chunks.push(bytes.slice(i, i + 180));
+      // v1.7 — pacing entre blocos: sem respiro, firmwares BLE económicos
+      // descartam blocos do meio da impressão → metade do recibo em branco.
       return chunks.reduce(function (chain, chunk) {
-        return chain.then(function () { return connection.characteristic.writeValue(chunk); });
+        return chain.then(function () {
+          return withTimeout(connection.characteristic.writeValue(chunk), CHUNK_TIMEOUT_MS, 'BT_WRITE')
+            .then(function () { return delay(CHUNK_DELAY_MS); });
+        });
       }, Promise.resolve());
     }
     if (connection.transport === 'webUsb') {
-      return connection.device.transferOut(connection.endpoint, bytes);
+      return withTimeout(connection.device.transferOut(connection.endpoint, bytes), WRITE_TIMEOUT_MS, 'USB_WRITE').then(function () {});
     }
     return Promise.reject(new Error('TRANSPORTE_DESCONHECIDO'));
   }
 
-  /** Envia um recibo de texto para uma impressora guardada. Faz fallback para
-   *  impressão do sistema caso não exista nenhuma API de ligação disponível. */
-  Printer.print = function (printer, text, opts) {
-    if (!printer) return Printer.printViaSystem(text);
+  /** Imprime uma vez: construir bytes → ligar → escrever. Sem fila nem retry. */
+  function printOnce(printer, text, opts) {
     return Printer.buildReceiptBytes(text, opts).then(function (bytes) {
       return Printer.connect(printer).then(function (connection) {
         return writeBytes(connection, bytes);
       });
     });
+  }
+
+  /**
+   * Envia um recibo de texto para uma impressora guardada.
+   * v1.7 «à prova de loja»:
+   *  - Todos os trabalhos passam pela PrintQueue — impressões concorrentes
+   *    (recibo + etiquetas, dois toques rápidos) entrelaçavam bytes no
+   *    mesmo socket e produziam lixo impresso.
+   *  - UM retry com ligação nova resolve a maioria das quedas transitórias
+   *    de Bluetooth; falhas que exigem ação do utilizador (permissões,
+   *    API em falta) não são repetidas.
+   * Faz fallback para impressão do sistema caso não exista nenhuma API de
+   * ligação disponível.
+   */
+  Printer.print = function (printer, text, opts) {
+    if (!printer) return Printer.printViaSystem(text);
+    var queue = window.PrintQueue || { enqueue: function (job) { return job(); } };
+    return queue.enqueue(function () {
+      return printOnce(printer, text, opts).catch(function (err) {
+        var msg = String((err && err.message) || err);
+        // Exigem ação do utilizador — repetir não ajuda.
+        if (msg.indexOf('BT_PERM_DENIED') !== -1 ||
+            msg.indexOf('NO_') === 0 ||
+            msg.indexOf('TIPO_DESCONHECIDO') !== -1 ||
+            msg.indexOf('não encontrado') !== -1) {
+          throw err;
+        }
+        return delay(600).then(function () {
+          return printOnce(printer, text, opts);
+        });
+      });
+    });
+  };
+
+  /**
+   * Traduz erros de impressão em mensagens acionáveis para a loja.
+   * v7 descrevia só permissões; v1.7 cobre os watchdogs e o retry falhado.
+   */
+  Printer.describeError = function (err) {
+    var msg = (err && err.message) || String(err || '');
+    if (msg.indexOf('BT_PERM_DENIED') !== -1) return 'Permissão de Bluetooth negada. Autorize "Dispositivos próximos" para a aplicação nas definições do Android.';
+    if (msg.indexOf('NO_BLUETOOTH_API') !== -1) return 'Bluetooth indisponível neste dispositivo.';
+    if (msg.indexOf('NO_USB_API') !== -1) return 'Impressão USB direta não suportada no aplicativo. Use uma impressora Bluetooth ou "Impressão do sistema".';
+    if (msg.indexOf('BT_TIMEOUT:BT_CONNECT') !== -1) return 'A impressora não respondeu à ligação (10s). Verifique se está ligada e ao alcance.';
+    if (msg.indexOf('BT_TIMEOUT:BT_WRITE') !== -1) return 'A impressora parou a meio da impressão. Verifique papel/bateria e tente de novo.';
+    if (msg.indexOf('BT_TIMEOUT:') !== -1) return 'A impressora demorou demasiado a responder. Tente novamente.';
+    if (msg.indexOf('Falha ao enviar dados') !== -1 || msg.indexOf('Não foi possível ligar via Bluetooth') !== -1) {
+      return 'Ligação à impressora falhou após uma tentativa de recuperação. Aproxime os aparelhos e volte a tentar.';
+    }
+    if (msg.indexOf('Dispositivo USB não encontrado') !== -1 || msg.indexOf('Volte a emparelhar') !== -1) return msg;
+    return msg;
   };
 
   /** Alternativa universal: abre o diálogo de impressão do sistema (útil em

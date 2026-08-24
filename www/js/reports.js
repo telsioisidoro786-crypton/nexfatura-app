@@ -348,6 +348,9 @@
     var sale = selectedSale;
     window.db.returns.where('saleId').equals(sale.id).toArray().then(function (previous) {
       openReturnModal(sale, previous);
+    }).catch(function (err) {
+      console.error(err);
+      App.toast('Erro ao carregar devoluções anteriores.', 'error');
     });
   }
 
@@ -449,7 +452,13 @@
     overlay.addEventListener('click', function (e) { if (e.target === overlay) close(); });
     overlay.querySelector('[data-action="cancel"]').addEventListener('click', close);
 
+    // v1.7 — trava anti-duplo-toque: a devolução repõe stock e pode retirar
+    // dinheiro do caixa; dois toques lentos registavam DUAS devoluções.
+    var returnProcessing = false;
+    var confirmBtn = overlay.querySelector('[data-action="confirm"]');
+
     overlay.querySelector('[data-action="confirm"]').addEventListener('click', function () {
+      if (returnProcessing) return;
       var method = methodSelect.value;
       var reason = reasonInput.value.trim();
       var returnItems = availableRows
@@ -465,19 +474,45 @@
       var userName = (window.App && window.App.state.currentUser)
         ? window.App.state.currentUser.username : null;
 
+      returnProcessing = true;
+      confirmBtn.disabled = true;
+      var proceed = function () { processReturn(returnItems, total, method, reason, userName); };
+      var abort = function () { returnProcessing = false; confirmBtn.disabled = false; };
+
       if (method === 'Dinheiro' && !App.state.activeRegisterSession) {
         App.confirm('O caixa físico está fechado. A devolução em dinheiro não será registada no caixa. Continuar?', { dangerous: true, confirmText: 'Continuar' })
-          .then(function (ok) { if (ok) processReturn(returnItems, total, method, reason, userName); });
+          .then(function (ok) { if (ok) proceed(); else abort(); });
         return;
       }
-      processReturn(returnItems, total, method, reason, userName);
+      proceed();
     });
 
     function processReturn(returnItems, total, method, reason, userName) {
       var nowIso = new Date().toISOString();
       window.db.transaction('rw',
-        window.db.returns, window.db.products, window.db.registerMovements, window.db.creditTx,
+        window.db.sales, window.db.returns, window.db.products, window.db.registerMovements, window.db.creditTx,
         function () {
+          // v1.7 — revalidação DENTRO da tx (o modal pode estar aberto há
+          // minutos: a venda pode ter sido cancelada ou parcialmente devolvida
+          // por outro caminho entretanto). Iguala o padrão do cancelamento.
+          return window.db.sales.get(sale.id).then(function (fresh) {
+            if (!fresh || fresh.status !== 'completed') {
+              throw new Error('Esta venda já não está disponível para devolução.');
+            }
+            return window.db.returns.where('saleId').equals(sale.id).toArray();
+          }).then(function (previousReturns) {
+            var overItem = returnItems.find(function (i) {
+              var alreadyOut = previousReturns.reduce(function (sum, r) {
+                var it = (r.items || []).find(function (ri) { return ri.productId === i.productId; });
+                return sum + (it ? it.qty : 0);
+              }, 0);
+              var soldQty = ((sale.items || []).find(function (si) { return si.productId === i.productId; }) || {}).qty || 0;
+              return alreadyOut + i.qty > soldQty;
+            });
+            if (overItem) {
+              throw new Error('Quantidade a devolver de "' + overItem.name + '" excede a quantidade vendida. Reabra o detalhe da venda.');
+            }
+          }).then(function () {
           return window.db.returns.add({
             saleId: sale.id,
             receiptNumber: sale.receiptNumber,
@@ -525,6 +560,7 @@
               return Promise.all([cashMovement, creditEntry]);
             });
           });
+          });
         })
         .then(function () {
           App.toast('Devolução registada. Stock reposto.', 'success');
@@ -535,7 +571,10 @@
         })
         .catch(function (err) {
           console.error(err);
-          App.toast('Erro ao registar a devolução.', 'error');
+          App.toast(err && err.message ? err.message : 'Erro ao registar a devolução.', 'error');
+          // v1.7 — falha não deixa o modal morto: reativa o botão para retry.
+          returnProcessing = false;
+          confirmBtn.disabled = false;
         });
     }
     renderTotal();

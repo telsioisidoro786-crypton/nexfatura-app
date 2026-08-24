@@ -204,12 +204,18 @@
     });
   }
 
+  // v1.7 — ajuste ±1 atómico: get→cálculo→update dentro de transação rw.
+  // Antes corria fora de tx: dois toques rápidos liam o mesmo stock e um dos
+  // ajustes perdia-se silenciosamente (lost update). O IndexedDB serializa as
+  // duas transações — cada delta é aplicado sobre o valor fresco da BD.
   function adjustStock(productId, delta) {
-    window.db.products.get(productId).then(function (product) {
-      if (!product) return;
-      var newStock = product.stockQuantity + delta;
-      if (newStock < 0) newStock = 0;
-      return window.db.products.update(productId, { stockQuantity: newStock, updatedAt: new Date().toISOString() });
+    window.db.transaction('rw', window.db.products, function () {
+      return window.db.products.get(productId).then(function (product) {
+        if (!product) return;
+        var newStock = product.stockQuantity + delta;
+        if (newStock < 0) newStock = 0;
+        return window.db.products.update(productId, { stockQuantity: newStock, updatedAt: new Date().toISOString() });
+      });
     }).then(refresh).catch(function (err) {
       console.error(err);
       App.toast('Erro ao ajustar stock.', 'error');
@@ -584,8 +590,15 @@ function executeProductScanner(onSuccessCallback) {
   // -----------------------------------------------------------------------
   // Add / Edit modal
   // -----------------------------------------------------------------------
+  // v1.7 — stock que o produto tinha QUANDO o formulário abriu. O submit não
+  // grava mais o valor absoluto do campo: aplica o DELTA sobre o stock fresco
+  // da BD dentro de uma transação. Sem isto, vendas ocorridas com o modal
+  // aberto eram esmagadas pelo número velho (lost update clássico).
+  var editingOriginalStock = 0;
+
   function openModal(product) {
     editingProductId = product ? product.id : null;
+    editingOriginalStock = product ? (Number(product.stockQuantity) || 0) : 0;
     els.modalTitle.textContent = product ? 'Editar Produto' : 'Novo Produto';
     els.modalDeleteBtn.classList.toggle('hidden', !product);
 
@@ -594,8 +607,12 @@ function executeProductScanner(onSuccessCallback) {
       els.fieldBarcode.value = product.barcode;
     } else {
       // v1.5 — geração à prova de colisão; preview atualizado quando chegar o código
+      // v1.7 — com rede de segurança: falha da verificação não deixa o campo vazio
       window.generateUniqueBarcode().then(function (code) {
         els.fieldBarcode.value = code;
+        renderBarcodePreview();
+      }).catch(function () {
+        els.fieldBarcode.value = window.generateBarcode();
         renderBarcodePreview();
       });
     }
@@ -646,28 +663,51 @@ function executeProductScanner(onSuccessCallback) {
           barcode: barcode,
           category: category,
           price: price,
-          stockQuantity: stock,
           minStockThreshold: minStock,
           updatedAt: new Date().toISOString()
         };
-        if (editingProductId) {
-          return window.db.products.update(editingProductId, payload);
+        if (editingProductId != null) {
+          // v1.7 — o stock do formulário é um DELTA sobre o valor que existia
+          // ao abrir o modal, aplicado dentro de tx sobre o stock ATUAL da BD:
+          // vendas/ajustes entretanto ocorridos nunca são pisados.
+          var delta = stock - editingOriginalStock;
+          return window.db.transaction('rw', window.db.products, function () {
+            return window.db.products.get(editingProductId).then(function (fresh) {
+              if (!fresh) throw new Error('Este produto já não existe — foi eliminado por outro ecrã.');
+              var appliedStock = Math.max(0, (Number(fresh.stockQuantity) || 0) + delta);
+              payload.stockQuantity = appliedStock;
+              return window.db.products.update(editingProductId, payload).then(function () {
+                return { wasEdit: true, stock: appliedStock, drifted: appliedStock !== stock };
+              });
+            });
+          });
         } else {
+          payload.stockQuantity = stock;
           payload.createdAt = new Date().toISOString();
-          return window.db.products.add(payload);
+          return window.db.products.add(payload).then(function () {
+            return { wasEdit: false, stock: stock, drifted: false };
+          });
         }
       })
-      .then(function () {
-        App.toast(editingProductId ? 'Produto atualizado.' : 'Produto criado.', 'success');
+      .then(function (result) {
+        App.toast(result.wasEdit ? 'Produto atualizado.' : 'Produto criado.', 'success');
+        // v1.7 — transparência: se vendas entretanto alteraram o stock, diz
+        // ao operador qual o stock real gravado em vez de surpreender depois.
+        if (result.wasEdit && result.drifted) {
+          App.toast('Nota: o stock real é ' + result.stock + ' un. (houve movimentos enquanto o formulário estava aberto).', 'info');
+        }
         closeModal();
         refresh();
       })
       .catch(function (err) {
         if (err && err.message === 'DUPLICATE_BARCODE') {
           App.toast('Já existe um produto com esse código de barras.', 'error');
+        } else if (err && (err.name === 'ConstraintError' || (err.inner && err.inner.name === 'ConstraintError'))) {
+          // v1.7 — corrida no índice único &barcode (verificação fora da tx)
+          App.toast('Já existe um produto com esse código de barras.', 'error');
         } else {
           console.error(err);
-          App.toast('Erro ao guardar o produto.', 'error');
+          App.toast(err && err.message ? err.message : 'Erro ao guardar o produto.', 'error');
         }
       });
   }
@@ -772,17 +812,30 @@ function executeProductScanner(onSuccessCallback) {
         : Promise.resolve(null);
       return printerPromise.then(function (printer) {
         App.toast('A imprimir ' + count + ' etiqueta' + (count > 1 ? 's' : '') + (printer ? ' em ' + printer.name : ' (sistema)') + '…', 'info');
-        // Imprime em série — cada chamada gera os bytes completos da etiqueta.
-        var chain = Promise.resolve();
+        // v1.7 — a fila da impressora serializa os trabalhos; aqui contamos
+        // sucesso/falha por etiqueta: antes, se a k.ª falhasse, abortávamos
+        // sem dizer quantas saíram e a loja não sabia o que refazer.
+        var sent = 0;
+        var failed = 0;
+        var jobs = [];
         for (var i = 0; i < count; i++) {
-          chain = chain.then(function () {
-            return window.Printer.print(printer, labelText, { logoDataUrl: barcodeDataUrl, paperWidth: settings.paperWidth });
-          });
+          jobs.push(
+            window.Printer.print(printer, labelText, { logoDataUrl: barcodeDataUrl, paperWidth: settings.paperWidth })
+              .then(function () { sent += 1; })
+              .catch(function () { failed += 1; })
+          );
         }
-        return chain;
+        return Promise.all(jobs).then(function () {
+          if (failed > 0) {
+            var msg = sent > 0
+              ? sent + ' de ' + count + ' etiquetas impressas. ' + failed + ' falharam — verifique a impressora e repita.'
+              : 'Nenhuma etiqueta saiu — verifique a impressora.';
+            App.toast(msg, sent > 0 ? 'info' : 'error');
+            return;
+          }
+          App.toast(count + ' etiqueta' + (count > 1 ? 's enviadas' : ' enviada') + ' para impressão.', 'success');
+        });
       });
-    }).then(function () {
-      App.toast(count + ' etiqueta' + (count > 1 ? 's enviadas' : ' enviada') + ' para impressão.', 'success');
     }).catch(function (err) {
       console.error(err);
       App.toast('Falha ao imprimir etiquetas.', 'error');
