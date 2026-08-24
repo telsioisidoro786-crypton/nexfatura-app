@@ -133,12 +133,15 @@
       var compraTotal = movements.filter(function (m) { return m.type === 'compra'; }).reduce(function (s, m) { return s + m.amount; }, 0);
       // v1.8 — COD cobrado na porta entra no caixa como qualquer dinheiro.
       var codTotal = movements.filter(function (m) { return m.type === 'cod'; }).reduce(function (s, m) { return s + m.amount; }, 0);
+      // v1.9 (F1) — pagamentos a fornecedores saem do caixa como qualquer dinheiro.
+      var pagamentoFornecedorTotal = movements.filter(function (m) { return m.type === 'pagamento_fornecedor'; }).reduce(function (s, m) { return s + m.amount; }, 0);
       return getSessionCashSalesTotal(target).then(function (cashSales) {
-        var expected = target.openingFloat + cashSales + suprimentoTotal + recebimentoTotal + codTotal - sangriaTotal - devolucaoTotal - compraTotal;
+        var expected = target.openingFloat + cashSales + suprimentoTotal + recebimentoTotal + codTotal - sangriaTotal - devolucaoTotal - compraTotal - pagamentoFornecedorTotal;
         return {
           expected: expected, cashSales: cashSales,
           sangriaTotal: sangriaTotal, suprimentoTotal: suprimentoTotal, recebimentoTotal: recebimentoTotal,
           devolucaoTotal: devolucaoTotal, compraTotal: compraTotal, codTotal: codTotal,
+          pagamentoFornecedorTotal: pagamentoFornecedorTotal,
           movements: movements
         };
       });
@@ -252,8 +255,9 @@
             suprimento: 'Suprimento',
             recebimento: 'Recebimento fiado',
             devolucao: 'Devolução',
-            compra: 'Compra fornecedor',
-            cod: 'COD na entrega' // v1.8
+        compra: 'Compra fornecedor',
+        cod: 'COD na entrega', // v1.8
+        pagamento_fornecedor: 'Pagamento fornecedor' // v1.9 (F1)
           };
           var label = labelMap[m.type] || m.type;
           // v4 — sangria, devolução e compra subtraem dinheiro ao caixa físico.
@@ -674,6 +678,7 @@
     lines.push(line('Sangrias:', '-' + App.formatKz(cashData.sangriaTotal)));
     if (cashData.devolucaoTotal > 0) lines.push(line('Devoluções:', '-' + App.formatKz(cashData.devolucaoTotal)));
     if (cashData.compraTotal > 0) lines.push(line('Compras:', '-' + App.formatKz(cashData.compraTotal)));
+    if (cashData.pagamentoFornecedorTotal > 0) lines.push(line('Pgmtos. fornecedores:', '-' + App.formatKz(cashData.pagamentoFornecedorTotal))); // v1.9 (F1)
     lines.push(rule('-'));
     lines.push(line('ESPERADO EM CAIXA:', App.formatKz(cashData.expected)));
     lines.push(line('Contado:', App.formatKz(actual)));

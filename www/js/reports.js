@@ -502,31 +502,55 @@
       // v1.8 (Sprint 4) — NENHUMA devolução sem PIN de gerente: mesmo com o
       // telefone desbloqueado na mão do caixista/admin, a ação exige uma
       // confirmação explícita de quem manda, e fica o rasto no registo.
-      var proceed = function () {
+      // v1.9 (Sprint 6/Q3) — sessão FRESCA via getOpenSession(): o estado
+      // global pode estar velho; a decisão de avisar sobre caixa fechado e a
+      // âncora do movimento passam a vir da base, não da memória.
+      var proceed = function (session) {
         App.requestManagerPin('Autorização de Gerente — Devolução').then(function (manager) {
           if (!manager) {
             abort();
             App.toast('Devolução cancelada — requer PIN de gerente.', 'info');
             return;
           }
-          processReturn(returnItems, total, method, reason, userName, manager.username);
+          processReturn(returnItems, total, method, reason, userName, manager.username, session);
         });
       };
       var abort = function () { returnProcessing = false; confirmBtn.disabled = false; };
 
-      if (method === 'Dinheiro' && !App.state.activeRegisterSession) {
-        App.confirm('O caixa físico está fechado. A devolução em dinheiro não será registada no caixa. Continuar?', { dangerous: true, confirmText: 'Continuar' })
-          .then(function (ok) { if (ok) proceed(); else abort(); });
+      if (method === 'Dinheiro') {
+        App.getOpenSession().then(function (session) {
+          if (!session) {
+            App.confirm('O caixa físico está fechado. A devolução em dinheiro não será registada no caixa. Continuar?', { dangerous: true, confirmText: 'Continuar' })
+              .then(function (ok) { if (ok) proceed(null); else abort(); });
+            return;
+          }
+          proceed(session);
+        }).catch(function (err) {
+          console.error(err);
+          abort();
+          App.toast('Erro ao verificar o caixa. Tente novamente.', 'error');
+        });
         return;
       }
-      proceed();
+      proceed(null);
     });
 
-    function processReturn(returnItems, total, method, reason, userName, authorizedBy) {
+    function processReturn(returnItems, total, method, reason, userName, authorizedBy, liveSessionArg) {
       var nowIso = new Date().toISOString();
       window.db.transaction('rw',
-        window.db.sales, window.db.returns, window.db.products, window.db.registerMovements, window.db.creditTx,
+        window.db.sales, window.db.returns, window.db.products, window.db.registerMovements, window.db.creditTx, window.db.registerSessions,
         function () {
+          // v1.9 (Q3) — a sessão é revalidada DENTRO da tx (igual à venda):
+          // caixa fechado entretanto ⇒ movimento nunca nasce em sessão morta.
+          var sessionCheck = (method === 'Dinheiro' && liveSessionArg)
+            ? window.db.registerSessions.get(liveSessionArg.id).then(function (s) {
+                if (!s || s.status !== 'open') {
+                  throw new Error('O caixa fechou-se entretanto — nada foi gravado. Abra o caixa e repita a devolução.');
+                }
+                return s;
+              })
+            : Promise.resolve(null);
+          return sessionCheck.then(function (liveSession) {
           // v1.7 — revalidação DENTRO da tx (o modal pode estar aberto há
           // minutos: a venda pode ter sido cancelada ou parcialmente devolvida
           // por outro caminho entretanto). Iguala o padrão do cancelamento.
@@ -570,9 +594,10 @@
                 });
               });
             });
-            var cashMovement = (method === 'Dinheiro' && App.state.activeRegisterSession)
+            // v1.9 (Q3) — sessão VIVA decide a âncora do movimento, não o estado.
+            var cashMovement = (method === 'Dinheiro' && liveSession)
               ? window.db.registerMovements.add({
-                  sessionId: App.state.activeRegisterSession.id,
+                  sessionId: liveSession.id,
                   type: 'devolucao',
                   amount: total,
                   reason: 'Devolução ' + sale.receiptNumber + (reason ? ' — ' + reason : ''),
@@ -597,6 +622,7 @@
             });
           });
           });
+        });
         })
         .then(function () {
           App.toast('Devolução registada. Stock reposto.', 'success');

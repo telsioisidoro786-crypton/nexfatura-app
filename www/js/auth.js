@@ -172,6 +172,8 @@
       renderHeaderChip();
       renderUsersCard();
       App.toast('Bem-vindo, ' + user.username + '.', 'success');
+      // v1.9 (F3) — o gerente abre o app e JÁ sabe se há stock no mínimo.
+      if (window.App.refreshStockAlert) App.refreshStockAlert(true);
     };
 
     if (els.userSelect.value === '__recover__') {

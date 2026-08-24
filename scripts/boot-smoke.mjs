@@ -10,7 +10,6 @@ const ORDER = [
   'vendor/dexie.min.js',
   'vendor/zxing.min.js',
   'JsBarcode.all.min.js',
-  'html5-qrcode.min.js',
   'db.js',
   'print-queue.js',
   'printer.js',

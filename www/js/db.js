@@ -58,6 +58,12 @@
     deliveries: '++id, customerId, saleId, status, createdAt'
   });
 
+  // v1.9 (Sprint 6/F1) — contas a pagar: a dívida «a prazo» deixa de ser
+  // cosmética e passa a ter registo próprio, liquidável com saída no caixa.
+  db.version(6).stores({
+    payables: '++id, purchaseId, supplierId, status, createdAt'
+  });
+
   window.db = db;
 
   // ---------------------------------------------------------------------

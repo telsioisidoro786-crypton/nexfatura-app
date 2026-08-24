@@ -1521,6 +1521,26 @@ input, textarea { -webkit-user-select: text; user-select: text; }
 .tab-bar { gap: 2px; }
 .tab-label { font-size: 0.68rem; }
 
+/* v1.9 (F3) — badge de contagem no separador (stock mínimo) */
+.tab-badge {
+  position: absolute;
+  top: 6px;
+  right: 50%;
+  margin-right: -26px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--color-danger, #DC2626);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 16px;
+  text-align: center;
+  pointer-events: none;
+}
+.tab-btn { position: relative; }
+
 /* --- Botão «Mais» + popover do submenu --- */
 .tab-more-wrap {
   flex: 1;

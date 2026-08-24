@@ -685,6 +685,8 @@
         </svg>
       </span>
       <span class="tab-label">Produtos</span>
+      <!-- v1.9 (F3) — badge de produtos abaixo do stock mínimo -->
+      <span class="tab-badge" id="products-stock-badge" hidden></span>
     </button>
     <button type="button" class="tab-btn" data-view="customers">
       <span class="tab-icon">
@@ -1130,8 +1132,9 @@
   <script src="cordova.js"></script>
   <script src="js/vendor/dexie.min.js"></script>
   <script src="js/vendor/zxing.min.js"></script>
-  <script src="js/JsBarcode.all.min.js"></script>
-  <script src="js/html5-qrcode.min.js"></script>
+<script src="js/JsBarcode.all.min.js"></script>
+<!-- v1.9 (Sprint 6) — html5-qrcode.min.js REMOVIDO: peso morto de 375 KB,
+     ninguém referenciava Html5Qrcode (o scanner do PDV usa zxing.min.js). -->
   <script src="js/db.js"></script>
   <script src="js/print-queue.js"></script>
   <script src="js/printer.js"></script>

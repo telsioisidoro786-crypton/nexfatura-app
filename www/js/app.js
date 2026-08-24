@@ -877,7 +877,44 @@
     if (viewName === 'reports' && window.Reports) window.Reports.onShow();
     if (viewName === 'settings' && window.Settings) window.Settings.onShow();
 
+    // v1.9 (F3) — badge de stock mínimo atualiza a cada navegação (barato:
+    // leitura local; o toast sonoro só acontece no login, não aqui).
+    App.refreshStockAlert(false);
+
     window.scrollTo(0, 0);
+  };
+
+  /**
+   * v1.9 (F3) — alertas proativos de stock mínimo: produtos com
+   * minStockThreshold > 0 e stockQuantity <= threshold. Atualiza o badge
+   * no separador «Produtos» e, opcionalmente (comToast), avisa por toast —
+   * pensado para o arranque de sessão: o gerente abre o app e JÁ sabe.
+   * @returns {Promise<Array>} lista de produtos abaixo do mínimo
+   */
+  App.refreshStockAlert = function (withToast) {
+    if (!window.db || !window.db.products) return Promise.resolve([]);
+    return window.db.products.toArray().then(function (products) {
+      var low = products.filter(function (p) {
+        var min = Number(p.minStockThreshold);
+        return min > 0 && Number(p.stockQuantity) <= min;
+      });
+      var badge = document.getElementById('products-stock-badge');
+      if (badge) {
+        if (low.length > 0) {
+          badge.textContent = String(low.length);
+          badge.hidden = false;
+        } else {
+          badge.hidden = true;
+        }
+      }
+      if (withToast && low.length > 0) {
+        App.toast('⚠️ ' + low.length + ' produto(s) com stock no mínimo — ver Produtos.', 'warning');
+      }
+      return low;
+    }).catch(function (err) {
+      console.warn('refreshStockAlert falhou (inofensivo).', err);
+      return [];
+    });
   };
 
   // -----------------------------------------------------------------------
