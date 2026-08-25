@@ -28,6 +28,12 @@
     document.getElementById('product-history-close-btn').addEventListener('click', function () {
       document.getElementById('product-history-modal').classList.add('hidden');
     });
+    // v1.11 (Q2) — renomear categoria selecionada
+    document.getElementById('product-rename-category-btn').addEventListener('click', function () {
+      var oldName = els.fieldCategory.value;
+      if (!oldName) { App.toast('Selecione uma categoria para renomear.', 'error'); return; }
+      renameCategory(oldName);
+    });
   };
 
   Products.onShow = function () {
@@ -973,6 +979,41 @@ function executeProductScanner(onSuccessCallback) {
       return d.toLocaleDateString('pt-AO', { day: '2-digit', month: '2-digit', year: '2-digit' }) +
         ' ' + d.toLocaleTimeString('pt-AO', { hour: '2-digit', minute: '2-digit' });
     } catch (e) { return iso; }
+  }
+
+  // -----------------------------------------------------------------------
+  // v1.11 (Q2) — Renomear categoria
+  // -----------------------------------------------------------------------
+  function renameCategory(oldName) {
+    var raw = window.prompt('Renomear categoria "' + oldName + '" para:', oldName);
+    if (raw === null) return;
+    var newName = raw.trim();
+    if (!newName) { App.toast('Nome não pode ficar vazio.', 'error'); return; }
+    if (newName === oldName) return;
+    // Verifica duplicado
+    var exists = allCategories.some(function (c) { return c.name === newName; });
+    if (exists) { App.toast('Já existe uma categoria com esse nome.', 'error'); return; }
+    // Conta produtos afetados antes de agir
+    var affected = allProducts.filter(function (p) { return p.category === oldName; }).length;
+    if (affected === 0) {
+      // Só renomeia na tabela de categorias
+      window.db.categories.where('name').equals(oldName).modify({ name: newName }).then(refresh);
+      return;
+    }
+    App.confirm(
+      'Renomear "' + oldName + '" para "' + newName + '"?\n' + affected + ' produto(s) serão atualizados.',
+      { confirmText: 'Renomear' }
+    ).then(function (ok) {
+      if (!ok) return;
+      window.db.transaction('rw', window.db.categories, window.db.products, function () {
+        return window.db.categories.where('name').equals(oldName).modify({ name: newName }).then(function () {
+          return window.db.products.where('category').equals(oldName).modify({ category: newName });
+        });
+      }).then(refresh).catch(function (err) {
+        console.error(err);
+        App.toast('Erro ao renomear categoria.', 'error');
+      });
+    });
   }
 
 })(window);

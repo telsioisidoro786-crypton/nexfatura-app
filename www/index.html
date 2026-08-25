@@ -412,7 +412,19 @@
         <option value="today">Hoje</option>
         <option value="7d">Últimos 7 dias</option>
         <option value="all">Tudo</option>
+        <option value="custom">Personalizado</option>
       </select>
+      <!-- v1.11 (Q1) — período personalizado: dois campos de data -->
+      <div id="reports-custom-dates" class="field-pair hidden" style="margin-top:6px">
+        <div>
+          <label class="field-label" for="reports-start-date">De</label>
+          <input id="reports-start-date" type="date" class="input-field">
+        </div>
+        <div>
+          <label class="field-label" for="reports-end-date">Até</label>
+          <input id="reports-end-date" type="date" class="input-field">
+        </div>
+      </div>
 
       <!-- ---------- v5 — Gráfico de Vendas (SVG, sem bibliotecas) ---------- -->
       <div class="card">
@@ -921,7 +933,13 @@
         </div>
 
         <label class="field-label" for="product-field-category">Categoria</label>
-        <select id="product-field-category" class="input-field select-field"></select>
+        <div class="input-with-button">
+          <select id="product-field-category" class="input-field select-field"></select>
+          <!-- v1.11 (Q2) — renomear a categoria selecionada -->
+          <button id="product-rename-category-btn" type="button" class="btn btn-outline btn-sm" title="Renomear categoria seleccionada">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+          </button>
+        </div>
         <input id="product-field-new-category" type="text" placeholder="Ou criar nova categoria…" class="input-field">
 
         <label class="field-label" for="product-field-price">Preço (Kz)</label>

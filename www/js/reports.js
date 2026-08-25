@@ -12,6 +12,8 @@
   var allDeliveries = []; // v5 — desempenho das entregas
   var selectedSale = null;
   var currentPeriod = 'today';
+var customStartDate = null; // v1.11 (Q1) — período personalizado
+var customEndDate = null;
   // v1.8 (Sprint 4) — a lista de vendas renderizava TODAS as linhas;
   // com meses de uso eram milhares de nós de DOM de uma vez.
   var salesPager = (window.App && window.App.createListPager)
@@ -32,6 +34,10 @@
     els.totalAmount = document.getElementById('reports-total-amount');
     els.totalOrders = document.getElementById('reports-total-orders');
     els.periodSelect = document.getElementById('reports-period-select');
+    // v1.11 (Q1) — campos de período personalizado
+    els.customDatesWrap = document.getElementById('reports-custom-dates');
+    els.startDate = document.getElementById('reports-start-date');
+    els.endDate = document.getElementById('reports-end-date');
     els.list = document.getElementById('reports-sales-list');
     els.emptyState = document.getElementById('reports-empty-state');
 
@@ -84,12 +90,27 @@
   function bindEvents() {
     els.periodSelect.addEventListener('change', function () {
       currentPeriod = els.periodSelect.value;
-      if (salesPager) salesPager.reset(); // v1.8 — filtro mudou, volta à 1ª página
+      // v1.11 (Q1) — mostrar/esconder campos de data personalizada
+      if (els.customDatesWrap) {
+        els.customDatesWrap.classList.toggle('hidden', currentPeriod !== 'custom');
+      }
+      if (salesPager) salesPager.reset();
       renderList();
       renderSummary();
       renderPaymentBreakdown();
       renderAbc();
-      renderDeliveryPerformance(); // v5
+      renderDeliveryPerformance();
+    });
+    // v1.11 (Q1) — quando as datas mudam, re-renderiza tudo
+    if (els.startDate) els.startDate.addEventListener('change', function () {
+      customStartDate = els.startDate.value ? new Date(els.startDate.value + 'T00:00:00') : null;
+      if (salesPager) salesPager.reset();
+      renderList(); renderSummary(); renderPaymentBreakdown(); renderAbc(); renderDeliveryPerformance();
+    });
+    if (els.endDate) els.endDate.addEventListener('change', function () {
+      customEndDate = els.endDate.value ? new Date(els.endDate.value + 'T23:59:59') : null;
+      if (salesPager) salesPager.reset();
+      renderList(); renderSummary(); renderPaymentBreakdown(); renderAbc(); renderDeliveryPerformance();
     });
     els.saleModalCloseBtn.addEventListener('click', closeSaleModal);
     els.saleModal.addEventListener('click', function (e) { if (e.target === els.saleModal) closeSaleModal(); });
@@ -135,18 +156,38 @@
     });
   }
 
-  function filteredSales() {
-    if (currentPeriod === 'all') return allSales;
+  // v1.11 (Q1) —数据 de corte unificada para vendas, entregas, gráfico e ABC
+  function getCutoff() {
+    if (currentPeriod === 'all') return null; // null = sem filtro
     var now = new Date();
-    var cutoff;
-    if (currentPeriod === 'today') {
-      cutoff = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    } else if (currentPeriod === '7d') {
-      cutoff = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-    } else {
-      cutoff = new Date(0);
+    if (currentPeriod === 'custom') {
+      // Para personalizado usamos start/end em vez de cutoff
+      return 'custom';
     }
-    return allSales.filter(function (s) { return new Date(s.createdAt) >= cutoff; });
+    if (currentPeriod === 'today') {
+      return new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    }
+    if (currentPeriod === '7d') {
+      return new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+    }
+    return new Date(0);
+  }
+
+  /** v1.11 — teste se uma data está dentro do período ativo. */
+  function inPeriod(dateStr) {
+    var d = new Date(dateStr);
+    if (currentPeriod === 'all') return true;
+    if (currentPeriod === 'custom') {
+      if (customStartDate && d < customStartDate) return false;
+      if (customEndDate && d > customEndDate) return false;
+      return true;
+    }
+    var cutoff = getCutoff();
+    return d >= cutoff;
+  }
+
+  function filteredSales() {
+    return allSales.filter(function (s) { return inPeriod(s.createdAt); });
   }
 
   function renderSummary() {
@@ -735,15 +776,7 @@
   // v5 — Desempenho das Entregas (fluxo por estado, tempos e top clientes)
   // -----------------------------------------------------------------------
   function filteredDeliveries() {
-    if (currentPeriod === 'all') return allDeliveries;
-    var now = new Date();
-    var cutoff;
-    if (currentPeriod === 'today') {
-      cutoff = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    } else { // '7d'
-      cutoff = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-    }
-    return allDeliveries.filter(function (d) { return new Date(d.createdAt) >= cutoff; });
+    return allDeliveries.filter(function (d) { return inPeriod(d.createdAt); });
   }
 
   function formatDuration(ms) {
@@ -901,6 +934,11 @@
   function periodLabelText() {
     if (currentPeriod === 'today') return 'Hoje';
     if (currentPeriod === '7d') return 'Últimos 7 dias';
+    if (currentPeriod === 'custom') {
+      var s = customStartDate ? customStartDate.toLocaleDateString('pt-AO') : '…';
+      var e = customEndDate ? customEndDate.toLocaleDateString('pt-AO') : '…';
+      return s + ' – ' + e;
+    }
     return 'Todo o histórico';
   }
 
