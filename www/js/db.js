@@ -64,6 +64,14 @@
     payables: '++id, purchaseId, supplierId, status, createdAt'
   });
 
+  // v1.10 (Sprint 7/F2) — trilha de inventário: CADA mutação de stock deixa
+  // rasto (venda/compra/devolução/estorno/ajuste/edição/entrada inicial).
+  // `resultingStock` é o saldo APÓS o movimento — permite mostrar histórico
+  // coerente sem backfill mentiroso: a trilha começa honesta na instalação.
+  db.version(7).stores({
+    stockMovements: '++id, productId, type, createdAt'
+  });
+
   window.db = db;
 
   // ---------------------------------------------------------------------
@@ -281,10 +289,9 @@
   // ---------------------------------------------------------------------
   // Backup / Restauro (exportação e importação completa da base de dados)
   // ---------------------------------------------------------------------
-  // v1.9 (F1) — payables ENTROU na lista: backup sem dívidas seria restauro
-  // com contas de fornecedores evaporadas. O import já tolera backups antigos
-  // sem a tabela (filtra por Array.isArray), pelo que não quebra nada atrás.
-  var BACKUP_TABLES = ['products', 'categories', 'sales', 'registerSessions', 'registerMovements', 'settings', 'printers', 'users', 'customers', 'creditTx', 'suppliers', 'purchases', 'payables', 'returns', 'deliveries'];
+  // v1.10 — stockMovements ENTROU na lista (regra: tabela nova → backup no
+  // mesmo commit do schema; import já tolera backups antigos sem a tabela).
+  var BACKUP_TABLES = ['products', 'categories', 'sales', 'registerSessions', 'registerMovements', 'settings', 'printers', 'users', 'customers', 'creditTx', 'suppliers', 'purchases', 'payables', 'returns', 'deliveries', 'stockMovements'];
 
   /** Recolhe todas as tabelas e devolve um objeto pronto a ser convertido em JSON. */
   window.exportBackupData = function () {

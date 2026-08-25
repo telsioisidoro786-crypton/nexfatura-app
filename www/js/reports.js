@@ -277,6 +277,7 @@
           return window.db.transaction('rw',
             window.db.sales, window.db.products, window.db.creditTx,
             window.db.registerMovements, window.db.registerSessions,
+            window.db.stockMovements,
             function () {
               // v7 — revalida dentro da transação que a venda ainda está
               // concluída (proteção contra duplos cliques em «Cancelar Venda»).
@@ -288,8 +289,14 @@
                 var restocks = sale.items.map(function (i) {
                   return window.db.products.get(i.productId).then(function (product) {
                     if (!product) return;
+                    // v1.10 (F2) — trilha: devolve tudo ao stock no cancelamento.
+                    var newStock = product.stockQuantity + i.qty;
+                    var trail = App.buildStockMovement(i.productId, 'storno', i.qty, newStock, {
+                      refType: 'sale', refId: sale.id, userName: userName
+                    });
+                    if (trail) window.db.stockMovements.add(trail);
                     return window.db.products.update(i.productId, {
-                      stockQuantity: product.stockQuantity + i.qty,
+                      stockQuantity: newStock,
                       updatedAt: nowIso
                     });
                   });
@@ -539,6 +546,7 @@
       var nowIso = new Date().toISOString();
       window.db.transaction('rw',
         window.db.sales, window.db.returns, window.db.products, window.db.registerMovements, window.db.creditTx, window.db.registerSessions,
+        window.db.stockMovements,
         function () {
           // v1.9 (Q3) — a sessão é revalidada DENTRO da tx (igual à venda):
           // caixa fechado entretanto ⇒ movimento nunca nasce em sessão morta.
@@ -588,8 +596,14 @@
             var restocks = returnItems.map(function (i) {
               return window.db.products.get(i.productId).then(function (product) {
                 if (!product) return;
+                var newStock = product.stockQuantity + i.qty;
+                // v1.10 (F2) — trilha: devolução parcial (mercadoria volta).
+                var trail = App.buildStockMovement(i.productId, 'return', i.qty, newStock, {
+                  refType: 'sale', refId: sale.id, userName: userName, note: sale.receiptNumber
+                });
+                if (trail) window.db.stockMovements.add(trail);
                 return window.db.products.update(i.productId, {
-                  stockQuantity: product.stockQuantity + i.qty,
+                  stockQuantity: newStock,
                   updatedAt: nowIso
                 });
               });

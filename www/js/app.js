@@ -918,6 +918,49 @@
   };
 
   // -----------------------------------------------------------------------
+  // v1.10 (F2) — Trilha de inventário
+  // -----------------------------------------------------------------------
+
+  /** Rótulos dos tipos de movimento para a UI do histórico. */
+  App.STOCK_MOVEMENT_LABELS = {
+    sale: 'Venda',
+    purchase: 'Compra',
+    return: 'Devolução',
+    storno: 'Cancelamento de venda',
+    adjust: 'Ajuste rápido',
+    edit: 'Edição de produto',
+    initial: 'Entrada inicial'
+  };
+
+  /**
+   * v1.10 (F2) — constrói o registo de trilha de UM movimento de stock.
+   * PURE — testável fora do browser. Gravar é responsabilidade do chamador
+   * (sempre DENTRO da mesma transação que muda products, senão não vale nada).
+   * @param {number} productId
+   * @param {string} type chave de App.STOCK_MOVEMENT_LABELS
+   * @param {number} delta variação aplicada (+entra/−sai)
+   * @param {number} resultingStock saldo do produto APÓS aplicar o delta
+   * @param {Object} [opts] {refType, refId, userName, note}
+   * @returns {Object|null} movimento ou null quando delta 0 (não há ruído)
+   */
+  App.buildStockMovement = function (productId, type, delta, resultingStock, opts) {
+    delta = Number(delta) || 0;
+    if (!productId || !delta || !App.STOCK_MOVEMENT_LABELS[type]) return null;
+    opts = opts || {};
+    return {
+      productId: productId,
+      type: type,
+      delta: delta,
+      resultingStock: Number(resultingStock) || 0,
+      refType: opts.refType || null,
+      refId: opts.refId != null ? opts.refId : null,
+      userName: opts.userName || null,
+      note: opts.note || null,
+      createdAt: new Date().toISOString()
+    };
+  };
+
+  // -----------------------------------------------------------------------
   // Register-session helpers shared across modules
   // -----------------------------------------------------------------------
   App.getOpenSession = function () {

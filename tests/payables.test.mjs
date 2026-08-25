@@ -78,3 +78,59 @@ describe('buildPayablePaymentMovement — saída de dinheiro com rasto', () => {
     assert.match(m.reason, /compra #7/);
   });
 });
+
+// ── settleSplit — lógica de pagamento parcial (v1.10) ────────────────
+
+describe('settleSplit — divisão do pagamento', () => {
+  const f = Purchases.settleSplit;
+
+  it('pagamento total (requested >= remaining) → isFull true, pay = remaining', () => {
+    const r = f(5000, 0, 5000);
+    assert.equal(r.pay, 5000);
+    assert.equal(r.isFull, true);
+  });
+
+  it('pagamento parcial → isFull false, pay = requested', () => {
+    const r = f(5000, 0, 2000);
+    assert.equal(r.pay, 2000);
+    assert.equal(r.isFull, false);
+  });
+
+  it('requested maior que remaining → pay clamped, isFull true', () => {
+    const r = f(5000, 3000, 5000);
+    assert.equal(r.pay, 2000);
+    assert.equal(r.isFull, true);
+  });
+
+  it('já totalmente pago → null', () => {
+    assert.equal(f(5000, 5000, 1000), null);
+  });
+
+  it('requested zero → null', () => {
+    assert.equal(f(5000, 0, 0), null);
+  });
+
+  it('requested negativo → null', () => {
+    assert.equal(f(5000, 0, -500), null);
+  });
+
+  it('total zero/inválido → null', () => {
+    assert.equal(f(0, 0, 100), null);
+    assert.equal(f(undefined, undefined, 100), null);
+  });
+
+  it('pagamento parcial seguido de parcial: paidAmount simula ciclo', () => {
+    let paid = 0;
+    let r = f(5000, paid, 2000);
+    assert.equal(r.pay, 2000);
+    assert.equal(r.isFull, false);
+    paid += r.pay;
+    r = f(5000, paid, 1000);
+    assert.equal(r.pay, 1000);
+    assert.equal(r.isFull, false);
+    paid += r.pay;
+    r = f(5000, paid, 3000);
+    assert.equal(r.pay, 2000);
+    assert.equal(r.isFull, true);
+  });
+});

@@ -952,6 +952,23 @@
     </div>
   </div>
 
+  <!-- v1.10 (F2) — HISTÓRICO DE MOVIMENTOS DE STOCK -->
+  <div id="product-history-modal" class="modal-overlay hidden">
+    <div class="modal-box">
+      <div class="modal-box-header">
+        <h2 id="product-history-title">Histórico de Stock</h2>
+        <button id="product-history-close-btn" type="button" class="icon-btn" aria-label="Fechar">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"/>
+            <line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+      <div id="product-history-list" class="detail-items" style="max-height:360px;overflow-y:auto"></div>
+      <div id="product-history-empty" class="empty-state hidden" style="padding:12px 0">Sem movimentos registados ainda.</div>
+    </div>
+  </div>
+
   <!-- ================================================================ -->
   <!-- NOVO: PRODUCT SCANNER MODAL (Dedicado para Cadastro de Produtos) -->
   <!-- ================================================================ -->

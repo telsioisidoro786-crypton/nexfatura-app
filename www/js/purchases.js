@@ -222,13 +222,25 @@ var allPayables = []; // v1.9 (F1) — contas por pagar (open/partial)
         '<div>' + escapeHtml(payable.supplierName || 'Sem fornecedor') + ' · compra #' + payable.purchaseId + '</div>' +
         '<div class="product-row-meta">Falta ' + App.formatKz(Purchases.remainingOf(payable)) + ' de ' + App.formatKz(payable.total) +
         (payable.backfilled ? ' · dívida histórica' : '') + '</div>';
+      var wrap = document.createElement('div');
+      wrap.style.display = 'flex';
+      wrap.style.gap = '6px';
+      wrap.style.alignItems = 'center';
       var btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'btn btn-outline btn-sm';
       btn.textContent = 'Liquidar (' + App.formatKz(Purchases.remainingOf(payable)) + ')';
       btn.addEventListener('click', function () { settlePayable(payable, btn); });
+      wrap.appendChild(btn);
+      // v1.10 — pagamento parcial: o utilizador define o valor.
+      var partialBtn = document.createElement('button');
+      partialBtn.type = 'button';
+      partialBtn.className = 'btn btn-outline btn-sm';
+      partialBtn.textContent = 'Parcial';
+      partialBtn.addEventListener('click', function () { settlePayablePartial(payable, partialBtn); });
+      wrap.appendChild(partialBtn);
       row.appendChild(label);
-      row.appendChild(btn);
+      row.appendChild(wrap);
       listEl.appendChild(row);
     });
 
@@ -313,6 +325,79 @@ var allPayables = []; // v1.9 (F1) — contas por pagar (open/partial)
     if (!payable && purchase.paidCash) return 0;
     // Sem registo (legado ainda não backfilled): assume o total em aberto.
     return payable ? Purchases.remainingOf(payable) : Math.max(0, Number(purchase.total) || 0);
+  }
+
+  // v1.10 — lógica pura de divisão: quanto pagámos do restante?
+  // Testável fora do browser. Devolve null se o valor pedido for inválido.
+  Purchases.settleSplit = function (total, paidAmount, requested) {
+    var remaining = Math.max(0, (Number(total) || 0) - (Number(paidAmount) || 0));
+    requested = Number(requested) || 0;
+    if (remaining <= 0 || requested <= 0) return null;
+    var pay = Math.min(requested, remaining);
+    return { pay: pay, isFull: pay >= remaining };
+  };
+
+  /**
+   * v1.10 — Pagamento parcial: o utilizador indica o valor.
+   * Mantém as 2 camadas B1: trava + sessão viva revalidada dentro da tx.
+   */
+  function settlePayablePartial(payable, btn) {
+    var remaining = Purchases.remainingOf(payable);
+    if (remaining <= 0) return;
+    var raw = window.prompt(
+      'Quanto quer pagar?\nRestante: ' + App.formatKz(remaining),
+      String(Math.round(remaining))
+    );
+    if (raw === null) return; // cancelou
+    var split = Purchases.settleSplit(payable.total, payable.paidAmount, raw);
+    if (!split) { App.toast('Valor inválido — deve ser entre 1 e ' + App.formatKz(remaining) + '.', 'error'); return; }
+
+    btn.disabled = true;
+
+    function fail(err) {
+      console.error(err);
+      App.toast('Erro ao pagar: ' + (err && err.message ? err.message : 'erro desconhecido'), 'error');
+      if (btn.isConnected) btn.disabled = false;
+    }
+
+    App.getOpenSession().then(function (session) {
+      if (!session) {
+        App.toast('Abra o caixa para pagar — o pagamento precisa de ficar registrado.', 'error');
+        if (btn.isConnected) btn.disabled = false;
+        return;
+      }
+      var nowIso = new Date().toISOString();
+      var userName = operatorName();
+      return window.db.transaction('rw',
+        window.db.payables, window.db.registerMovements, window.db.registerSessions,
+        function () {
+          return window.db.registerSessions.get(session.id).then(function (s) {
+            if (!s || s.status !== 'open') throw new Error('O caixa fechou entretanto.');
+            return window.db.payables.get(payable.id);
+          }).then(function (fresh) {
+            if (!fresh || fresh.status === 'paid') throw new Error('Conta já paga entretanto.');
+            var freshSplit = Purchases.settleSplit(fresh.total, fresh.paidAmount, raw);
+            if (!freshSplit) throw new Error('Valor inválido.');
+            var movement = Purchases.buildPayablePaymentMovement(fresh, freshSplit.pay, session, userName, nowIso);
+            window.db.registerMovements.add(movement);
+            var newPaid = Number(fresh.paidAmount || 0) + freshSplit.pay;
+            var patch = {
+              paidAmount: newPaid,
+              status: Purchases.payableStatusAfter(fresh.total, newPaid)
+            };
+            if (patch.status === 'paid') { patch.settledAt = nowIso; patch.settledBy = userName; }
+            return window.db.payables.update(fresh.id, patch).then(function () { return freshSplit; });
+          });
+        })
+        .then(function (split) {
+          var msg = App.formatKz(split.pay) + ' pagos.';
+          if (!split.isFull) msg += ' Restante: ' + App.formatKz(Purchases.remainingOf(payable)) + '.';
+          App.toast(msg, 'success');
+          if (App.refreshRegisterBadge) App.refreshRegisterBadge();
+          refresh();
+        })
+        .catch(fail);
+    }).catch(fail);
   }
 
   // -----------------------------------------------------------------------
@@ -657,7 +742,7 @@ var allPayables = []; // v1.9 (F1) — contas por pagar (open/partial)
           ? window.App.state.currentUser.username : null;
 
         return window.db.transaction('rw',
-          window.db.purchases, window.db.products, window.db.registerMovements, window.db.registerSessions, window.db.payables,
+          window.db.purchases, window.db.products, window.db.registerMovements, window.db.registerSessions, window.db.payables, window.db.stockMovements,
           function () {
             // Revalidação DENTRO da tx: se o caixa fechou enquanto o operador
             // revia o modal, o movimento nunca nasce ancorado numa sessão morta.
@@ -696,8 +781,14 @@ var allPayables = []; // v1.9 (F1) — contas por pagar (open/partial)
                 var stockUps = draftItems.map(function (i) {
                   return window.db.products.get(i.productId).then(function (product) {
                     if (!product) return;
+                    var newStock = product.stockQuantity + i.qty;
+                    // v1.10 (F2) — trilha: entrada de mercadoria pela compra.
+                    var trail = App.buildStockMovement(i.productId, 'purchase', i.qty, newStock, {
+                      refType: 'purchase', refId: purchaseId, userName: userName
+                    });
+                    if (trail) window.db.stockMovements.add(trail);
                     var patch = {
-                      stockQuantity: product.stockQuantity + i.qty,
+                      stockQuantity: newStock,
                       updatedAt: nowIso
                     };
                     // v4 — atualiza também o preço de custo do produto, se pedido.

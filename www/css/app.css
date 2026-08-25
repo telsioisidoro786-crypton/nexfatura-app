@@ -1541,6 +1541,32 @@ input, textarea { -webkit-user-select: text; user-select: text; }
 }
 .tab-btn { position: relative; }
 
+/* v1.10 (F2) — Histórico de movimentos de stock */
+#product-history-modal .movement-row {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--color-border, #e5e7eb);
+}
+#product-history-modal .movement-row:last-child { border-bottom: 0; }
+#product-history-modal .movement-row-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+#product-history-modal .movement-row-type { color: var(--color-text, #1f2937); }
+#product-history-modal .movement-row-qty { white-space: nowrap; }
+#product-history-modal .movement-row-qty.positive { color: var(--color-success, #16a34a); }
+#product-history-modal .movement-row-qty.negative { color: var(--color-danger, #dc2626); }
+#product-history-modal .movement-row-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.7rem;
+  color: var(--color-text-muted, #6b7280);
+  margin-top: 2px;
+}
+
 /* --- Botão «Mais» + popover do submenu --- */
 .tab-more-wrap {
   flex: 1;

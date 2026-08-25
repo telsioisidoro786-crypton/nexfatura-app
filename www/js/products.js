@@ -24,6 +24,10 @@
     cacheEls();
     bindEvents();
     refresh();
+    // v1.10 (F2) — fechar modal de histórico
+    document.getElementById('product-history-close-btn').addEventListener('click', function () {
+      document.getElementById('product-history-modal').classList.add('hidden');
+    });
   };
 
   Products.onShow = function () {
@@ -188,6 +192,8 @@
         '<div class="product-row-meta">' + App.formatKz(p.price) + '</div>' +
         '</div>' +
         '<div class="product-row-stock-controls">' +
+        // v1.10 (F2) — botão Histórico abre a trilha de movimentos.
+        '<button type="button" class="qty-btn qty-btn-disc" data-action="history" aria-label="Histórico de stock"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></button>' +
         '<button type="button" class="qty-btn qty-btn-disc" data-action="label" aria-label="Imprimir etiquetas"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.83z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg></button>' +
         '<button type="button" class="qty-btn" data-action="dec">−</button>' +
         '<span class="qty-value">' + p.stockQuantity + '</span>' +
@@ -195,6 +201,11 @@
         '</div>';
 
       row.querySelector('[data-action="edit"]').addEventListener('click', function () { openModal(p); });
+      // v1.10 (F2) — histórico de movimentos do produto
+      row.querySelector('[data-action="history"]').addEventListener('click', function (e) {
+        e.stopPropagation();
+        showProductHistory(p);
+      });
       // v4 — impressão rápida de etiquetas a partir da lista
       row.querySelector('[data-action="label"]').addEventListener('click', function (e) {
         e.stopPropagation();
@@ -223,11 +234,18 @@
   // ajustes perdia-se silenciosamente (lost update). O IndexedDB serializa as
   // duas transações — cada delta é aplicado sobre o valor fresco da BD.
   function adjustStock(productId, delta) {
-    window.db.transaction('rw', window.db.products, function () {
+    window.db.transaction('rw', window.db.products, window.db.stockMovements, function () {
       return window.db.products.get(productId).then(function (product) {
         if (!product) return;
         var newStock = product.stockQuantity + delta;
         if (newStock < 0) newStock = 0;
+        // v1.10 (F2) — trilha: o delta REAL aplicado pode diferir do pedido
+        // (clamp a zero); registra o que aconteceu, não a intenção.
+        var applied = newStock - product.stockQuantity;
+        var trail = App.buildStockMovement(productId, 'adjust', applied, newStock, {
+          userName: operatorName()
+        });
+        if (trail) window.db.stockMovements.add(trail);
         return window.db.products.update(productId, { stockQuantity: newStock, updatedAt: new Date().toISOString() });
       });
     }).then(refresh).catch(function (err) {
@@ -237,6 +255,12 @@
   }
 
   var escapeHtml = window.App.escapeHtml; // centralizado em app.js
+
+  /** v1.10 (F2) — quem fez a mutação, para a trilha de inventário. */
+  function operatorName() {
+    return (window.App && window.App.state.currentUser)
+      ? window.App.state.currentUser.username : null;
+  }
 
   // ================================================================
   // SCANNER PARA O FORMULÁRIO DE PRODUTOS
@@ -685,11 +709,18 @@ function executeProductScanner(onSuccessCallback) {
           // ao abrir o modal, aplicado dentro de tx sobre o stock ATUAL da BD:
           // vendas/ajustes entretanto ocorridos nunca são pisados.
           var delta = stock - editingOriginalStock;
-          return window.db.transaction('rw', window.db.products, function () {
+          return window.db.transaction('rw', window.db.products, window.db.stockMovements, function () {
             return window.db.products.get(editingProductId).then(function (fresh) {
               if (!fresh) throw new Error('Este produto já não existe — foi eliminado por outro ecrã.');
               var appliedStock = Math.max(0, (Number(fresh.stockQuantity) || 0) + delta);
               payload.stockQuantity = appliedStock;
+              // v1.10 (F2) — trilha: editar o campo stock também é mutação
+              // (só registra quando o saldo realmente muda).
+              var appliedDelta = appliedStock - fresh.stockQuantity;
+              var trail = App.buildStockMovement(editingProductId, 'edit', appliedDelta, appliedStock, {
+                userName: operatorName()
+              });
+              if (trail) window.db.stockMovements.add(trail);
               return window.db.products.update(editingProductId, payload).then(function () {
                 return { wasEdit: true, stock: appliedStock, drifted: appliedStock !== stock };
               });
@@ -698,8 +729,15 @@ function executeProductScanner(onSuccessCallback) {
         } else {
           payload.stockQuantity = stock;
           payload.createdAt = new Date().toISOString();
-          return window.db.products.add(payload).then(function () {
-            return { wasEdit: false, stock: stock, drifted: false };
+          return window.db.products.add(payload).then(function (newId) {
+            // v1.10 (F2) — trilha: entrada inicial do produto novo.
+            var trail = App.buildStockMovement(newId, 'initial', Number(stock) || 0, Number(stock) || 0, {
+              userName: operatorName()
+            });
+            var record = trail ? window.db.stockMovements.add(trail) : Promise.resolve();
+            return record.then(function () {
+              return { wasEdit: false, stock: stock, drifted: false };
+            });
           });
         }
       })
@@ -881,4 +919,60 @@ function executeProductScanner(onSuccessCallback) {
   }
 
   window.Products = Products;
+  // -----------------------------------------------------------------------
+  // v1.10 (F2) — Histórico de movimentos de stock do produto
+  // -----------------------------------------------------------------------
+  function showProductHistory(product) {
+    var modal = document.getElementById('product-history-modal');
+    var list = document.getElementById('product-history-list');
+    var empty = document.getElementById('product-history-empty');
+    document.getElementById('product-history-title').textContent =
+      'Histórico de Stock — ' + escapeHtml(product.name);
+
+    list.innerHTML = '';
+    empty.classList.add('hidden');
+    modal.classList.remove('hidden');
+
+    window.db.stockMovements
+      .where('productId').equals(product.id)
+      .reverse()
+      .sortBy('createdAt')
+      .then(function (rows) {
+        var items = rows.slice(0, 50); // trazemos as mais recentes
+        if (!items.length) { empty.classList.remove('hidden'); return; }
+
+        list.innerHTML = items.map(function (m) {
+          var sign = m.delta > 0 ? '+' : '';
+          var cls = m.delta > 0 ? 'positive' : (m.delta < 0 ? 'negative' : '');
+          var typeLabel = App.STOCK_MOVEMENT_LABELS[m.type] || m.type;
+          var refText = m.note ? ' · ' + escapeHtml(String(m.note)) : '';
+          refText += m.refId ? ' #' + m.refId : '';
+          return '<div class="movement-row">' +
+            '<div class="movement-row-header">' +
+              '<span class="movement-row-type">' + typeLabel + refText + '</span>' +
+              '<span class="movement-row-qty ' + cls + '">' + sign + m.delta + ' un.</span>' +
+            '</div>' +
+            '<div class="movement-row-meta">' +
+              '<span>Saldo: ' + (Number(m.resultingStock) || 0) + '</span>' +
+              '<span>' + formatTrailDate(m.createdAt) + (m.userName ? ' · ' + escapeHtml(m.userName) : '') + '</span>' +
+            '</div>' +
+          '</div>';
+        }).join('');
+      })
+      .catch(function (err) {
+        console.error(err);
+        App.toast('Erro ao carregar histórico.', 'error');
+        modal.classList.add('hidden');
+      });
+  }
+
+  function formatTrailDate(iso) {
+    if (!iso) return '—';
+    try {
+      var d = new Date(iso);
+      return d.toLocaleDateString('pt-AO', { day: '2-digit', month: '2-digit', year: '2-digit' }) +
+        ' ' + d.toLocaleTimeString('pt-AO', { hour: '2-digit', minute: '2-digit' });
+    } catch (e) { return iso; }
+  }
+
 })(window);

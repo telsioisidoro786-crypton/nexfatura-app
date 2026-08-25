@@ -960,7 +960,9 @@ function executeScanner() {
     // DENTRO da transação. Antes confiava só na memória (App.state): se o
     // caixa fechasse entre abrir o carrinho e finalizar, a venda ficava
     // ancorada numa sessão fechada — recibo órfão fora do Relatório Z.
-    window.db.transaction('rw', window.db.sales, window.db.products, window.db.creditTx, window.db.settings, window.db.registerSessions, function () {
+    // v1.10 (F2) — stockMovements: cada saída de mercadoria fica na trilha,
+    // gravada na MESMA transação da venda (rollback = trilha limpa).
+    window.db.transaction('rw', window.db.sales, window.db.products, window.db.creditTx, window.db.settings, window.db.registerSessions, window.db.stockMovements, function () {
       return window.db.registerSessions.get(sessionId).then(function (session) {
         if (!session || session.status !== 'open') {
           throw new Error('O caixa fechou-se entretanto — a venda não foi gravada. Abra o caixa e finalize novamente.');
@@ -1027,6 +1029,11 @@ function executeScanner() {
                     throw new Error('Stock insuficiente de "' + i.name + '": disponível ' + product.stockQuantity + ' un., pedido ' + i.qty + '. Ajuste as quantidades e finalize novamente.');
                   }
                   var newStock = product.stockQuantity - i.qty;
+                  // v1.10 (F2) — trilha: saída pela venda, com o nº do recibo.
+                  var trail = App.buildStockMovement(i.productId, 'sale', -i.qty, newStock, {
+                    refType: 'sale', userName: userName, note: receiptNumber
+                  });
+                  if (trail) window.db.stockMovements.add(trail);
                   return window.db.products.update(i.productId, { stockQuantity: newStock, updatedAt: new Date().toISOString() });
                 });
               });
