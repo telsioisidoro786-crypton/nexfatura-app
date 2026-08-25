@@ -1,7 +1,7 @@
 {
   "name": "com.minipdv.app",
   "displayName": "NexFatura",
-  "version": "1.8.1",
+  "version": "1.9.0",
   "description": "Sistema NexFatura — Ponto de Venda Offline",
   "main": "index.js",
   "scripts": {
