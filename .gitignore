@@ -45,3 +45,5 @@ backup-pre-v5/
 # ---- Sistema / IDE ----
 .gradle/
 Thumbs.db
+
+build.exit
