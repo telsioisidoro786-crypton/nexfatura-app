@@ -5,7 +5,20 @@
   "description": "Sistema NexFatura — Ponto de Venda Offline",
   "main": "index.js",
   "scripts": {
-    "test": "node --test \"tests/**/*.test.mjs\""
+    "test": "node --test \"tests/**/*.test.mjs\"",
+    "test:coverage": "c8 --reporter=text --reporter=html --reporter=json node --test \"tests/**/*.test.mjs\"",
+    "test:coverage:summary": "c8 --reporter=text node --test \"tests/**/*.test.mjs\"",
+    "test:e2e": "npx playwright test",
+    "test:e2e:ui": "npx playwright test --ui",
+    "test:e2e:report": "npx playwright show-report tests/e2e/report",
+    "test:all": "npm test && npm run test:e2e",
+    "lint": "eslint www/js/ tests/ scripts/",
+    "lint:fix": "eslint www/js/ tests/ scripts/ --fix",
+    "format": "prettier --write \"www/js/**/*.js\" \"tests/**/*.mjs\" \"scripts/**/*.mjs\"",
+    "format:check": "prettier --check \"www/js/**/*.js\" \"tests/**/*.mjs\" \"scripts/**/*.mjs\"",
+    "bundle": "node scripts/bundle.mjs",
+    "bundle:dev": "node scripts/bundle.mjs --dev",
+    "bundle:analyze": "node scripts/bundle.mjs --analyze"
   },
   "keywords": [
     "ecosystem:cordova"
@@ -13,6 +26,9 @@
   "author": "NexFatura Team",
   "license": "Apache-2.0",
   "devDependencies": {
+    "@playwright/test": "^1.62.1",
+    "@rollup/plugin-terser": "^0.4.4",
+    "c8": "^12.0.0",
     "cordova-android": "^15.1.0",
     "cordova-plugin-android-permissions": "^1.1.5",
     "cordova-plugin-bluetooth-serial": "^0.4.7",
@@ -23,8 +39,18 @@
     "cordova-plugin-inappbrowser": "^5.0.0",
     "cordova-plugin-splashscreen": "^6.0.1",
     "cordova-plugin-x-socialsharing": "^6.0.4",
+    "phonegap-plugin-push": "^2.0.0",
+    "dexie": "^3.2.7",
     "es6-promise-plugin": "^4.2.2",
-    "phonegap-plugin-barcodescanner": "^8.1.0"
+    "eslint": "^9.39.5",
+    "eslint-config-prettier": "^10.1.8",
+    "eslint-plugin-prettier": "^5.5.6",
+    "fake-indexeddb": "^6.2.5",
+    "http-server": "^14.1.1",
+    "phonegap-plugin-barcodescanner": "^8.1.0",
+    "prettier": "^3.9.6",
+    "rollup": "^4.63.0",
+    "terser": "^5.50.0"
   },
   "cordova": {
     "platforms": [
@@ -46,7 +72,8 @@
       "cordova-plugin-file-opener2": {},
       "cordova-plugin-geolocation": {
         "GPS_REQUIRED": "true"
-      }
+      },
+      "phonegap-plugin-push": {}
     }
   }
 }

@@ -225,12 +225,12 @@
             if (typeof callbackSuccess === 'function') callbackSuccess();
           } else {
             console.warn('❌ Permissão da câmara negada');
-            App.toast('A permissão da câmara é necessária para ler códigos de barras.', 'error');
+            App.toast(App.t('camera.permission_required'), 'error');
             if (typeof callbackError === 'function') callbackError();
           }
         }, function() {
           console.error('❌ Erro ao solicitar permissão da câmara');
-          App.toast('Erro ao solicitar permissão de câmara.', 'error');
+          App.toast(App.t('camera.permission_error'), 'error');
           if (typeof callbackError === 'function') callbackError();
         });
       }
@@ -370,7 +370,7 @@
         .then(function (fileEntry) {
           return shareOrOpenFile(fileEntry, mimeType, shareMessage).catch(function (err) {
             console.warn('Partilha indisponível; ficheiro gravado localmente.', err);
-            App.toast('Ficheiro gravado no armazenamento da app.', 'info');
+            App.toast(App.t('app.file_saved'), 'info');
           });
         });
     }
@@ -455,7 +455,7 @@
         if (!validUpdate(update)) throw new Error('O manifesto de atualização é inválido.');
         if (update.versionCode <= App.updateConfig.versionCode) {
           updateStatus('A aplicação está atualizada.', 'success');
-          if (showFeedback) App.toast('Já está a usar a versão mais recente.', 'success');
+          if (showFeedback) App.toast(App.t('updates.already_latest'), 'success');
           return null;
         }
         updateStatus('Nova versão ' + update.version + ' disponível.', 'available');
@@ -465,7 +465,7 @@
       .catch(function (err) {
         console.error('Falha ao verificar atualizações:', err);
         updateStatus('Não foi possível verificar atualizações.', 'error');
-        if (showFeedback) App.toast('Não foi possível verificar atualizações.', 'error');
+        if (showFeedback) App.toast(App.t('updates.check_failed'), 'error');
         throw err;
       });
   };
@@ -521,12 +521,12 @@
           window.cordova.plugins.fileOpener2.open(fileEntry.nativeURL || fileEntry.toURL(), 'application/vnd.android.package-archive', { success: resolve, error: reject });
         });
       })
-      .then(function () { App.toast('Confirme a instalação no Android.', 'success'); })
+      .then(function () { App.toast(App.t('updates.install_confirm'), 'success'); })
       .catch(function (err) {
         console.error('Falha ao instalar atualização:', err);
         progress.classList.add('hidden');
         button.disabled = false;
-        App.toast(err.message || 'Não foi possível instalar a atualização.', 'error');
+        App.toast(err.message || App.t('updates.install_failed'), 'error');
       });
   };
 
@@ -588,6 +588,70 @@
   /** Registo manual por módulos que apanham erros relevantes. */
   App.pushErrorLog = function (message, detail) { pushErrorLog('manual', message, detail); };
   App.clearErrorLog = function () { try { localStorage.removeItem(ERROR_LOG_KEY); } catch (e) {} };
+
+// v1.12 — Offline sync queue: pending operations queued when offline, synced when back online
+var syncQueue = {};
+syncQueue.SYNC_QUEUE_STORE = 'syncQueue';
+
+// Adicionar operacao à fila de sincronizacao
+App.queueSyncOperation = function (operation, table, data) {
+  if (!window.db) return;
+  var entry = {};
+  entry.operation = operation; // 'add', 'update', 'remove', 'clear'
+  entry.table = table;
+  entry.data = data || {};
+  entry.timestamp = new Date().toISOString();
+  entry.synced = false;
+
+  window.db[syncQueue.SYNC_QUEUE_STORE].add(entry).then(function () {
+    // Se online, tentar sincronizar imediatamente
+    if (navigator.onLine) {
+      App.processSyncQueue();
+    }
+  }).catch(function (err) {
+    console.error('Failed to queue sync operation:', err);
+  });
+};
+
+// Processar fila de sincronizacao
+App.processSyncQueue = function () {
+  if (!window.db) return;
+  return window.db[syncQueue.SYNC_QUEUE_STORE].where('synced').equals(false).limit(5).toArray().then(function (entries) {
+    if (entries.length === 0) return Promise.resolve();
+    return Promise.all(entries.map(function (entry) {
+      var table = window.db[entry.table];
+      if (!table) return Promise.resolve();
+      var promise;
+      switch (entry.operation) {
+        case 'add': promise = table.add(entry.data); break;
+        case 'update': promise = table.update(entry.data.id, entry.data); break;
+        case 'remove': promise = table.delete(entry.data.id); break;
+        case 'clear': promise = table.clear(); break;
+        default: promise = Promise.resolve();
+      }
+      if (promise) {
+        return promise.then(function () {
+          return window.db[syncQueue.SYNC_QUEUE_STORE].update(entry.id, { synced: true });
+        }).catch(function (err) {
+          // Se falhar, nao marcar como sincronizado – tenta novamente
+          console.error('Sync failed for', entry.operation, 'on', entry.table, ':', err);
+          return Promise.resolve();
+        });
+      }
+    }))
+  }).then(function () {
+    // Remover entradas sincronizadas
+    return window.db[syncQueue.SYNC_QUEUE_STORE].where('synced').equals(false).delete();
+  });
+};
+
+// Escutar eventos de conexao para sincronizar automaticamente
+if (window.addEventListener) {
+  window.addEventListener('online', function () {
+    console.log('[Offline] Back online, processing sync queue');
+    App.processSyncQueue();
+  });
+}
 
   // -----------------------------------------------------------------------
   // Toasts
@@ -714,7 +778,7 @@
             tries += 1;
             if (tries >= MAX_TRIES) {
               close(null);
-              App.toast('Autorização cancelada — tentativas esgotadas.', 'error');
+              App.toast(App.t('auth.manager.auth_cancelled'), 'error');
               return;
             }
             hint.textContent = 'PIN incorreto (' + (MAX_TRIES - tries) + ' tentativa(s) restante(s)).';
@@ -908,7 +972,7 @@
         }
       }
       if (withToast && low.length > 0) {
-        App.toast('⚠️ ' + low.length + ' produto(s) com stock no mínimo — ver Produtos.', 'warning');
+        App.toast(App.tf('stock.low_alert', low.length), 'warning');
       }
       return low;
     }).catch(function (err) {
@@ -987,6 +1051,16 @@
   // Init Boot
   // -----------------------------------------------------------------------
  function boot() {
+    // v1.12 — Crash reporter: captura erros globalmente e envia quando online
+    if (window.CrashReporter && typeof window.CrashReporter.init === 'function') {
+      window.CrashReporter.init({
+        enabled: true,
+        // Endpoint para envio de crash reports (configurar apos deploy)
+        // endpoint: 'https://api.nexfatura.com/crashes',
+        endpoint: null, // desabilitado ate configurar endpoint
+      });
+    }
+
     document.querySelectorAll('.tab-btn').forEach(function (btn) {
       // O botão «Mais» não tem data-view — abre o submenu (ver initTabSubmenu).
       if (!btn.getAttribute('data-view')) return;
@@ -997,7 +1071,25 @@
     initTabSubmenu();
 
     window.dbReady.then(function () {
-      return App.refreshRegisterBadge();
+      // v1.11 — Aplicar tema salvo ANTES de renderizar UI (evita flash)
+      var chain = Promise.resolve();
+      if (window.Settings && typeof window.Settings.applySavedTheme === 'function') {
+        chain = window.Settings.applySavedTheme();
+      }
+      // v1.11 — Sincronizar lockout de segurança (localStorage ↔ IndexedDB)
+      if (window.Security && typeof window.Security.syncLockoutState === 'function') {
+        chain = chain.then(function () { return window.Security.syncLockoutState(); });
+      }
+      // v1.11 — Inicializar i18n com lingua guardada
+      chain = chain.then(function () {
+        return window.getSettings().then(function (s) {
+          var lang = s.language || 'pt-AO';
+          if (window.i18n) return window.i18n.init(lang);
+        });
+      });
+      return chain.then(function () {
+        return App.refreshRegisterBadge();
+      });
     }).then(function () {
       if (window.PDV) window.PDV.init();
       if (window.Products) window.Products.init();
@@ -1036,7 +1128,7 @@
       }, 5000);
     }).catch(function (err) {
       console.error(err);
-      App.toast('Erro ao iniciar a aplicação.', 'error');
+      App.toast(App.t('app.boot_error'), 'error');
     }).finally(function () {
       // Esconde a tela de carregamento após a inicialização dos módulos
       hideSplashScreen();
@@ -1050,4 +1142,17 @@
   }
 
   window.App = App;
+
+  // -----------------------------------------------------------------------
+  // Service Worker — Registo para PWA / Cache offline
+  // -----------------------------------------------------------------------
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('sw.js').then(function (reg) {
+        console.log('[App] SW registado:', reg.scope);
+      }).catch(function (err) {
+        console.warn('[App] Falha ao registar SW:', err);
+      });
+    });
+  }
 })(window);

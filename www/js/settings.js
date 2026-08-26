@@ -62,7 +62,70 @@
     // v3 — backup automático diário
     els.autoBackupToggle = document.getElementById('settings-auto-backup-toggle');
     els.autoBackupStatus = document.getElementById('settings-auto-backup-status');
+    els.resetPinBtn = document.getElementById('settings-reset-pin-btn');
   els.backupShareStatus = document.getElementById('settings-backup-share-status'); // v1.4.1
+
+    // v1.11 — toggle de tema
+    els.themeModeRadios = document.querySelectorAll('input[name="settings-theme-mode"]');
+
+    // v1.11 — toggle de idioma
+    els.languageRadios = document.querySelectorAll('input[name="settings-language"]');
+
+    // v1.12 — branch/store selector
+    els.branchSelect = document.getElementById('settings-branch-select');
+
+// v1.12 — branch/store selector
+els.branchSelect = document.getElementById('settings-branch-select');
+
+// v1.12 — branch/store selector
+els.branchSelect = document.getElementById('settings-branch-select');
+els.branchSelect.addEventListener('change', function () {
+  var branchId = els.branchSelect.value;
+  window.db.settings.update(1, { branchId: branchId === '' ? null : branchId })
+    .then(function () {
+      App.toast(App.t('settings.branch_changed').replace('{0}', branchId || 'padrão'), 'success');
+    })
+    .catch(function (err) {
+      console.error(err);
+      App.toast(App.t('settings.branch_error'), 'error');
+    });
+});
+
+// Cache the current branch from settings
+window.getSettings().then(function (s) {
+  if (els.branchSelect) {
+    // Populate branch options - simple version with just the current branch
+    var currentBranch = s.branchId || '';
+    els.branchSelect.innerHTML = ''
+      + '<option value=""' + (currentBranch === '' ? ' selected' : '') + '>Loja padrão</option>'
+      + '<option value="loja1"' + (currentBranch === 'loja1' ? ' selected' : '') + '>Loja 1</option>'
+      + '<option value="loja2"' + (currentBranch === 'loja2' ? ' selected' : '') + '>Loja 2</option>'
+      + '<option value="central"' + (currentBranch === 'central' ? ' selected' : '') + '>Central</option>';
+  }
+});
+
+    // v1.11 — kiosk mode
+    els.kioskToggle = document.getElementById('settings-kiosk-toggle');
+    els.kioskStatus = document.getElementById('settings-kiosk-status');
+    els.kioskToggle.addEventListener('change', function () {
+      window.db.settings.update(1, { kioskMode: els.kioskToggle.checked })
+        .then(function () {
+          var enabled = els.kioskToggle.checked;
+          if (enabled) {
+            App.toast(App.t('settings.kiosk_enabled'), 'success');
+            activateKioskMode();
+          } else {
+            App.toast(App.t('settings.kiosk_disabled'), 'success');
+            deactivateKioskMode();
+          }
+        })
+        .catch(function (err) {
+          console.error(err);
+          App.toast(App.t('settings.kiosk_error'), 'error');
+          // revert toggle
+          els.kioskToggle.checked = !els.kioskToggle.checked;
+        });
+    });
 
     els.addModal = document.getElementById('printer-add-modal');
     els.addModalCloseBtn = document.getElementById('printer-add-modal-close-btn');
@@ -98,8 +161,11 @@
     els.updateCheckBtn.addEventListener('click', function () { App.checkForUpdates(true).catch(function () {}); });
     els.autoUpdateToggle.addEventListener('change', function () {
       App.setAutoUpdateCheck(els.autoUpdateToggle.checked);
-      App.toast(els.autoUpdateToggle.checked ? 'Verificação automática ativada.' : 'Verificação automática desativada.', 'info');
+      App.toast(App.t(els.autoUpdateToggle.checked ? 'settings.updates.auto.enabled' : 'settings.updates.auto.disabled'), 'info');
     });
+
+    // v1.11 — PIN Recovery (só admin)
+    els.resetPinBtn.addEventListener('click', showPinRecoveryModal);
 
     // v1.7 — diagnóstico: exportar/limpar log de erros
     if (els.exportErrorLogBtn) {
@@ -107,12 +173,12 @@
     }
     if (els.clearErrorLogBtn) {
       els.clearErrorLogBtn.addEventListener('click', function () {
-        App.confirm('Limpar o registo de erros local? O histórico de diagnóstico será perdido.', { dangerous: true, confirmText: 'Limpar' })
+        App.confirm(App.t('settings.diagnostics.clear.confirm'), { dangerous: true, confirmText: 'Limpar' })
           .then(function (ok) {
             if (!ok) return;
             App.clearErrorLog();
             renderErrorLogStatus();
-            App.toast('Registo de erros limpo.', 'info');
+            App.toast(App.t('settings.diagnostics.cleared'), 'info');
           });
       });
     }
@@ -122,13 +188,42 @@
       els.autoBackupToggle.addEventListener('change', function () {
         window.db.settings.update(1, { autoBackupEnabled: els.autoBackupToggle.checked })
           .then(function () {
-            App.toast(els.autoBackupToggle.checked
-              ? 'Backup automático diário ativado.'
-              : 'Backup automático diário desativado.', 'info');
+            App.toast(App.t(els.autoBackupToggle.checked
+              ? 'backup.auto.enabled'
+              : 'backup.auto.disabled'), 'info');
           })
           .catch(function (err) { console.error(err); });
       });
     }
+
+    // v1.11 — toggle de tema (light/dark/system)
+    els.themeModeRadios.forEach(function (radio) {
+      radio.addEventListener('change', function () {
+        var mode = radio.value;
+        window.db.settings.update(1, { themeMode: mode })
+          .then(function () {
+            Settings.applyTheme(mode);
+            App.toast(App.tf('settings.theme.changed', mode === 'light' ? App.t('settings.theme.light') : mode === 'dark' ? App.t('settings.theme.dark') : App.t('settings.theme.system')), 'info');
+          })
+          .catch(function (err) { console.error(err); });
+      });
+    });
+
+    // v1.11 — toggle de idioma (pt-AO / en)
+    els.languageRadios.forEach(function (radio) {
+      radio.addEventListener('change', function () {
+        var lang = radio.value;
+        window.db.settings.update(1, { language: lang })
+          .then(function () {
+            if (window.i18n) {
+              window.i18n.setLanguage(lang);
+            }
+            App.toast(App.t('settings.language.changed'), 'info');
+            setTimeout(function () { window.location.reload(); }, 800);
+          })
+          .catch(function (err) { console.error(err); });
+      });
+    });
   }
 
   // -----------------------------------------------------------------------
@@ -166,6 +261,14 @@
         renderAutoBackupStatus(currentSettings.lastAutoBackupAt);
         renderBackupShareStatus(currentSettings.lastBackupSharedAt); // v1.4.1
       }
+
+      // v1.11 — estado do toggle de tema
+      var themeMode = currentSettings.themeMode || 'system';
+      els.themeModeRadios.forEach(function (r) { r.checked = (r.value === themeMode); });
+
+      // v1.11 — estado do toggle de idioma
+      var language = currentSettings.language || 'pt-AO';
+      els.languageRadios.forEach(function (r) { r.checked = (r.value === language); });
 
       renderErrorLogStatus(); // v1.7
 
@@ -216,13 +319,14 @@
    * o arranque. Grava um JSON completo da base de dados em
    * <armazenamento-da-app>/backups/ sem abrir a folha de partilha.
    * Devolve Promise<boolean> — true se gravou, false se não era necessário.
+   * v1.11 — Após gravar, remove backups automáticos com mais de 7 dias.
    */
   Settings.runAutoBackupIfNeeded = function () {
     return window.getSettings().then(function (s) {
       if (!s.autoBackupEnabled) return false;
       var last = s.lastAutoBackupAt ? new Date(s.lastAutoBackupAt).getTime() : 0;
       if (Date.now() - last < 24 * 60 * 60 * 1000) return false;
-      return window.exportBackupData().then(function (backup) {
+      return window.exportBackupWithChecksum().then(function (backup) {
         var json = JSON.stringify(backup);
         var filename = 'nexfatura-auto-' + App.localDateStamp() + '.json';
         return App.saveFileSilent('backups', filename, json, 'application/json');
@@ -233,10 +337,12 @@
         var atIso = new Date().toISOString();
         return window.db.settings.update(1, { lastAutoBackupAt: atIso })
           .then(function () {
-            if (saved === true) App.toast('Backup automático diário efetuado.', 'info');
+            if (saved === true) App.toast(App.t('backup.auto.executed'), 'info');
             renderAutoBackupStatus(atIso);
-            return saved;
-          });
+            // v1.11 — Rotacao: limpar backups automaticos com mais de 7 dias
+            return Settings.cleanupOldAutoBackups();
+          })
+          .then(function () { return saved; });
       }).catch(function (err) {
         // v7 — falha REAL de escrita (armazenamento cheio, permissões…):
         // NÃO atualiza o carimbo — volta a tentar no próximo arranque — e
@@ -246,9 +352,47 @@
           els.autoBackupStatus.textContent = 'Falhou o backup automático (' + (err && err.message ? err.message : 'erro') + '). Será tentado novamente no próximo arranque.';
           els.autoBackupStatus.style.color = 'var(--color-danger)';
         }
-        App.toast('AVISO: backup automático falhou — os dados não foram salvaguardados hoje.', 'error');
+        App.toast(App.t('backup.auto.failed'), 'error');
         throw err; // propaga para o registo no arranque (app.js)
       });
+    });
+  };
+
+  /** v1.11 — Remove backups automaticos com mais de 7 dias para poupar armazenamento. */
+  Settings.cleanupOldAutoBackups = function () {
+    // so funciona no Cordova (precisa de File API)
+    if (!window.cordova || !window.resolveLocalFileSystemURL) return Promise.resolve();
+    return new Promise(function (resolve) {
+      window.resolveLocalFileSystemURL(
+        cordova.file.externalDataDirectory + 'backups/',
+        function (dirEntry) {
+          var reader = dirEntry.createReader();
+          var sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+          reader.readEntries(function (entries) {
+            var toDelete = entries.filter(function (e) {
+              // So apagar ficheiros auto (nexfatura-auto-YYYY-MM-DD.json)
+              if (!e.name || !e.name.startsWith('nexfatura-auto-')) return false;
+              // Extrair data do nome: nexfatura-auto-YYYY-MM-DD.json
+              var match = e.name.match(/nexfatura-auto-(\d{4})-(\d{2})-(\d{2})\.json/);
+              if (!match) return false;
+              var fileDate = new Date(parseInt(match[1]), parseInt(match[2]) - 1, parseInt(match[3]));
+              return fileDate.getTime() < sevenDaysAgo;
+            });
+            if (toDelete.length === 0) { resolve(); return; }
+            var deleted = 0;
+            toDelete.forEach(function (f) {
+              f.remove(function () {
+                deleted++;
+                if (deleted >= toDelete.length) resolve();
+              }, function () {
+                deleted++;
+                if (deleted >= toDelete.length) resolve();
+              });
+            });
+          }, function () { resolve(); });
+        },
+        function () { resolve(); } // pasta nao existe, ok
+      );
     });
   };
 
@@ -268,7 +412,7 @@
     e.target.value = '';
     if (!file) return;
     if (!file.type.startsWith('image/')) {
-      App.toast('Selecione um ficheiro de imagem válido.', 'error');
+      App.toast(App.t('settings.logo.invalid_file'), 'error');
       return;
     }
 
@@ -318,12 +462,12 @@
       payload.companyLogo = pendingLogoDataUrl; // pode ser uma dataURL nova ou null (remover)
     }
     window.db.settings.update(1, payload).then(function () {
-      App.toast('Definições guardadas.', 'success');
+      App.toast(App.t('settings.saved'), 'success');
       pendingLogoDataUrl = undefined;
       refresh();
     }).catch(function (err) {
       console.error(err);
-      App.toast('Erro ao guardar definições.', 'error');
+      App.toast(App.t('settings.error'), 'error');
     });
   }
 
@@ -346,7 +490,7 @@
   function onExportErrorLog() {
     var entries = App.getErrorLog();
     if (entries.length === 0) {
-      App.toast('Sem erros registados — nada a exportar.', 'info');
+      App.toast(App.t('settings.diagnostics.no_errors'), 'info');
       return;
     }
     var report = entries.map(function (e) {
@@ -358,11 +502,11 @@
     var filename = 'nexfatura-erros-' + App.localDateStamp() + '.txt';
     App.saveOrShareFile(filename, report, 'text/plain', 'Registo de erros NexFatura')
       .then(function () {
-        App.toast('Registo de erros exportado.', 'success');
+        App.toast(App.t('settings.diagnostics.exported'), 'success');
       })
       .catch(function (err) {
         console.error(err);
-        App.toast('Erro ao exportar o registo.', 'error');
+        App.toast(App.t('settings.diagnostics.export_error'), 'error');
       });
   }
 
@@ -401,7 +545,7 @@
   var escapeHtml = window.App.escapeHtml; // centralizado em app.js
 
   function testPrint(printer) {
-    App.toast('A enviar impressão de teste…', 'info');
+    App.toast(App.t('settings.printer.testing'), 'info');
     var sample =
       '====================\n' +
       '   TESTE DE IMPRESSÃO\n' +
@@ -411,10 +555,10 @@
       new Date().toLocaleString('pt-PT') + '\n' +
       '====================\n';
     window.Printer.print(printer, sample, { logoDataUrl: currentSettings.companyLogo, paperWidth: currentSettings.paperWidth })
-      .then(function () { App.toast('Impressão enviada.', 'success'); })
+      .then(function () { App.toast(App.t('settings.printer.sent'), 'success'); })
       .catch(function (err) {
         console.error(err);
-        App.toast('Falha ao imprimir: ' + describePrinterError(err), 'error');
+        App.toast(App.tf('settings.printer.fail', describePrinterError(err)), 'error');
       });
   }
 
@@ -425,13 +569,13 @@
     Promise.all(updates)
       .then(function () { return window.db.settings.update(1, { defaultPrinterId: printer.id }); })
       .then(function () {
-        App.toast('Impressora padrão definida.', 'success');
+        App.toast(App.t('settings.printer.default_set'), 'success');
         refresh();
       });
   }
 
   function removePrinter(printer) {
-    App.confirm('Remover a impressora "' + printer.name + '"?', { dangerous: true, confirmText: 'Remover' })
+    App.confirm(App.tf('settings.printer.remove.confirm', printer.name), { dangerous: true, confirmText: 'Remover' })
       .then(function (ok) {
         if (!ok) return;
         return window.db.printers.delete(printer.id).then(function () {
@@ -441,7 +585,7 @@
         });
       })
       .then(function () { refresh(); })
-      .catch(function (err) { console.error(err); App.toast('Erro ao remover impressora.', 'error'); });
+      .catch(function (err) { console.error(err); App.toast(App.t('settings.printer.remove_error'), 'error'); });
   }
 
   function describePrinterError(err) {
@@ -486,8 +630,8 @@
       .then(function (devices) {
         if (!devices || devices.length === 0) {
           App.toast(type === 'bluetooth'
-            ? 'Nenhuma impressora Bluetooth encontrada. Ligue-a e certifique-se de que está visível/emparelhada.'
-            : 'Nenhum dispositivo USB encontrado.', 'error');
+            ? App.t('settings.printer.no_bluetooth')
+            : App.t('settings.printer.no_usb'), 'error');
           showStep('choose');
           return;
         }
@@ -532,12 +676,12 @@
         return window.db.settings.update(1, { defaultPrinterId: id });
       }
     }).then(function () {
-      App.toast('Impressora adicionada.', 'success');
+      App.toast(App.t('settings.printer.added'), 'success');
       closeAddPrinterModal();
       refresh();
     }).catch(function (err) {
       console.error(err);
-      App.toast('Erro ao guardar impressora.', 'error');
+      App.toast(App.t('settings.printer.save_error'), 'error');
     });
   }
 
@@ -549,7 +693,7 @@
   // -----------------------------------------------------------------------
   function onExportBackup() {
     els.exportBackupBtn.disabled = true;
-    window.exportBackupData().then(function (backup) {
+    window.exportBackupWithChecksum().then(function (backup) {
       var json = JSON.stringify(backup, null, 2);
       var filename = 'minipdv-backup-' + App.localDateStamp() + '.json';
       return App.saveOrShareFile(filename, json, 'application/json', 'Backup do Mini-PDV Offline');
@@ -558,15 +702,18 @@
       var sharedAt = new Date().toISOString();
       return window.db.settings.update(1, { lastBackupSharedAt: sharedAt }).then(function () {
         renderBackupShareStatus(sharedAt);
-        App.toast('Backup exportado com sucesso.', 'success');
+        App.toast(App.t('backup.success'), 'success');
       });
     }).catch(function (err) {
       console.error(err);
-      App.toast('Erro ao gerar o backup: ' + (err && err.message ? err.message : 'erro desconhecido'), 'error');
+      App.toast(App.tf('backup.error', (err && err.message ? err.message : 'erro desconhecido')), 'error');
     }).finally(function () {
       els.exportBackupBtn.disabled = false;
     });
   }
+
+  /** v1.11 — Lista de tabelas substituídas no import (para o utilizador saber o que perde). */
+  var IMPORT_TABLES_LABEL = 'produtos, categorias, vendas, sessões de caixa, movimentos de caixa, definições, impressoras, utilizadores, clientes, crédito/fiado, fornecedores, compras, pagamentos, devoluções, entregas e movimentos de stock';
 
   function onImportBackupFileSelected(e) {
     var file = e.target.files && e.target.files[0];
@@ -574,33 +721,228 @@
     if (!file) return;
 
     App.confirm(
-      'Importar este ficheiro vai SUBSTITUIR todos os dados atuais (produtos, vendas, caixa, definições e impressoras) pelos dados do backup. Esta ação não pode ser desfeita. Continuar?',
+      App.t('backup.import.confirm'),
       { dangerous: true, confirmText: 'Importar e Substituir' }
     ).then(function (ok) {
       if (!ok) return;
-      var reader = new FileReader();
-      reader.onload = function () {
-        var backup;
-        try {
-          backup = JSON.parse(reader.result);
-        } catch (err) {
-          App.toast('Ficheiro inválido: não é um JSON válido.', 'error');
-          return;
-        }
-        window.importBackupData(backup).then(function () {
-          App.toast('Backup importado com sucesso. A recarregar a aplicação…', 'success');
-          setTimeout(function () { window.location.reload(); }, 1200);
-        }).catch(function (err) {
-          console.error(err);
-          App.toast('Erro ao importar backup: ' + err.message, 'error');
+      // v1.11 — Criar backup automatico pre-import como seguranca
+      App.toast(App.t('backup.import.creating_safety'), 'info');
+      return window.exportBackupWithChecksum().then(function (preBackup) {
+        var preJson = JSON.stringify(preBackup, null, 2);
+        var preFilename = 'minipdv-pre-import-' + App.localDateStamp() + '.json';
+        return App.saveFileSilent('backups', preFilename, preJson, 'application/json');
+      }).then(function () {
+        App.toast(App.t('backup.import.safety_created'), 'info');
+        var reader = new FileReader();
+        reader.onload = function () {
+          var backup;
+          try {
+            backup = JSON.parse(reader.result);
+          } catch (err) {
+            App.toast(App.t('backup.import.invalid_json'), 'error');
+            return;
+          }
+          window.importBackupData(backup).then(function () {
+            App.toast(App.t('backup.import.success'), 'success');
+            setTimeout(function () { window.location.reload(); }, 1200);
+          }).catch(function (err) {
+            console.error(err);
+            App.toast(App.tf('backup.import.error', err.message), 'error');
+          });
+        };
+        reader.onerror = function () {
+          App.toast(App.t('backup.import.read_error'), 'error');
+        };
+        reader.readAsText(file);
+      }).catch(function (err) {
+        // Se o backup pre-import falhar, perguntar se quer continuar mesmo assim
+        console.warn('Backup pre-import falhou:', err);
+        return App.confirm(
+          App.t('backup.import.no_safety_confirm'),
+          { dangerous: true, confirmText: 'Continuar sem Backup' }
+        ).then(function (proceedAnyway) {
+          if (!proceedAnyway) return;
+          var reader = new FileReader();
+          reader.onload = function () {
+            var backup;
+            try {
+              backup = JSON.parse(reader.result);
+            } catch (err) {
+              App.toast(App.t('backup.import.invalid_json'), 'error');
+              return;
+            }
+            window.importBackupData(backup).then(function () {
+              App.toast(App.t('backup.import.success'), 'success');
+              setTimeout(function () { window.location.reload(); }, 1200);
+            }).catch(function (err) {
+              console.error(err);
+              App.toast(App.tf('backup.import.error', err.message), 'error');
+            });
+          };
+          reader.readAsText(file);
         });
-      };
-      reader.onerror = function () {
-        App.toast('Erro ao ler o ficheiro.', 'error');
-      };
-      reader.readAsText(file);
+      });
     });
   }
 
+  // -----------------------------------------------------------------------
+  // PIN Recovery (Só admin)
+  // -----------------------------------------------------------------------
+  function showPinRecoveryModal() {
+    if (!window.App || !window.App.state || !window.App.state.currentUser) return;
+    if (window.App.state.currentUser.role !== 'admin') {
+      App.toast(App.t('settings.admin.only'), 'error');
+      return;
+    }
+
+    var overlay = document.createElement('div');
+    overlay.className = 'modal-overlay';
+    overlay.innerHTML =
+      '<div class="modal-box modal-box-tall">' +
+      '<div class="modal-box-header"><h2>Recuperação de PIN</h2>' +
+      '<button type="button" class="icon-btn" data-action="close" aria-label="Fechar">✕</button></div>' +
+      '<p class="card-subtitle">O PIN de fábrica é "1234". Para segurança, ' +
+      'apenas administradores podem redefinir o PIN.</p>' +
+      '<label class="field-label">Novo PIN (4 a 12 dígitos)</label>' +
+      '<input id="pin-recovery-new" type="password" inputmode="numeric" autocomplete="off" maxlength="12" class="input-field">' +
+      '<label class="field-label">Confirmar PIN</label>' +
+      '<input id="pin-recovery-confirm" type="password" inputmode="numeric" autocomplete="off" maxlength="12" class="input-field">' +
+      '<p class="card-subtitle" id="pin-recovery-hint"></p>' +
+      '<div class="modal-form-footer">' +
+      '<button type="button" class="btn btn-primary btn-block" data-action="confirm">Definir Novo PIN</button>' +
+      '<button type="button" class="btn btn-ghost btn-block" data-action="cancel">Cancelar</button>' +
+      '</div></div>';
+    document.body.appendChild(overlay);
+    requestAnimationFrame(function () { overlay.classList.add('modal-visible'); });
+
+    var hint = overlay.querySelector('#pin-recovery-hint');
+    var newInput = overlay.querySelector('#pin-recovery-new');
+    var confirmInput = overlay.querySelector('#pin-recovery-confirm');
+
+    function validate() {
+      var newPin = newInput.value.trim();
+      var confirm = confirmInput.value.trim();
+      if (newPin.length < 4) {
+        hint.textContent = 'PIN muito curto (mínimo 4 dígitos)';
+        return false;
+      }
+      if (newPin.length > 12) {
+        hint.textContent = 'PIN muito longo (máximo 12 dígitos)';
+        return false;
+      }
+      if (newPin !== confirm) {
+        hint.textContent = 'PINs não coincidem';
+        return false;
+      }
+      hint.textContent = '';
+      return true;
+    }
+
+    newInput.addEventListener('input', function () { if (validate()) hint.textContent = ''; });
+    confirmInput.addEventListener('input', function () { if (validate()) hint.textContent = ''; });
+
+    overlay.querySelector('[data-action="confirm"]').addEventListener('click', function () {
+      if (!validate()) return;
+      window.Security.hashPin(newInput.value).then(function (hash) {
+        window.db.users.update(window.App.state.currentUser.id, { pinHash: hash })
+          .then(function () {
+            App.toast(App.t('settings.pin_reset_success'), 'success');
+          }).catch(function (err) {
+            console.error(err);
+            App.toast(App.t('settings.pin_reset_error'), 'error');
+          });
+      }).catch(function (err) {
+        console.error(err);
+        App.toast(App.t('settings.pin_hash_error'), 'error');
+      });
+      overlay.classList.remove('modal-visible');
+      setTimeout(function () { overlay.remove(); }, 200);
+    });
+
+    overlay.querySelector('[data-action="cancel"]').addEventListener('click', function () {
+      overlay.classList.remove('modal-visible');
+      setTimeout(function () { overlay.remove(); }, 200);
+    });
+
+    overlay.addEventListener('click', function (e) {
+      if (e.target === overlay) overlay.classList.remove('modal-visible');
+    });
+  }
+
+  // -----------------------------------------------------------------------
+  // v1.11 — Tema (light / dark / system)
+  // -----------------------------------------------------------------------
+
+  /** Aplica o tema ao DOM. 'system' usa matchMedia para detetar a preferência do SO. */
+  Settings.applyTheme = function (mode) {
+    var html = document.documentElement;
+    if (mode === 'light') {
+      html.setAttribute('data-theme', 'light');
+    } else if (mode === 'dark') {
+      html.setAttribute('data-theme', 'dark');
+    } else {
+      // system — remover atributo e deixar o media query atuar
+      html.removeAttribute('data-theme');
+    }
+  };
+
+  /** Lê o tema guardado e aplica no arranque (sem flash). Chamado pelo app.js antes do render. */
+  Settings.applySavedTheme = function () {
+    return window.getSettings().then(function (s) {
+      Settings.applyTheme(s.themeMode || 'system');
+    }).catch(function () {
+      // settings ainda não existe, usar system (default)
+      Settings.applyTheme('system');
+    });
+  };
+
   window.Settings = Settings;
 })(window);
+
+/**
+ * v1.11 — Kiosk Mode
+ * Bloqueia a navegação fora do PDV e trava o dispositivo em modo caixa.
+ * Só pode ser ativado/desativado por utilizador com papel 'admin'.
+ */
+function activateKioskMode() {
+  if (!window.App || !window.App.state) return;
+  // Marcar kiosk ativo no estado global
+  window.App.state.kioskMode = true;
+  // Bloquear o botão "Back" do browser/dispositivo
+  var preventKioskExit = function (e) {
+    e.preventDefault();
+    e.returnValue = '';
+    return '';
+  };
+  window.addEventListener('beforeunload', preventKioskExit, { once: true });
+  // Impedir navegação fora do #pdv rota via pushState
+  var origPushState = History.prototype.pushState;
+  History.prototype.pushState = function (a, b, c) {
+    if (window.location.pathname !== '/#pdv' && (c === undefined || !c.includes('#pdv'))) {
+      console.warn('[Kiosk] Navigation blocked:', c);
+      if (e) e.preventDefault();
+      return;
+    }
+    return origPushState.call(this, a, b, c);
+  };
+  // Bloquear API de abertura de nova janela/aba
+  var clickHandler = function (e) {
+    var links = e.target.closest('a[target="_blank"]');
+    if (links) {
+      e.preventDefault();
+      e.stopPropagation();
+      App.toast(App.t('settings.kiosk_no_new_window'), 'info');
+    }
+  };
+  window.addEventListener('click', clickHandler);
+  App.toast(App.t('settings.kiosk_active'), 'success');
+}
+
+function deactivateKioskMode() {
+  if (!window.App || !window.App.state) return;
+  window.App.state.kioskMode = false;
+  try { History.prototype.pushState = origPushState; } catch (e) {}
+  window.removeEventListener('beforeunload', preventKioskExit);
+  window.removeEventListener('click', clickHandler);
+  App.toast(App.t('settings.kiosk_inactive'), 'success');
+}

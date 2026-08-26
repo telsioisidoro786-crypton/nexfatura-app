@@ -72,6 +72,11 @@
     stockMovements: '++id, productId, type, createdAt'
   });
 
+  // v1.11 — lockout de segurança persistente em IndexedDB (backup do localStorage)
+  db.version(8).stores({
+    securityLockouts: 'id'
+  });
+
   window.db = db;
 
   // ---------------------------------------------------------------------
@@ -171,7 +176,10 @@
     defaultPrinterId: null,
     autoBackupEnabled: false,   // v3 — backup automático diário
     lastAutoBackupAt: null,     // v3 — data ISO do último backup automático
-    receiptCounter: 0           // v7 — último nº sequencial usado nos recibos
+    receiptCounter: 0,          // v7 — último nº sequencial usado nos recibos
+    themeMode: 'system',        // v1.11 — 'light', 'dark' ou 'system'
+    language: 'pt-AO',           // v1.11 — lingua da interface ('pt-AO', 'en')
+    branchId: null               // v1.12 — identificador da loja/filial
   };
 
   var DEFAULT_ADMIN_USER = {
@@ -291,7 +299,7 @@
   // ---------------------------------------------------------------------
   // v1.10 — stockMovements ENTROU na lista (regra: tabela nova → backup no
   // mesmo commit do schema; import já tolera backups antigos sem a tabela).
-  var BACKUP_TABLES = ['products', 'categories', 'sales', 'registerSessions', 'registerMovements', 'settings', 'printers', 'users', 'customers', 'creditTx', 'suppliers', 'purchases', 'payables', 'returns', 'deliveries', 'stockMovements'];
+  var BACKUP_TABLES = ['products', 'categories', 'sales', 'registerSessions', 'registerMovements', 'settings', 'printers', 'users', 'customers', 'creditTx', 'suppliers', 'purchases', 'payables', 'returns', 'deliveries', 'stockMovements', 'securityLockouts'];
 
   /** Recolhe todas as tabelas e devolve um objeto pronto a ser convertido em JSON. */
   window.exportBackupData = function () {
@@ -307,13 +315,33 @@
     });
   };
 
-  /**
-   * Restaura um backup previamente exportado. Substitui integralmente o
-   * conteúdo atual das tabelas presentes no ficheiro (as restantes tabelas
-   * não mencionadas no backup mantêm-se intactas). Corre dentro de uma
-   * única transação para que uma falha a meio não deixe a base de dados
-   * num estado inconsistente.
-   */
+  /** v1.11 — Calcula SHA-256 do conteudo de um backup para verificacao de integridade. */
+  window.computeBackupChecksum = function (backupData) {
+    var json = JSON.stringify(backupData);
+    // WebCrypto esta disponivel em todos os browsers modernos e Cordova WebView
+    var encoder = new TextEncoder();
+    var data = encoder.encode(json);
+    return crypto.subtle.digest('SHA-256', data).then(function (hashBuffer) {
+      var hashArray = Array.from(new Uint8Array(hashBuffer));
+      return hashArray.map(function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+    });
+  };
+
+  /** v1.11 — Cria backup completo com checksum para uso em pre-import e exportacao melhorada. */
+  window.exportBackupWithChecksum = function () {
+    return window.exportBackupData().then(function (backup) {
+      return window.computeBackupChecksum(backup).then(function (checksum) {
+        backup.checksum = checksum;
+        return backup;
+      });
+    });
+  };
+
+  /** v1.11 — Restaura um backup previamente exportado. Substitui integralmente o
+   *  conteúdo atual das tabelas presentes no ficheiro (as restantes tabelas
+   *  não mencionadas no backup mantêm-se intactas). Corre dentro de uma
+   *  única transação para que uma falha a meio não deixe a base de dados
+   *  num estado inconsistente. */
   window.importBackupData = function (backup) {
     if (!backup || typeof backup !== 'object' || !backup.data) {
       return Promise.reject(new Error('Ficheiro de backup inválido ou corrompido.'));
@@ -322,12 +350,28 @@
     if (tablesToRestore.length === 0) {
       return Promise.reject(new Error('O ficheiro não contém dados reconhecíveis do Mini-PDV.'));
     }
-    return db.transaction('rw', tablesToRestore.map(function (t) { return db[t]; }), function () {
-      return tablesToRestore.reduce(function (chain, t) {
-        return chain.then(function () {
-          return db[t].clear().then(function () { return db[t].bulkAdd(backup.data[t]); });
-        });
-      }, Promise.resolve());
+    // v1.11 — Verificar checksum se presente no backup
+    var verifyPromise = Promise.resolve();
+    if (backup.checksum) {
+      verifyPromise = window.computeBackupChecksum({
+        app: backup.app,
+        backupFormatVersion: backup.backupFormatVersion,
+        exportedAt: backup.exportedAt,
+        data: backup.data
+      }).then(function (computed) {
+        if (computed !== backup.checksum) {
+          throw new Error('O ficheiro de backup está corrompido (checksum não confere). Utilize outro backup.');
+        }
+      });
+    }
+    return verifyPromise.then(function () {
+      return db.transaction('rw', tablesToRestore.map(function (t) { return db[t]; }), function () {
+        return tablesToRestore.reduce(function (chain, t) {
+          return chain.then(function () {
+            return db[t].clear().then(function () { return db[t].bulkAdd(backup.data[t]); });
+          });
+        }, Promise.resolve());
+      });
     });
   };
 
