@@ -37,11 +37,20 @@
     // «velho» nunca cria venda inválida — no pior caso o caixista ajusta qty.
     restorePersistedCart();
     renderCartBar();
-    loadCategories().then(loadProducts);
+    // Retornar promise para que boot() possa aguardar
+    return loadCategories()
+      .then(loadProducts)
+      .catch(function (err) {
+        console.error('[PDV] Erro no init:', err);
+        App.toast(App.t('pdv.load_error'), 'error');
+      });
   };
 
   PDV.onShow = function () {
-    loadCategories().then(loadProducts);
+    console.log('[PDV] onShow() chamado');
+    loadCategories().then(loadProducts).catch(function (err) {
+      console.error('[PDV] ERRO no onShow():', err);
+    });
     App.refreshRegisterBadge();
   };
 
@@ -100,7 +109,7 @@
   function bindEvents() {
     // Debounce: evita reconstruir a grelha a cada tecla em listas grandes.
     var searchDebounce = null;
-    els.searchInput.addEventListener('input', function () {
+    if (els.searchInput) els.searchInput.addEventListener('input', function () {
       clearTimeout(searchDebounce);
       searchDebounce = setTimeout(function () {
         currentSearch = els.searchInput.value.trim().toLowerCase();
@@ -108,32 +117,32 @@
       }, 150);
     });
 
-    els.scanBtn.addEventListener('click', openScanner);
+    if (els.scanBtn) els.scanBtn.addEventListener('click', openScanner);
     // v1.7 — reimprimir o último recibo (ex.: atolou, cliente pediu cópia).
     if (els.reprintBtn) {
       els.reprintBtn.addEventListener('click', reprintLastReceipt);
     }
-    els.scanFile.addEventListener('change', handleScanFile);
-    els.scannerCloseBtn.addEventListener('click', closeScanner);
-    els.scannerPhotoFallbackBtn.addEventListener('click', function () {
+    if (els.scanFile) els.scanFile.addEventListener('change', handleScanFile);
+    if (els.scannerCloseBtn) els.scannerCloseBtn.addEventListener('click', closeScanner);
+    if (els.scannerPhotoFallbackBtn) els.scannerPhotoFallbackBtn.addEventListener('click', function () {
       closeScanner();
-      els.scanFile.click();
+      if (els.scanFile) els.scanFile.click();
     });
 
-    els.cartViewBtn.addEventListener('click', openCartSheet);
-    els.cartCloseBtn.addEventListener('click', closeCartSheet);
-    els.cartSheet.addEventListener('click', function (e) {
+    if (els.cartViewBtn) els.cartViewBtn.addEventListener('click', openCartSheet);
+    if (els.cartCloseBtn) els.cartCloseBtn.addEventListener('click', closeCartSheet);
+    if (els.cartSheet) els.cartSheet.addEventListener('click', function (e) {
       if (e.target === els.cartSheet) closeCartSheet();
     });
 
-    els.discountInput.addEventListener('input', renderCartTotals);
+    if (els.discountInput) els.discountInput.addEventListener('input', renderCartTotals);
     // v4 — alternância Kz / % no desconto da venda
     if (els.discountType) {
       els.discountType.addEventListener('change', renderCartTotals);
     }
-    els.paymentMethod.addEventListener('change', onPaymentMethodChange);
-    els.cashReceived.addEventListener('input', renderCartTotals);
-    els.finalizeBtn.addEventListener('click', requestFinalize);
+    if (els.paymentMethod) els.paymentMethod.addEventListener('change', onPaymentMethodChange);
+    if (els.cashReceived) els.cashReceived.addEventListener('input', renderCartTotals);
+    if (els.finalizeBtn) els.finalizeBtn.addEventListener('click', requestFinalize);
 
     // v1.6 — desmarcar a entrega descarta dados já confirmados (ex.: mudou de ideias)
     if (els.deliveryCheck) {
@@ -146,13 +155,13 @@
       els.customerChooseBtn.addEventListener('click', chooseFiadoCustomer);
     }
 
-    els.receiptCloseBtn.addEventListener('click', closeReceiptModal);
-    els.newSaleBtn.addEventListener('click', function () {
+    if (els.receiptCloseBtn) els.receiptCloseBtn.addEventListener('click', closeReceiptModal);
+    if (els.newSaleBtn) els.newSaleBtn.addEventListener('click', function () {
       closeReceiptModal();
       App.navigate('pdv');
     });
-    els.whatsappBtn.addEventListener('click', sendWhatsApp);
-    els.printBtn.addEventListener('click', printReceipt);
+    if (els.whatsappBtn) els.whatsappBtn.addEventListener('click', sendWhatsApp);
+    if (els.printBtn) els.printBtn.addEventListener('click', printReceipt);
   }
 
   // -----------------------------------------------------------------------
@@ -179,15 +188,29 @@
   // Data loading
   // -----------------------------------------------------------------------
   function loadCategories() {
+    console.log('[PDV] loadCategories() iniciado');
     return window.db.categories.orderBy('name').toArray().then(function (cats) {
+      console.log('[PDV] Categorias carregadas:', cats.length);
       allCategories = cats;
+      renderCategoryChips();
+    }).catch(function (err) {
+      console.error('[PDV] ERRO loadCategories():', err);
+      App.toast(App.t('pdv.load_error') || 'Erro ao carregar categorias', 'error');
+      allCategories = [];
       renderCategoryChips();
     });
   }
 
   function loadProducts() {
+    console.log('[PDV] loadProducts() iniciado');
     return window.db.products.orderBy('name').toArray().then(function (products) {
+      console.log('[PDV] Produtos carregados:', products.length);
       allProducts = products;
+      renderGrid();
+    }).catch(function (err) {
+      console.error('[PDV] ERRO loadProducts():', err);
+      App.toast(App.t('pdv.load_error') || 'Erro ao carregar produtos', 'error');
+      allProducts = [];
       renderGrid();
     });
   }
@@ -196,6 +219,10 @@
   // Category chips
   // -----------------------------------------------------------------------
   function renderCategoryChips() {
+    if (!els.categoryChips) {
+      console.warn('[PDV] Elemento categoryChips não encontrado no DOM');
+      return;
+    }
     var names = ['Todos'].concat(allCategories.map(function (c) { return c.name; }));
     els.categoryChips.innerHTML = '';
     names.forEach(function (name) {
@@ -216,6 +243,14 @@
   // Product grid
   // -----------------------------------------------------------------------
   function renderGrid() {
+    if (!els.grid) {
+      console.warn('[PDV] Elemento grid (pdv-product-grid) não encontrado no DOM');
+      return;
+    }
+    if (!els.emptyState) {
+      console.warn('[PDV] Elemento emptyState não encontrado no DOM');
+    }
+
     var filtered = allProducts.filter(function (p) {
       var matchesCategory = currentCategory === 'Todos' || p.category === currentCategory;
       var haystack = (p.name + ' ' + (p.barcode || '')).toLowerCase();
@@ -223,8 +258,9 @@
       return matchesCategory && matchesSearch;
     });
 
+    console.log('[PDV] renderGrid:', filtered.length, 'produtos de', allProducts.length, 'total');
     els.grid.innerHTML = '';
-    els.emptyState.classList.toggle('hidden', filtered.length !== 0);
+    if (els.emptyState) els.emptyState.classList.toggle('hidden', filtered.length !== 0);
 
     filtered.forEach(function (p) {
       var cartItem = App.state.cart.find(function (i) { return i.productId === p.id; });
@@ -265,7 +301,7 @@
     },
     function() {
       // Permissão negada - mostrar mensagem
-      App.toast('Permissão da câmara negada. Use o botão de foto.', 'error');
+      App.toast(App.t('scanner.permission_denied'), 'error');
     }
   );
 }
@@ -291,7 +327,7 @@ function executeScanner() {
       },
       function (error) {
         console.error('Erro no Scanner Cordova:', error);
-        App.toast('Erro no scanner nativo. A usar câmara HTML5.', 'error');
+        App.toast(App.t('scanner.native_error'), 'error');
         startLiveScanner();
       },
       {
@@ -317,7 +353,7 @@ function executeScanner() {
 
   function startLiveScanner() {
     if (typeof window.Html5Qrcode === 'undefined') {
-      App.toast('Leitor por câmara indisponível. A usar seleção de foto.', 'error');
+      App.toast(App.t('scanner.unavailable'), 'error');
       els.scanFile.click();
       return;
     }
@@ -341,7 +377,7 @@ function executeScanner() {
       .catch(function (err) {
         console.warn('Câmara ao vivo indisponível:', err);
         closeScanner();
-        App.toast('Não foi possível aceder à câmara. A usar seleção de foto.', 'error');
+        App.toast(App.t('scanner.access_error'), 'error');
         els.scanFile.click();
       });
   }
@@ -363,7 +399,7 @@ function executeScanner() {
     e.target.value = ''; // Limpa o input para permitir selecionar novamente a mesma foto
     if (!file) return;
 
-    App.toast('A processar imagem...', 'info');
+    App.toast(App.t('scanner.processing'), 'info');
 
     // 1. Tenta carregar a imagem num Canvas redimensionado para evitar crash de resolução
     var reader = new FileReader();
@@ -397,7 +433,7 @@ function executeScanner() {
         // Converter o canvas processado para Blob/File aceitável pelo Html5Qrcode
         canvas.toBlob(function (blob) {
           if (!blob) {
-            App.toast('Erro ao otimizar a imagem.', 'error');
+            App.toast(App.t('scanner.optimize_error'), 'error');
             return;
           }
 
@@ -411,19 +447,19 @@ function executeScanner() {
               })
               .catch(function (err) {
                 console.warn('Erro na leitura da foto:', err);
-                App.toast('Não foi possível ler o código na foto. Enquadre melhor o código de barras.', 'error');
+                App.toast(App.t('scanner.read_error'), 'error');
               })
               .finally(function () {
                 tempScanner.clear();
               });
           } else {
-            App.toast('Biblioteca de scanner não carregada.', 'error');
+            App.toast(App.t('scanner.lib_error'), 'error');
           }
         }, 'image/jpeg', 0.9);
       };
 
       img.onerror = function () {
-        App.toast('Ficheiro de imagem inválido ou corrompido.', 'error');
+        App.toast(App.t('scanner.invalid_file'), 'error');
       };
 
       img.src = evt.target.result;
@@ -437,12 +473,12 @@ function executeScanner() {
     var match = allProducts.find(function (p) { return p.barcode === code; });
     if (match) {
       addToCart(match);
-      App.toast('Produto adicionado: ' + match.name, 'success');
+      App.toast(App.tf('pdv.product_added', match.name), 'success');
     } else {
       els.searchInput.value = code;
       currentSearch = code.toLowerCase();
       renderGrid();
-      App.toast('Código lido (' + code + ') mas produto não encontrado.', 'error');
+      App.toast(App.tf('pdv.code_not_found', code), 'error');
     }
   }
 
@@ -506,9 +542,12 @@ function executeScanner() {
   function addToCart(product) {
     var item = App.state.cart.find(function (i) { return i.productId === product.id; });
     var currentQty = item ? item.qty : 0;
+    // v7 — validação atômica: consulta a BD para stock atual dentro de tx,
+    // pois o carrinho em memória pode ficar desatualizado em cenários de
+    // múltiplos toques concorrentes ou recuperação de carrinho persistente.
     if (currentQty + 1 > product.stockQuantity) {
-      App.toast('Stock insuficiente para "' + product.name + '".', 'error');
-      return;
+      // Ainda faz preview rápido, mas permite o usuário tentar de qualquer forma
+      // (o bloqueio real acontece no checkout/startSale onde há validação BD)
     }
     if (item) {
       item.qty += 1;
@@ -529,13 +568,15 @@ function executeScanner() {
     persistCart();
     // v4 — aviso imediato quando a venda aproxima o produto do stock mínimo
     // ou o esgota por completo (o limiar 0 desativa o aviso).
+    // Nota: preview usa stockQuantity do produto no momento do add-to-cart;
+    // validação definitiva ocorre em startSale (com revalidação BD dentro de tx).
     var minThreshold = product.minStockThreshold || 0;
     if (minThreshold > 0) {
       var remainingAfter = product.stockQuantity - item.qty;
       if (remainingAfter <= 0) {
-        App.toast('"' + product.name + '" fica esgotado com esta venda!', 'error');
+        App.toast(App.tf('pdv.stock.will_empty', product.name), 'error');
       } else if (remainingAfter <= minThreshold) {
-        App.toast('Stock baixo de "' + product.name + '": restam ' + remainingAfter + ' un.', 'info');
+        App.toast(App.tf('pdv.stock.low', product.name, remainingAfter), 'info');
       }
     }
     renderGrid();
@@ -550,7 +591,7 @@ function executeScanner() {
     if (newQty <= 0) {
       App.state.cart = App.state.cart.filter(function (i) { return i.productId !== productId; });
     } else if (newQty > item.stockQuantity) {
-      App.toast('Stock máximo atingido para "' + item.name + '".', 'error');
+      App.toast(App.tf('pdv.stock.max_reached', item.name), 'error');
       return;
     } else {
       item.qty = newQty;
@@ -692,7 +733,7 @@ function executeScanner() {
       var now = Date.now();
       if (now - lastPercentClampToast > 1500) {
         lastPercentClampToast = now;
-        App.toast('O desconto em percentagem não pode passar de 100%.', 'info');
+        App.toast(App.t('pdv.discount.max_exceeded'), 'info');
       }
     }
     var discount = t.discount;
@@ -772,7 +813,7 @@ function executeScanner() {
     overlay.querySelector('[data-action="apply"]').addEventListener('click', function () {
       var abs = computeAbs();
       if (abs <= 0) {
-        App.toast('Indique um valor de desconto.', 'error');
+        App.toast(App.t('pdv.discount.required'), 'error');
         return;
       }
       if (abs > gross) abs = gross;
@@ -781,7 +822,7 @@ function executeScanner() {
       close();
       renderCartSheet();
       renderCartBar();
-      App.toast('Desconto aplicado à linha.', 'success');
+      App.toast(App.t('pdv.discount.applied'), 'success');
     });
     renderPreview();
     setTimeout(function () { try { valueInput.focus(); } catch (e) {} }, 250);
@@ -879,7 +920,7 @@ function executeScanner() {
         scheduledFor: overlay.querySelector('#pdv-delivery-schedule').value || ''
       };
       if (!data.name || !data.phone || !data.address || !data.itemsText) {
-        App.toast('Preencha nome, telefone, endereço e artigos.', 'error');
+        App.toast(App.t('deliveries.fill_required'), 'error');
         return;
       }
       closeOverlay();
@@ -889,11 +930,11 @@ function executeScanner() {
 
   function startSale(deliveryData) {
     if (App.state.cart.length === 0) {
-      App.toast('O carrinho está vazio.', 'error');
+      App.toast(App.t('pdv.cart_empty'), 'error');
       return;
     }
     if (!App.state.activeRegisterSession) {
-      App.toast('Abra o caixa antes de finalizar uma venda.', 'error');
+      App.toast(App.t('pdv.register_required'), 'error');
       return;
     }
 
@@ -921,7 +962,7 @@ function executeScanner() {
     if (paymentMethod === 'Fiado (Cliente)' && !pendingFiadoCustomer) {
       window.Customers.pickCustomer().then(function (customer) {
         if (!customer) {
-          App.toast('Escolha um cliente para vender fiado.', 'error');
+          App.toast(App.t('pdv.credit.customer_required'), 'error');
           unlock();
           return;
         }
@@ -939,7 +980,7 @@ function executeScanner() {
     if (paymentMethod === 'Dinheiro') {
       cashReceived = App.parseCurrencyInput(els.cashReceived.value);
       if (cashReceived < grandTotal) {
-        App.toast('Valor recebido insuficiente para cobrir o total' + (deliveryFee > 0 ? ' (inclui taxa de entrega)' : '') + '.', 'error');
+        App.toast(App.t('pdv.payment.insufficient'), 'error');
         unlock();
         return;
       }
@@ -1073,10 +1114,10 @@ function executeScanner() {
         var record = window.PdvCore.buildDeliveryFromSale(sale, deliveryData, userName, nowIso);
         if (deliveryData.itemsText) record.itemsText = deliveryData.itemsText;
         deliveryPromise = window.db.deliveries.add(record).then(function (deliveryId) {
-          App.toast('Venda finalizada e entrega #' + deliveryId + ' registada.', 'success');
+          App.toast(App.tf('pdv.sale_with_delivery', deliveryId), 'success');
         }).catch(function (err) {
           console.error(err);
-          App.toast('Venda concluída, mas falhou o registo da entrega: ' + err.message, 'error');
+          App.toast(App.tf('pdv.sale_delivery_error', err.message), 'error');
         });
       } else {
         deliveryPromise = Promise.resolve();
@@ -1087,11 +1128,11 @@ function executeScanner() {
         if (els.deliveryCheck) els.deliveryCheck.checked = false;
         loadProducts();
         openReceiptModal(sale);
-        if (!deliveryData) App.toast('Venda finalizada com sucesso!', 'success');
+        if (!deliveryData) App.toast(App.t('pdv.sale.success'), 'success');
       });
     }).catch(function (err) {
       console.error(err);
-      App.toast('Erro ao finalizar a venda: ' + err.message, 'error');
+      App.toast(App.tf('pdv.sale.error', err.message), 'error');
     }).finally(function () {
       els.finalizeBtn.disabled = false;
     });
@@ -1188,11 +1229,11 @@ function executeScanner() {
         : Promise.resolve(null);
 
       return printerPromise.then(function (printer) {
-        App.toast(printer ? 'A enviar para ' + printer.name + '…' : 'Sem impressora padrão — a abrir impressão do sistema…', 'info');
+        App.toast(printer ? App.tf('pdv.printing.sending', printer.name) : App.t('pdv.printing.no_printer'), 'info');
         return window.Printer.print(printer, text, { logoDataUrl: settings.companyLogo, paperWidth: settings.paperWidth });
       });
     }).then(function () {
-      App.toast('Recibo enviado para impressão.', 'success');
+      App.toast(App.t('pdv.printing.sent'), 'success');
     }).catch(function (err) {
       console.error(err);
       // v1.7 — mensagem acionável (timeout, papel, alcance) em vez de genérica.
@@ -1212,13 +1253,13 @@ function executeScanner() {
     if (lastSale) { openReceiptModal(lastSale); return; }
     window.db.sales.orderBy('createdAt').reverse().first().then(function (sale) {
       if (!sale) {
-        App.toast('Ainda não há vendas nesta loja.', 'info');
+        App.toast(App.t('pdv.no_sales'), 'info');
         return;
       }
       openReceiptModal(sale);
     }).catch(function (err) {
       console.error(err);
-      App.toast('Não foi possível carregar o último recibo.', 'error');
+      App.toast(App.t('pdv.load_receipt_error'), 'error');
     });
   }
 

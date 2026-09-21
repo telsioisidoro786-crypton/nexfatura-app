@@ -23,11 +23,18 @@ var customEndDate = null;
   Reports.init = function () {
     cacheEls();
     bindEvents();
-    refresh();
+    // Retornar promise do refresh para que boot() possa aguardar
+    return refresh().catch(function (err) {
+      console.error('[Reports] Erro no init/refresh:', err);
+      App.toast(App.t('reports.load_error'), 'error');
+    });
   };
 
   Reports.onShow = function () {
-    refresh();
+    console.log('[Reports] onShow() chamado');
+    refresh().catch(function (err) {
+      console.error('[Reports] ERRO no onShow():', err);
+    });
   };
 
   function cacheEls() {
@@ -88,7 +95,7 @@ var customEndDate = null;
   }
 
   function bindEvents() {
-    els.periodSelect.addEventListener('change', function () {
+    if (els.periodSelect) els.periodSelect.addEventListener('change', function () {
       currentPeriod = els.periodSelect.value;
       // v1.11 (Q1) — mostrar/esconder campos de data personalizada
       if (els.customDatesWrap) {
@@ -112,18 +119,18 @@ var customEndDate = null;
       if (salesPager) salesPager.reset();
       renderList(); renderSummary(); renderPaymentBreakdown(); renderAbc(); renderDeliveryPerformance();
     });
-    els.saleModalCloseBtn.addEventListener('click', closeSaleModal);
-    els.saleModal.addEventListener('click', function (e) { if (e.target === els.saleModal) closeSaleModal(); });
-    els.saleModalCancelBtn.addEventListener('click', onCancelSale);
+    if (els.saleModalCloseBtn) els.saleModalCloseBtn.addEventListener('click', closeSaleModal);
+    if (els.saleModal) els.saleModal.addEventListener('click', function (e) { if (e.target === els.saleModal) closeSaleModal(); });
+    if (els.saleModalCancelBtn) els.saleModalCancelBtn.addEventListener('click', onCancelSale);
     // v4 — devolução de itens
     if (els.saleModalReturnBtn) {
       els.saleModalReturnBtn.addEventListener('click', onReturnSale);
     }
 
-    els.abcTabQty.addEventListener('click', function () { setAbcSort('qty'); });
-    els.abcTabRevenue.addEventListener('click', function () { setAbcSort('revenue'); });
+    if (els.abcTabQty) els.abcTabQty.addEventListener('click', function () { setAbcSort('qty'); });
+    if (els.abcTabRevenue) els.abcTabRevenue.addEventListener('click', function () { setAbcSort('revenue'); });
 
-    els.exportCsvBtn.addEventListener('click', onExportCsv);
+    if (els.exportCsvBtn) els.exportCsvBtn.addEventListener('click', onExportCsv);
 
     // v6 — exportação do relatório em PDF
     if (els.exportPdfBtn) {
@@ -160,12 +167,18 @@ var customEndDate = null;
   function getCutoff() {
     if (currentPeriod === 'all') return null; // null = sem filtro
     var now = new Date();
+    // v1.10 (F2) — usar horário local de Angola (UTC+1) ajustado.
+    // new Date().toISOString().slice(0,10) dava errado entre meia-noite e 01:00
+    // porque o ISO considéra UTC. Usar setHours(0,0,0,0) no tempo total para
+    // garantir que o "início do dia" é consistente com os timestamps ISO da BD.
+    now = new Date(now.getTime() - now.getTimezoneOffset() * 60000);
+    now = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     if (currentPeriod === 'custom') {
       // Para personalizado usamos start/end em vez de cutoff
       return 'custom';
     }
     if (currentPeriod === 'today') {
-      return new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      return now;
     }
     if (currentPeriod === '7d') {
       return new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
@@ -286,7 +299,7 @@ var customEndDate = null;
       // v1.7.1 (Sprint 3) — falha ao carregar devoluções deixava o toque no
       // recibo morto, sem modal e sem mensagem nenhuma.
       console.error(err);
-      App.toast('Não foi possível abrir os detalhes da venda.', 'error');
+      App.toast(App.t('reports.sale_details_error'), 'error');
     });
   }
 
@@ -303,10 +316,10 @@ var customEndDate = null;
     // o stock já foi reposto parcialmente; use "Devolver Itens" para o restante.
     window.db.returns.where('saleId').equals(sale.id).count().then(function (returnsCount) {
       if (returnsCount > 0) {
-        App.toast('Esta venda já tem devoluções registadas. Use «Devolver Itens» para devolver o restante.', 'error');
+        App.toast(App.t('reports.sale_has_returns'), 'error');
         return null;
       }
-      return App.confirm('Cancelar esta venda e repor o stock dos produtos vendidos?', { dangerous: true, confirmText: 'Cancelar Venda' })
+      return App.confirm(App.t('reports.cancel_sale_confirm'), { dangerous: true, confirmText: App.t('reports.cancel_sale_btn') })
         .then(function (ok) {
           if (!ok) return null;
           var cancelledBy = (window.App && window.App.state.currentUser)
@@ -390,11 +403,11 @@ var customEndDate = null;
             })
             .then(function (adjusted) {
               if (adjusted) {
-                App.toast('Venda cancelada, stock reposto e caixa ajustado.', 'success');
+                App.toast(App.t('reports.sale_cancelled_cash_adjusted'), 'success');
               } else if (sale.paymentMethod === 'Dinheiro') {
-                App.toast('Venda cancelada e stock reposto. A sessão de caixa já estava fechada — o caixa físico não foi alterado.', 'info');
+                App.toast(App.t('reports.sale_cancelled_session_closed'), 'info');
               } else {
-                App.toast('Venda cancelada e stock reposto.', 'success');
+                App.toast(App.t('reports.sale_cancelled'), 'success');
               }
               closeSaleModal();
               refresh();
@@ -405,7 +418,7 @@ var customEndDate = null;
         });
     }).catch(function (err) {
       console.error(err);
-      App.toast(err && err.message ? err.message : 'Erro ao cancelar a venda.', 'error');
+      App.toast(err && err.message ? err.message : App.t('reports.cancel_sale_error'), 'error');
     });
   }
 
@@ -421,7 +434,7 @@ var customEndDate = null;
       openReturnModal(sale, previous);
     }).catch(function (err) {
       console.error(err);
-      App.toast('Erro ao carregar devoluções anteriores.', 'error');
+      App.toast(App.t('reports.load_returns_error'), 'error');
     });
   }
 
@@ -438,7 +451,7 @@ var customEndDate = null;
     }).filter(function (r) { return r.maxQty > 0; });
 
     if (availableRows.length === 0) {
-      App.toast('Todos os itens desta venda já foram devolvidos.', 'info');
+      App.toast(App.t('reports.all_items_returned'), 'info');
       return;
     }
 
@@ -538,7 +551,7 @@ var customEndDate = null;
           return { productId: r.item.productId, name: r.item.name, price: r.item.price, qty: selected[r.item.productId] };
         });
       if (returnItems.length === 0) {
-        App.toast('Selecione pelo menos um item para devolver.', 'error');
+        App.toast(App.t('reports.select_return_item'), 'error');
         return;
       }
       var total = returnItems.reduce(function (sum, i) { return sum + i.price * i.qty; }, 0);
@@ -557,7 +570,7 @@ var customEndDate = null;
         App.requestManagerPin('Autorização de Gerente — Devolução').then(function (manager) {
           if (!manager) {
             abort();
-            App.toast('Devolução cancelada — requer PIN de gerente.', 'info');
+            App.toast(App.t('reports.return_cancelled_pin'), 'info');
             return;
           }
           processReturn(returnItems, total, method, reason, userName, manager.username, session);
@@ -568,7 +581,7 @@ var customEndDate = null;
       if (method === 'Dinheiro') {
         App.getOpenSession().then(function (session) {
           if (!session) {
-            App.confirm('O caixa físico está fechado. A devolução em dinheiro não será registada no caixa. Continuar?', { dangerous: true, confirmText: 'Continuar' })
+            App.confirm(App.t('reports.register_closed_return_confirm'), { dangerous: true, confirmText: App.t('reports.continue_btn') })
               .then(function (ok) { if (ok) proceed(null); else abort(); });
             return;
           }
@@ -576,7 +589,7 @@ var customEndDate = null;
         }).catch(function (err) {
           console.error(err);
           abort();
-          App.toast('Erro ao verificar o caixa. Tente novamente.', 'error');
+          App.toast(App.t('reports.register_check_error'), 'error');
         });
         return;
       }
@@ -680,7 +693,7 @@ var customEndDate = null;
         });
         })
         .then(function () {
-          App.toast('Devolução registada. Stock reposto.', 'success');
+          App.toast(App.t('reports.return_registered'), 'success');
           if (App.refreshRegisterBadge) App.refreshRegisterBadge();
           close();
           closeSaleModal();
@@ -688,7 +701,7 @@ var customEndDate = null;
         })
         .catch(function (err) {
           console.error(err);
-          App.toast(err && err.message ? err.message : 'Erro ao registar a devolução.', 'error');
+          App.toast(err && err.message ? err.message : App.t('reports.return_error'), 'error');
           // v1.7 — falha não deixa o modal morto: reativa o botão para retry.
           returnProcessing = false;
           confirmBtn.disabled = false;
@@ -887,7 +900,7 @@ var customEndDate = null;
   function onExportCsv() {
     var sales = filteredSales();
     if (sales.length === 0) {
-      App.toast('Não há vendas neste período para exportar.', 'error');
+      App.toast(App.t('reports.no_sales_to_export'), 'error');
       return;
     }
     var header = ['Recibo', 'Data', 'Estado', 'Método de Pagamento', 'Cliente', 'Operador', 'Subtotal', 'Desconto', 'Total', 'Itens'];
@@ -916,11 +929,11 @@ var customEndDate = null;
     els.exportCsvBtn.disabled = true;
     App.saveOrShareFile(filename, csvContent, 'text/csv;charset=utf-8;', 'Histórico de vendas — Mini-PDV Offline')
       .then(function () {
-        App.toast('CSV exportado com sucesso.', 'success');
+        App.toast(App.t('reports.csv_export_success'), 'success');
       })
       .catch(function (err) {
         console.error(err);
-        App.toast('Erro ao exportar CSV: ' + (err && err.message ? err.message : 'erro desconhecido'), 'error');
+        App.toast(App.t('reports.csv_export_error') + (err && err.message ? err.message : App.t('reports.unknown_error')), 'error');
       })
       .finally(function () {
         els.exportCsvBtn.disabled = false;
@@ -945,14 +958,28 @@ var customEndDate = null;
   function onExportPdf() {
     var sales = filteredSales();
     if (sales.length === 0) {
-      App.toast('Não há vendas neste período para exportar.', 'error');
-      return;
-    }
-    if (!window.Pdf) {
-      App.toast('Gerador de PDF indisponível.', 'error');
+      App.toast(App.t('reports.no_sales_to_export'), 'error');
       return;
     }
     els.exportPdfBtn.disabled = true;
+
+    // Lazy-load PDF.js
+    import('js/pdf.js').catch(function (err) {
+      console.error(err);
+      App.toast(App.t('reports.pdf_unavailable'), 'error');
+      els.exportPdfBtn.disabled = false;
+    }).then(function (module) {
+      var Pdf = module.default || module;
+      if (!Pdf) {
+        App.toast(App.t('reports.pdf_unavailable'), 'error');
+        els.exportPdfBtn.disabled = false;
+        return;
+      }
+      doExportPdf(Pdf);
+    });
+  };
+
+  function doExportPdf(Pdf) {
 
     var completed = sales.filter(function (s) { return s.status === 'completed'; });
     var cancelled = sales.filter(function (s) { return s.status === 'cancelled'; });
@@ -995,7 +1022,7 @@ var customEndDate = null;
 
     window.getSettings().then(function (settings) {
       settings = settings || {};
-      var doc = window.Pdf.create({
+      var doc = Pdf.create({
         company: settings.companyName || 'NexFatura',
         meta: [
           settings.companyAddress,
@@ -1072,11 +1099,11 @@ var customEndDate = null;
 
       return App.saveOrShareFile(filename, blob, 'application/pdf', 'Relatório de vendas — NexFatura')
         .then(function () {
-          App.toast('PDF exportado com sucesso.', 'success');
+          App.toast(App.t('reports.pdf_export_success'), 'success');
         });
     }).catch(function (err) {
       console.error(err);
-      App.toast('Erro ao exportar PDF: ' + (err && err.message ? err.message : 'erro desconhecido'), 'error');
+      App.toast(App.t('reports.pdf_export_error') + (err && err.message ? err.message : App.t('reports.unknown_error')), 'error');
     }).finally(function () {
       els.exportPdfBtn.disabled = false;
     });

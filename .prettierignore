@@ -1,0 +1,27 @@
+# NexFatura - Prettier Ignore
+
+# Vendor files (minificados)
+www/js/vendor/**
+www/lib/**
+www/JsBarcode.all.min.js
+
+# Build artifacts
+platforms/**
+plugins/**
+node_modules/**
+build/**
+
+# APKs
+*.apk
+
+# Obsidian vault
+NexFatura/
+
+# Backup
+backup-pre-v5/
+
+# OTA APKs
+ota-publish/apks/**
+
+# Lock files
+package-lock.json

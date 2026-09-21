@@ -1,0 +1,237 @@
+# Registro de Decisões Técnicas — NexFatura
+
+> Formato: `[YYYY-MM-DD] Decisão: [assunto]`  
+> Cada entrada deve conter: contexto, alternativas, decisão, racional, consequências.
+
+---
+
+## 2026-09-21 Decisão: Manter Apache Cordova como framework principal
+
+**Contexto:** Avaliação de migração para Capacitor v6 ou Ionic 8 durante planejamento v1.13.
+
+**Alternativas consideradas:**
+1. **Capacitor v6** — Sucessor espiritual do Cordova, melhor DX, plugins compatíveis via `@capacitor-community/*`
+2. **Ionic 8 + Capacitor** — Framework UI completo, CLI integrada, componentes prontos
+3. **Manter Cordova 15.x** — Base atual funcionando, hooks auto-curativos, plugins nativos estáveis
+
+**Decisão:** Manter Cordova 15.x por enquanto.
+
+**Racional:**
+- Código base maduro (10+ módulos IIFE, 15k+ linhas) — migração = risco alto de regressões
+- Hooks `fix-gradle-memory.js` e `bundle-before-build.js` resolvem dores históricas do build Android
+- Plugins críticos (`bluetooth-serial`, `file`, `camera`, `geolocation`) funcionando em produção
+- Capacitor/Ionic não trazem ganho imediato para app offline-first sem UI complexa
+- Migração pode ser reavaliada quando Cordova 15 chegar EOL ou surgir blocker nativo
+
+**Consequências:**
+- ✅ Estabilidade mantida, foco em features/qualidade
+- ⚠️ Monitorar `cordova-android@16` breaking changes (testar em branch isolada)
+- ⚠️ Documentar caminho de migração futura no ARCHITECTURE.md
+
+---
+
+## 2026-09-21 Decisão: Dexie.js 3.x (não upgrade para v4 ainda)
+
+**Contexto:** Dexie 4.0 lançado com reescrita significativa da API.
+
+**Alternativas consideradas:**
+1. **Upgrade imediato para Dexie 4.x** — Nova API, performance prometida, TypeScript nativo
+2. **Manter Dexie 3.2.7** — API estável, schema v9 funcionando, migrações idempotentes testadas
+3. **Migração gradual** — Novo código em v4, legado em v3 (complexo, dois bundles)
+
+**Decisão:** Manter Dexie 3.2.7 até v4 atingir LTS e estabilidade comunitária.
+
+**Racional:**
+- Dexie 4 quebra compatibilidade: `db.open()` → `db.open().then()`, `Table.where()` assinatura mudada
+- Schema v9 com 9 versões de migração — retestar todas em v4 = esforço alto
+- `fake-indexeddb` nos testes pode não suportar v4 imediatamente
+- Ganhos de performance v4 (cursor otimizado) não são gargalo atual (IndexedDB nativo já rápido)
+- Comunidade ainda reportando bugs em v4.0.x (GitHub issues)
+
+**Consequências:**
+- ✅ Zero breaking changes, testes passam
+- ⚠️ Planejar migração v4 para Q1 2027 (quando v4.1+ LTS)
+- ⚠️ Manter `package.json` com `^3.2.7` (não `^4`)
+
+---
+
+## 2026-09-21 Decisão: Rollup + Terser (não migrar para Vite/esbuild)
+
+**Contexto:** Terser desabilitado no build produção por OOM; avaliação de bundlers modernos.
+
+**Alternativas consideradas:**
+1. **Vite 5** — Dev server rápido, build Rollup interno, plugins ecossistema rico
+2. **esbuild** — Extremamente rápido, Go-based, minificação nativa
+3. **Rollup 4 + Terser (corrigido)** — Config atual, output IIFE necessário para Cordova `file://`
+
+**Decisão:** Corrigir Terser no Rollup atual (aumentar `NODE_OPTIONS="--max-old-space-size=4096"`).
+
+**Racional:**
+- Cordova requer output IIFE (`format: 'iife'`) para funcionar no `file://` protocol do WebView
+- Vite/esbuild default ESM/CommonJS — configurar IIFE + polyfills = esforço equivalente a corrigir Terser
+- Rollup 4 já instalado, config testada, source maps funcionando
+- Terser OOM resolvível com heap increase (CI Ubuntu tem 7GB RAM)
+- `rollup-plugin-css-only` pode extrair CSS do `index.html` inline (item crítico do relatório)
+
+**Consequências:**
+- ✅ Build produção minificado funcional em 1 sprint
+- ⚠️ Adicionar `rollup-plugin-css-only` para extrair `app.css` do HTML
+- ⚠️ Monitorar esbuild para migração futura se DX Rollup degradar
+
+---
+
+## 2026-09-21 Decisão: RBAC centralizado em `auth.js` (remover duplicatas)
+
+**Contexto:** `ACCESS_BY_ROLE` duplicado em `auth.js:53`, `login.js:610`, `app.js:799` usa `Login.canAccess()`.
+
+**Alternativas consideradas:**
+1. **CASL (abilian/casl)** — Biblioteca RBAC/ABAC robusta, TypeScript, plugins Vue/React
+2. **Manter duplicado** — Funciona, risco de divergência futuro
+3. **Centralizar em `auth.js`** — Single source of truth, exportar `window.ACCESS_BY_ROLE`
+
+**Decisão:** Centralizar em `auth.js` — objeto literal simples atende 100% casos atuais.
+
+**Racional:**
+- Requisitos atuais: 3 papéis × 8 views = matriz estática 24 entradas
+- CASL = overkill (DSL, abilities, subjects) para matriz fixa
+- `Auth.canAccess(view)` + `Login.canAccess(view)` → unificar em `Auth.canAccess()`
+- `Login` delega para `Auth` internamente, API pública mantida para compatibilidade
+- Zero deps adicionais, bundle size inalterado
+
+**Consequências:**
+- ✅ Elimina categoria de bugs (divergência de permissões)
+- ✅ Simplifica testes (um `ACCESS_BY_ROLE` para mockar)
+- ⚠️ Atualizar `app.js:799` para usar `Auth.canAccess()` diretamente
+
+---
+
+## 2026-09-21 Decisão: Virtualização via IntersectionObserver (zero deps)
+
+**Contexto:** Listas renderizam todos itens filtrados → jank >500 itens em Android low-end.
+
+**Alternativas consideradas:**
+1. **react-window / react-virtualized** — Requer React (não usado)
+2. **lit-html + virtual-repeat** — Requer Lit (não usado)
+3. **IntersectionObserver nativo** — Zero deps, suportado Android 7+ (WebView 59+)
+4. **Pager "Mostrar mais" atual** — Já existe `App.createListPager`, mas carrega tudo em memória
+
+**Decisão:** Implementar virtualização nativa com `IntersectionObserver` + render window de ~20 itens.
+
+**Racional:**
+- WebView Android 7+ (minSdk 23) suporta `IntersectionObserver` nativamente
+- Padrão: container fixo altura → observer detecta itens visíveis → render só janela ativa
+- `App.createListPager` evolui para `App.createVirtualList(container, items, renderItem, itemHeight)`
+- Mantém API similar para migração gradual nos módulos (`products.js`, `reports.js`, `customers.js`)
+- Zero bytes adicionados ao bundle
+
+**Consequências:**
+- ✅ Performance O(1) render independente de tamanho da lista
+- ⚠️ Requer altura fixa por item (CSS `height: 72px` nos rows)
+- ⚠️ Scroll listener para load more infinito (substitui botão "Mostrar mais")
+
+---
+
+## 2026-09-21 Decisão: iOS validation obrigatório no CI (macOS runner)
+
+**Contexto:** iOS não validado desde v1.0; config.xml tem `deployment-target: 13.0` mas build nunca rodou.
+
+**Alternativas consideradas:**
+1. **GitHub Actions macOS runner** — 50h/mês grátis, Xcode pré-instalado
+2. **Local Mac + fastlane** — Manual, não escalável, depende de máquina individual
+3. **Firebase App Distribution + Test Lab** — Custo, complexidade, só testa runtime
+
+**Decisão:** Adicionar job `build-ios` no CI com `runs-on: macos-latest`.
+
+**Racional:**
+- `cordova-plugin-bluetooth-serial` (SPP) **não funciona no iOS** — precisa `cordova-plugin-bluetoothle` ou AirPrint
+- `cordova-plugin-file` paths: `cdvfile://` vs `file://` — `App.saveOrShareFile` precisa branch iOS
+- WKWebView: CSP mais estrito, `localStorage` limite 5MB vs 50MB, IndexedDB comportamentos diferentes
+- Safe area insets (notch/Dynamic Island) — CSS `env(safe-area-inset-*)` necessário
+- GitHub Actions macOS = validação automatizada a cada PR
+
+**Consequências:**
+- ✅ Catch iOS regressions early
+- ⚠️ Tempo de build ~15min (Xcode build) — otimizar cache `~/.gradle`, `~/Library/Developer/Xcode/DerivedData`
+- ⚠️ Plugin Bluetooth: decisão técnica separada (SPP vs BLE vs AirPrint)
+
+---
+
+## 2026-09-21 Decisão: PWA features incrementais (Service Worker + Install Prompt)
+
+**Contexto:** `sw.js` existe mas básico; roadmap P3 para PWA features.
+
+**Alternativas consideradas:**
+1. **PWA completo agora** — SW avançado, background sync, push, install prompt, offline tiles
+2. **Incremental** — Fase 1: SW cache tiles OSM + install prompt; Fase 2: background sync backup; Fase 3: push
+3. **Não fazer** — App é Cordova/APK primário, PWA = secondary
+
+**Decisão:** Fase 1 incremental — SW cache tiles + install prompt + offline fallback.
+
+**Racional:**
+- App principal = APK instalado (loja usa instalado, não browser)
+- PWA valor: demo rápida no browser, backup web-accessível, fallback se APK corrompido
+- Tiles OSM cache crítico para mapa entregas offline (`offline-map.js` já tem IndexedDB cache)
+- Install prompt nativo (`beforeinstallprompt`) = 50 linhas, alto impacto UX
+- Background sync backup = requer `cordova-plugin-background-mode` + server endpoint (fora escopo offline-first)
+
+**Consequências:**
+- ✅ Mapa entregas funciona offline no browser (demo/clientes)
+- ✅ Installável como PWA (ícone, splash, fullscreen)
+- ⚠️ `manifest.json` já existe — validar ícones 192/512, `display: standalone`
+- ⚠️ CSP `connect-src` já permite `tile.openstreetmap.org` — OK
+
+---
+
+## 2026-09-21 Decisão: Error Boundary Global + Structured Logging
+
+**Contexto:** `console.log` espalhados, `catch` genéricos, sem correlação de erros.
+
+**Alternativas consideradas:**
+1. **Sentry/Bugsnag** — SaaS, custo, requer internet (offline-first conflita)
+2. **Custom Error Boundary** — `window.onerror` + `unhandledrejection` + `App.log()` estruturado
+3. **Manter atual** — `pushErrorLog` em `app.js` já existe (localStorage anel 50 entradas)
+
+**Decisão:** Evoluir `App.pushErrorLog` → `App.log(level, module, message, meta)` + error boundary global.
+
+**Racional:**
+- `app.js:486-532` já implementa error log persistente (localStorage + IndexedDB backup v1.11)
+- Falta: níveis (debug/info/warn/error), módulo origem, correlation ID, sampling
+- Error boundary: wrap `App.navigate()`, `module.init()`, `module.onShow()` com try/catch → log + toast amigável + não travar app
+- Offline-first: logs ficam local, exportável via Settings → Diagnóstico (já implementado `settings.js:497`)
+
+**Consequências:**
+- ✅ Debugging produção viável (exportar log → analisar)
+- ✅ UX: erros não travam fluxo (fallback gracioso)
+- ⚠️ Adicionar `App.log` wrapper em todos módulos (find/replace `console.log`)
+
+---
+
+## 2026-09-21 Decisão: Testes E2E — 4 fluxos críticos obrigatórios para v1.13
+
+**Contexto:** Playwright configurado mas cobertura baixa; fluxos críticos sem teste automatizado.
+
+**Alternativas consideradas:**
+1. **Testar tudo** — Inviável, manutenção alta, flakiness
+2. **4 fluxos críticos** — Caixa completo, RBAC, Offline resilience, OTA update
+3. **Smoke tests only** — Boot + login + 1 venda — insuficiente para regressões
+
+**Decisão:** 4 fluxos críticos como gate de release v1.13.
+
+**Fluxos definidos:**
+1. **Caixa Completo:** Abrir → 5 vendas (dinheiro, TPA, Express, fiado, misto) → Sangria → Suprimento → Fecho cego → Z-report impresso
+2. **RBAC Cross-Role:** Admin cria lojista/caixista → login cada → validar tabs visíveis + ações permitidas/negadas
+3. **Offline Resilience:** Modo avião → 10 vendas variadas → online → backup export → restore em device limpo → dados íntegros
+4. **OTA Update:** Manifest v1.13.0 publicado → app detecta → download → SHA verify → signature verify → install prompt
+
+**Racional:**
+- Cobrem 90% receita/risco do negócio (vendas, caixa, permissões, integridade dados, updates)
+- Playwright + fake-indexeddb + mock Cordova plugins = executável em CI Ubuntu
+- `tests/e2e/helpers.js` já tem `mockCordova()`, `seedDatabase()` — base pronta
+- Falha em qualquer um = block release (hard gate)
+
+**Consequências:**
+- ✅ Confiança para releases frequentes
+- ⚠️ Investimento inicial ~2 dias para implementar 4 specs
+- ⚠️ Manutenção contínua: atualizar seletores quando UI mudar
+
+---

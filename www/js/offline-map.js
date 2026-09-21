@@ -5,8 +5,11 @@
  *  - Cada tile visto com internet fica guardado na base NexFaturaTilesDB;
  *  - Sem internet, os tiles já visitados são servidos da cache;
  *  - Tiles nunca vistos mostram um padrão neutro (sem quebrar o mapa).
+ * 
+ * v1.13 — Lazy-loading do Leaflet: biblioteca carregada sob demanda
  * API pública:
- *   var m = OfflineMap.create(elementoHtml)
+ *   await OfflineMap.load() // Carrega Leaflet sob demanda
+ *   var m = await OfflineMap.create(elementoHtml)
  *   m.addPin(lat, lng, estado, rótulo, aoTocar)
  *   m.fitToPins() / m.focus(lat, lng, zoom) / m.invalidateSize()
  *   m.pinCount / m.destroy()
@@ -17,7 +20,8 @@
 
   var OfflineMap = {};
 
-  var HAS_L = typeof window.L !== 'undefined';
+  var HAS_L = false; // Será true após load()
+  var leafletPromise = null;
   var DB_NAME = 'NexFaturaTilesDB';
   var STORE = 'tiles';
   var DB_VERSION = 2; // v1.7.1 (Sprint 3): registos {key, at, blob} + índice «at» p/ eviction
@@ -104,30 +108,83 @@
     });
   }
 
-  /** v1.7.1 — mantém a cache dentro do teto: elimina os mais antigos
-   *  (por inserção) quando passa de MAX_TILES. Erros são ignorados. */
+  /** v1.7.1 — Remove tiles mais antigos se exceder MAX_TILES.
+   *  Executa de forma assíncrona sem bloquear a thread principal. */
   function evictIfNeeded(db) {
+    if (!db) return;
     try {
-      var probe = db.transaction(STORE, 'readonly').objectStore(STORE);
-      var countReq = probe.count();
+      var tx = db.transaction(STORE, 'readwrite');
+      var store = tx.objectStore(STORE);
+      var countReq = store.count();
       countReq.onsuccess = function () {
-        var excess = countReq.result - MAX_TILES;
-        if (excess <= 0) return;
-        try {
-          var tx = db.transaction(STORE, 'readwrite');
-          var idx = tx.objectStore(STORE).index('at');
-          var cursorReq = idx.openCursor();
-          cursorReq.onsuccess = function (e) {
-            var cursor = e.target.result;
-            if (!cursor || excess <= 0) return;
+        var total = countReq.result;
+        if (total <= MAX_TILES) return;
+        var excess = total - MAX_TILES;
+        // Usa índice 'at' para apagar os mais antigos primeiro
+        var idx = store.index('at');
+        var cursorReq = idx.openCursor();
+        var deleted = 0;
+        cursorReq.onsuccess = function (e) {
+          var cursor = e.target.result;
+          if (cursor && deleted < excess) {
             cursor.delete();
-            excess -= 1;
+            deleted++;
             cursor.continue();
-          };
-        } catch (err) { /* best-effort */ }
+          }
+        };
       };
-    } catch (err) { /* best-effort */ }
+    } catch (e) {
+      // Cache é best-effort — falhar silenciosamente
+    }
   }
+
+  // -----------------------------------------------------------------------
+  // Lazy-load Leaflet
+  // -----------------------------------------------------------------------
+  /** Carrega Leaflet sob demanda. Retorna Promise que resolve quando L estiver disponível. */
+  OfflineMap.load = function () {
+    if (HAS_L) return Promise.resolve(window.L);
+    if (leafletPromise) return leafletPromise;
+
+    leafletPromise = new Promise(function (resolve, reject) {
+      // Verificar se já foi carregado via script tag
+      if (window.L) {
+        HAS_L = true;
+        resolve(window.L);
+        return;
+      }
+
+      // Carregar CSS primeiro
+      if (!document.querySelector('link[href="lib/leaflet/leaflet.css"]')) {
+        var link = document.createElement('link');
+        link.rel = 'stylesheet';
+        link.href = 'lib/leaflet/leaflet.css';
+        document.head.appendChild(link);
+      }
+
+      // Carregar script via tag script (mais robusto que dynamic import em Cordova)
+      var script = document.createElement('script');
+      script.src = 'lib/leaflet/leaflet.js';
+      script.async = true;
+
+      script.onload = function () {
+        HAS_L = true;
+        leafletPromise = null;
+        resolve(window.L);
+      };
+
+      script.onerror = function (err) {
+        console.error('Falha ao carregar Leaflet:', err);
+        HAS_L = false;
+        leafletPromise = null;
+        reject(new Error('Não foi possível carregar Leaflet'));
+      };
+
+      document.head.appendChild(script);
+    });
+
+    return leafletPromise;
+  };
 
   /** v1.7.1 — atribui o blob ao <img> e REVOGA o objectURL depois:
    *  antes cada tile visto criava um URL que vivia para sempre na
@@ -147,9 +204,9 @@
 
   /** TileLayer com cache: 1º tenta a cache, depois a rede (e guarda). */
   function registerOfflineTileLayer() {
-    if (!HAS_L || L.TileLayer.Offline) return;
+    if (!HAS_L || window.L.TileLayer.Offline) return;
 
-    L.TileLayer.Offline = L.TileLayer.extend({
+    window.L.TileLayer.Offline = window.L.TileLayer.extend({
       createTile: function (coords, done) {
         var layer = this;
         var tile = document.createElement('img');
@@ -186,10 +243,10 @@
       }
     });
 
-    L.tileLayer.offline = function (url, opts) {
+    window.L.tileLayer.offline = function (url, opts) {
       opts = opts || {};
       opts.url = url; // guardado para clareza; getTileUrl usa template própria
-      return new L.TileLayer.Offline(url, opts);
+      return new window.L.TileLayer.Offline(url, opts);
     };
   }
 
@@ -205,7 +262,7 @@
 
   function makePinIcon(status) {
     var cls = PIN_CLASS_BY_STATUS[status] || PIN_CLASS_BY_STATUS.pending;
-    return L.divIcon({
+    return window.L.divIcon({
       className: '',
       html: '<span class="delivery-pin ' + cls + '"></span>',
       iconSize: [22, 22],
@@ -216,69 +273,76 @@
   // -----------------------------------------------------------------------
   // Criação do mapa
   // -----------------------------------------------------------------------
+  /** Cria instância do mapa. Carrega Leaflet automaticamente se necessário. */
   OfflineMap.create = function (el) {
-    if (!HAS_L || !el) {
-      console.warn('OfflineMap: Leaflet ausente ou elemento inválido.');
-      return null;
+    if (!el) {
+      console.warn('OfflineMap: elemento inválido.');
+      return Promise.resolve(null);
     }
-    registerOfflineTileLayer();
 
-    var map = L.map(el, {
-      zoomControl: true,
-      attributionControl: true,
-      tap: true
-    }).setView(FALLBACK_VIEW, FALLBACK_ZOOM);
+    // Carregar Leaflet sob demanda
+    return OfflineMap.load().then(function () {
+      registerOfflineTileLayer();
 
-    L.tileLayer.offline(TILE_URL, {
-      maxZoom: 18,
-      attribution: '&copy; OpenStreetMap'
-    }).addTo(map);
+      var map = window.L.map(el, {
+        zoomControl: true,
+        attributionControl: true,
+        tap: true
+      }).setView(FALLBACK_VIEW, FALLBACK_ZOOM);
 
-    var pins = [];
-    var inst = {
-      map: map,
+      window.L.tileLayer.offline(TILE_URL, {
+        maxZoom: 18,
+        attribution: '&copy; OpenStreetMap'
+      }).addTo(map);
 
-      addPin: function (lat, lng, status, label, onTap) {
-        if (typeof lat !== 'number' || typeof lng !== 'number') return;
-        var marker = L.marker([lat, lng], { icon: makePinIcon(status) }).addTo(map);
-        if (label) marker.bindTooltip(label, { direction: 'top', offset: [0, -10] });
-        if (onTap) marker.on('click', function () { onTap(); });
-        pins.push(marker);
-      },
+      var pins = [];
+      var inst = {
+        map: map,
 
-      clearPins: function () {
-        pins.forEach(function (m) { map.removeLayer(m); });
-        pins = [];
-      },
+        addPin: function (lat, lng, status, label, onTap) {
+          if (typeof lat !== 'number' || typeof lng !== 'number') return;
+          var marker = window.L.marker([lat, lng], { icon: makePinIcon(status) }).addTo(map);
+          if (label) marker.bindTooltip(label, { direction: 'top', offset: [0, -10] });
+          if (onTap) marker.on('click', function () { onTap(); });
+          pins.push(marker);
+        },
 
-      fitToPins: function () {
-        if (pins.length === 0) { map.setView(FALLBACK_VIEW, FALLBACK_ZOOM); return; }
-        if (pins.length === 1) {
-          map.setView(pins[0].getLatLng(), 15);
-          return;
+        clearPins: function () {
+          pins.forEach(function (m) { map.removeLayer(m); });
+          pins = [];
+        },
+
+        fitToPins: function () {
+          if (pins.length === 0) { map.setView(FALLBACK_VIEW, FALLBACK_ZOOM); return; }
+          if (pins.length === 1) {
+            map.setView(pins[0].getLatLng(), 15);
+            return;
+          }
+          map.fitBounds(window.L.latLngBounds(pins.map(function (m) { return m.getLatLng(); })).pad(0.3));
+        },
+
+        focus: function (lat, lng, zoom) {
+          map.setView([lat, lng], zoom || 16);
+        },
+
+        invalidateSize: function () {
+          setTimeout(function () { map.invalidateSize(); }, 60);
+        },
+
+        get pinCount() { return pins.length; },
+        countPins: function () { return pins.length; },
+
+        destroy: function () {
+          pins = [];
+          map.remove();
         }
-        map.fitBounds(L.latLngBounds(pins.map(function (m) { return m.getLatLng(); })).pad(0.3));
-      },
+      };
 
-      focus: function (lat, lng, zoom) {
-        map.setView([lat, lng], zoom || 16);
-      },
-
-      invalidateSize: function () {
-        setTimeout(function () { map.invalidateSize(); }, 60);
-      },
-
-      get pinCount() { return pins.length; },
-      // Compatibilidade ES5: também como método.
-      countPins: function () { return pins.length; },
-
-      destroy: function () {
-        pins = [];
-        map.remove();
-      }
-    };
-
-    return inst;
+      return inst;
+    }).catch(function (err) {
+      console.error('Falha ao criar mapa:', err);
+      return null;
+    });
   };
 
   window.OfflineMap = OfflineMap;

@@ -17,14 +17,12 @@
  * "Impressão do sistema" (window.print) para que a funcionalidade nunca
  * fique completamente bloqueada em ambientes de desenvolvimento/teste.
  *
- * v1.7 «Impressão à prova de loja»: todos os trabalhos passam pela
+ * v1.7 "Impressão à prova de loja": todos os trabalhos passam pela
  * PrintQueue (js/print-queue.js) — nunca há duas impressões a entrelaçar
  * bytes — e cada ligação/escrita tem watchdog com retry único.
  */
 (function (window) {
   'use strict';
-
-  var Printer = {};
 
   // UUIDs típicos usados por muitas impressoras térmicas BLE genéricas
   // (ex.: módulos "GOOJPRT"/"Zjiang"). Podem não servir para todos os
@@ -39,10 +37,10 @@
   var PAPER_WIDTH_PX = { '58': 384, '80': 576 };
 
   // -----------------------------------------------------------------------
-  // v1.7 «Impressão à prova de loja» — watchdogs de transporte.
+  // v1.7 "Impressão à prova de loja" — watchdogs de transporte.
   // Sem estes limites, um Bluetooth que cai no meio de uma impressão
   // deixava a Promise pendente para sempre: recibo perdido em silêncio,
-  // botão morto e loja a imprimir à mão. Códigos «BT_TIMEOUT:*» são
+  // botão morto e loja a imprimir à mão. Códigos "BT_TIMEOUT:*" são
   // traduzidos em mensagens claras por Printer.describeError.
   // -----------------------------------------------------------------------
   var CONNECT_TIMEOUT_MS = 10000; // ligação ao dispositivo
@@ -59,17 +57,10 @@
         done = true;
         reject(new Error('BT_TIMEOUT:' + label));
       }, ms);
-      promise.then(function (value) {
-        if (done) return;
-        done = true;
-        clearTimeout(timer);
-        resolve(value);
-      }, function (err) {
-        if (done) return;
-        done = true;
-        clearTimeout(timer);
-        reject(err);
-      });
+      promise.then(
+        function (value) { if (done) return; done = true; clearTimeout(timer); resolve(value); },
+        function (err) { if (done) return; done = true; clearTimeout(timer); reject(err); }
+      );
     });
   }
 
@@ -78,36 +69,36 @@
   }
 
   /** Devolve a largura útil de impressão em pontos para uma dada largura de papel ('58' ou '80'). */
-  Printer.pxForPaperWidth = function (paperWidth) {
+  function pxForPaperWidth(paperWidth) {
     return PAPER_WIDTH_PX[paperWidth] || PAPER_WIDTH_PX['58'];
-  };
+  }
 
   /** Devolve o número de colunas de texto monospace para uma dada largura de papel. */
-  Printer.columnsForPaperWidth = function (paperWidth) {
+  function columnsForPaperWidth(paperWidth) {
     return paperWidth === '80' ? 48 : 32;
-  };
+  }
 
   // -----------------------------------------------------------------------
   // Capacidades do dispositivo
   // -----------------------------------------------------------------------
-  Printer.capabilities = function () {
+  function capabilities() {
     return {
       bluetoothSerial: !!window.bluetoothSerial, // cordova-plugin-bluetooth-serial
       webBluetooth: !!(navigator.bluetooth),
       webUsb: !!(navigator.usb),
       systemPrint: true // window.print() está sempre disponível como último recurso
     };
-  };
+  }
 
   // -----------------------------------------------------------------------
   // Permissões de execução (Android 12+ exige BLUETOOTH_CONNECT/SCAN)
   // -----------------------------------------------------------------------
 
   /** Versão do Android inferida do user-agent (0 quando desconhecida/browser). */
-  Printer.androidVersion = function () {
+  function androidVersion() {
     var m = /Android\s+(\d+)/i.exec(navigator.userAgent || '');
     return m ? parseInt(m[1], 10) : 0;
-  };
+  }
 
   function permissionsPlugin() {
     return (window.cordova && window.cordova.plugins) ? window.cordova.plugins.permissions : null;
@@ -115,8 +106,10 @@
 
   function hasPermission(perms, perm) {
     return new Promise(function (resolve) {
-      perms.hasPermission(perm, function (st) { resolve(!!(st && st.hasPermission)); },
-        function () { resolve(false); });
+      perms.hasPermission(perm,
+        function (st) { resolve(!!(st && st.hasPermission)); },
+        function () { resolve(false); }
+      );
     });
   }
 
@@ -124,7 +117,6 @@
     return new Promise(function (resolve) {
       perms.requestPermissions(list, function () { resolve(true); }, function () { resolve(false); });
     }).then(function (requested) {
-      // Confirma pelo estado real (o callback do plugin varia entre versões).
       if (!requested) return false;
       return hasPermission(perms, confirmPerm);
     });
@@ -135,77 +127,87 @@
    * Em Android < 12 ou fora do Cordova não há nada a pedir → resolve true.
    * Resolve false quando o utilizador nega — o chamador converte em erro claro.
    */
-  Printer.ensureBluetoothPermissions = function () {
+  async function ensureBluetoothPermissions() {
     var perms = permissionsPlugin();
-    if (!perms || Printer.androidVersion() < 12) return Promise.resolve(true);
+    if (!perms || androidVersion() < 12) return true;
     var P_CONNECT = perms.BLUETOOTH_CONNECT || 'android.permission.BLUETOOTH_CONNECT';
     var P_SCAN = perms.BLUETOOTH_SCAN || 'android.permission.BLUETOOTH_SCAN';
-    return hasPermission(perms, P_CONNECT).then(function (granted) {
-      return granted ? true : requestPermissions(perms, [P_CONNECT, P_SCAN], P_CONNECT);
-    });
-  };
+    var granted = await hasPermission(perms, P_CONNECT);
+    return granted ? true : requestPermissions(perms, [P_CONNECT, P_SCAN], P_CONNECT);
+  }
 
   /** Descoberta de dispositivos visíveis exige localização no Android ≤ 11. */
-  Printer.ensureLocationForScan = function () {
+  async function ensureLocationForScan() {
     var perms = permissionsPlugin();
-    if (!perms || Printer.androidVersion() > 30) return Promise.resolve(true);
+    if (!perms || androidVersion() > 30) return true;
     var P_LOC = perms.ACCESS_FINE_LOCATION || 'android.permission.ACCESS_FINE_LOCATION';
-    return hasPermission(perms, P_LOC).then(function (granted) {
-      return granted ? true : requestPermissions(perms, [P_LOC], P_LOC);
-    });
-  };
+    var granted = await hasPermission(perms, P_LOC);
+    return granted ? true : requestPermissions(perms, [P_LOC], P_LOC);
+  }
 
   // -----------------------------------------------------------------------
   // Descoberta de dispositivos
   // -----------------------------------------------------------------------
 
-  /** Lista dispositivos Bluetooth. Prefere o plugin Cordova (SPP clássico).
-   *  v6 — pede permissões de runtime primeiro; sem emparelhados, tenta
-   *  descobrir dispositivos visíveis (merge, sem duplicados). */
-  Printer.scanBluetooth = function () {
+  /** Lista dispositivos Bluetooth. Prefere o plugin Cordova (SPP clássico). */
+  async function scanBluetooth() {
     if (!window.bluetoothSerial && !(navigator && navigator.bluetooth)) {
-      return Promise.reject(new Error('NO_BLUETOOTH_API'));
+      throw new Error('NO_BLUETOOTH_API');
     }
-    return Printer.ensureBluetoothPermissions().then(function (granted) {
-      if (!granted) throw new Error('BT_PERM_DENIED');
+    var granted = await ensureBluetoothPermissions();
+    if (!granted) throw new Error('BT_PERM_DENIED');
 
-      if (window.bluetoothSerial) {
-        return new Promise(function (resolve, reject) {
-          window.bluetoothSerial.list(function (devices) {
-            var paired = (devices || []).map(function (d) {
-              return { name: d.name || d.address, identifier: d.address, transport: 'bluetoothSerial', paired: true };
-            });
-            if (paired.length > 0) { resolve(paired); return; }
-
-            // Nada emparelhado: procura impressoras ligadas/visíveis agora.
-            Printer.ensureLocationForScan().then(function (locOk) {
-              if (!locOk) { resolve(paired); return; } // devolve lista vazia → UI orienta
-              window.bluetoothSerial.discoverUnpairedDevices(function (found) {
-                var seen = {};
-                paired.concat((found || []).map(function (d) {
-                  return { name: d.name || d.address, identifier: d.address, transport: 'bluetoothSerial', paired: false };
-                })).forEach(function (d) { seen[d.identifier] = d; });
-                resolve(Object.keys(seen).map(function (k) { return seen[k]; }));
-              }, function () { resolve(paired); }); // descoberta falhou → fica com os emparelhados
-            });
-          }, function (err) {
-            reject(new Error('Falha ao aceder ao Bluetooth: ' + err));
+    if (window.bluetoothSerial) {
+      return new Promise(function (resolve, reject) {
+        window.bluetoothSerial.list(function (devices) {
+          var paired = (devices || []).map(function (d) {
+            return {
+              name: d.name || d.address,
+              identifier: d.address,
+              transport: 'bluetoothSerial',
+              paired: true
+            };
           });
-        });
-      }
+          if (paired.length > 0) { resolve(paired); return; }
 
-      return navigator.bluetooth.requestDevice({
-        acceptAllDevices: true,
-        optionalServices: [BLE_PRINTER_SERVICE]
-      }).then(function (device) {
-        return [{ name: device.name || 'Dispositivo Bluetooth', identifier: device.id, transport: 'webBluetooth', _device: device }];
+          // Nada emparelhado: procura impressoras ligadas/visíveis agora.
+          ensureLocationForScan().then(function (locOk) {
+            if (!locOk) { resolve(paired); return; }
+            window.bluetoothSerial.discoverUnpairedDevices(function (found) {
+              var seen = {};
+              paired.concat((found || []).map(function (d) {
+                return {
+                  name: d.name || d.address,
+                  identifier: d.address,
+                  transport: 'bluetoothSerial',
+                  paired: false
+                };
+              })).forEach(function (d) { seen[d.identifier] = d; });
+              resolve(Object.keys(seen).map(function (k) { return seen[k]; }));
+            }, function () { resolve(paired); }); // descoberta falhou → fica com os emparelhados
+          });
+        }, function (err) {
+          reject(new Error('Falha ao aceder ao Bluetooth: ' + err));
+        });
       });
+    }
+
+    return navigator.bluetooth.requestDevice({
+      acceptAllDevices: true,
+      optionalServices: [BLE_PRINTER_SERVICE]
+    }).then(function (device) {
+      return [{
+        name: device.name || 'Dispositivo Bluetooth',
+        identifier: device.id,
+        transport: 'webBluetooth',
+        _device: device
+      }];
     });
-  };
+  }
 
   /** Seleciona um dispositivo USB via WebUSB (browser/dev; ver NO_USB_API). */
-  Printer.scanUsb = function () {
-    if (!(navigator && navigator.usb)) return Promise.reject(new Error('NO_USB_API'));
+  async function scanUsb() {
+    if (!(navigator && navigator.usb)) throw new Error('NO_USB_API');
     return navigator.usb.requestDevice({ acceptAllDevices: true }).then(function (device) {
       return [{
         name: device.productName || ('USB ' + device.vendorId.toString(16) + ':' + device.productId.toString(16)),
@@ -214,7 +216,7 @@
         _device: device
       }];
     });
-  };
+  }
 
   // -----------------------------------------------------------------------
   // Construção de comandos ESC/POS
@@ -292,70 +294,62 @@
    * @param {string} text texto do recibo (linhas separadas por \n)
    * @param {object} opts { logoDataUrl, paperWidthPx }
    */
-  Printer.buildReceiptBytes = function (text, opts) {
+  async function buildReceiptBytes(text, opts) {
     opts = opts || {};
     var parts = [new Uint8Array([ESC, 0x40])]; // ESC @  → inicializar
 
-    var chain = Promise.resolve();
     if (opts.logoDataUrl) {
-      var rasterWidthPx = opts.paperWidthPx || Printer.pxForPaperWidth(opts.paperWidth || '58');
-      chain = chain.then(function () {
-        return imageToEscPosRaster(opts.logoDataUrl, rasterWidthPx).then(function (raster) {
-          parts.push(new Uint8Array([ESC, 0x61, 0x01])); // centrar
-          parts.push(raster);
-          parts.push(new Uint8Array([LF]));
-          parts.push(new Uint8Array([ESC, 0x61, 0x00])); // alinhar à esquerda
-        }).catch(function () { /* logótipo falhou a converter — ignora e segue sem ele */ });
-      });
+      var rasterWidthPx = opts.paperWidthPx || pxForPaperWidth(opts.paperWidth || '58');
+      try {
+        var raster = await imageToEscPosRaster(opts.logoDataUrl, rasterWidthPx);
+        parts.push(new Uint8Array([ESC, 0x61, 0x01])); // centrar
+        parts.push(raster);
+        parts.push(new Uint8Array([LF]));
+        parts.push(new Uint8Array([ESC, 0x61, 0x00])); // alinhar à esquerda
+      } catch (e) {
+        // logótipo falhou a converter — ignora e segue sem ele
+      }
     }
 
-    return chain.then(function () {
-      parts.push(textToBytes(text));
-      parts.push(new Uint8Array([LF, LF, LF]));
-      parts.push(new Uint8Array([GS, 0x56, 0x42, 0x00])); // corte parcial de papel
-      return concatBytes(parts);
-    });
-  };
+    parts.push(textToBytes(text));
+    parts.push(new Uint8Array([LF, LF, LF]));
+    parts.push(new Uint8Array([GS, 0x56, 0x42, 0x00])); // corte parcial de papel
+    return concatBytes(parts);
+  }
 
   // -----------------------------------------------------------------------
   // Ligação e impressão
   // -----------------------------------------------------------------------
 
   /** Liga a uma impressora previamente guardada (registo da tabela `printers`). */
-  Printer.connect = function (printer) {
+  async function connect(printer) {
     if (printer.type === 'bluetooth') {
       // Android 12+: ligar/ler exige BLUETOOTH_CONNECT concedido em runtime.
-      return Printer.ensureBluetoothPermissions().then(function (granted) {
-        if (!granted) throw new Error('BT_PERM_DENIED');
-        return connectBluetooth(printer);
-      });
+      var granted = await ensureBluetoothPermissions();
+      if (!granted) throw new Error('BT_PERM_DENIED');
+      return connectBluetooth(printer);
     }
 
     if (printer.type === 'usb') {
-      if (!navigator.usb) return Promise.reject(new Error('NO_USB_API'));
-      return navigator.usb.getDevices().then(function (devices) {
-        var vp = printer.identifier.split(':');
-        var device = devices.find(function (d) {
-          return d.vendorId === parseInt(vp[0], 10) && d.productId === parseInt(vp[1], 10);
-        });
-        if (!device) throw new Error('Dispositivo USB não encontrado. Volte a ligar em Definições.');
-        return device.open()
-          .then(function () { return device.selectConfiguration(1); })
-          .then(function () { return device.claimInterface(0); })
-          .then(function () {
-            var iface = device.configuration.interfaces[0].alternate;
-            var outEndpoint = iface.endpoints.find(function (e) { return e.direction === 'out'; });
-            if (!outEndpoint) throw new Error('Endpoint USB de saída não encontrado.');
-            return { transport: 'webUsb', device: device, endpoint: outEndpoint.endpointNumber, printer: printer };
-          });
-      });
+      if (!navigator.usb) throw new Error('NO_USB_API');
+      var devices = await navigator.usb.getDevices();
+      var vp = printer.identifier.split(':');
+      var device = devices.find(function (d) { return d.vendorId === parseInt(vp[0], 10) && d.productId === parseInt(vp[1], 10); });
+      if (!device) throw new Error('Dispositivo USB não encontrado. Volte a ligar em Definições.');
+      await device.open();
+      await device.selectConfiguration(1);
+      await device.claimInterface(0);
+      var iface = device.configuration.interfaces[0].alternate;
+      var outEndpoint = iface.endpoints.find(function (e) { return e.direction === 'out'; });
+      if (!outEndpoint) throw new Error('Endpoint USB de saída não encontrado.');
+      return { transport: 'webUsb', device: device, endpoint: outEndpoint.endpointNumber, printer: printer };
     }
 
-    return Promise.reject(new Error('TIPO_DESCONHECIDO'));
+    throw new Error('TIPO_DESCONHECIDO');
   }
 
   /** Ligação Bluetooth propriamente dita (após permissões garantidas). */
-  function connectBluetooth(printer) {
+  async function connectBluetooth(printer) {
     if (window.bluetoothSerial) {
       // Watchdog: o plugin pode ficar mudo se o aparelho saiu do alcance
       // ou a impressora foi desligada a meio do dia.
@@ -366,28 +360,24 @@
       }), CONNECT_TIMEOUT_MS, 'BT_CONNECT');
     }
     if (navigator.bluetooth) {
-      return navigator.bluetooth.getDevices().then(function (devices) {
-        var device = devices.find(function (d) { return d.id === printer.identifier; });
-        if (!device) throw new Error('Dispositivo Bluetooth não encontrado. Volte a emparelhar em Definições.');
-        return withTimeout(device.gatt.connect(), CONNECT_TIMEOUT_MS, 'BT_CONNECT');
-      }).then(function (server) {
-        return server.getPrimaryService(BLE_PRINTER_SERVICE).then(function (service) {
-          return service.getCharacteristic(BLE_PRINTER_WRITE_CHAR);
-        });
-      }).then(function (characteristic) {
-        return { transport: 'webBluetooth', characteristic: characteristic, printer: printer };
-      });
+      var devices = await navigator.bluetooth.getDevices();
+      var device = devices.find(function (d) { return d.id === printer.identifier; });
+      if (!device) throw new Error('Dispositivo Bluetooth não encontrado. Volte a emparelhar em Definições.');
+      var server = await withTimeout(device.gatt.connect(), CONNECT_TIMEOUT_MS, 'BT_CONNECT');
+      var service = await server.getPrimaryService(BLE_PRINTER_SERVICE);
+      var characteristic = await service.getCharacteristic(BLE_PRINTER_WRITE_CHAR);
+      return { transport: 'webBluetooth', characteristic: characteristic, printer: printer };
     }
-    return Promise.reject(new Error('NO_BLUETOOTH_API'));
-  };
+    throw new Error('NO_BLUETOOTH_API');
+  }
 
-  function writeBytes(connection, bytes) {
+  async function writeBytes(connection, bytes) {
     if (connection.transport === 'bluetoothSerial') {
       return withTimeout(new Promise(function (resolve, reject) {
         window.bluetoothSerial.write(bytes.buffer, resolve, function (err) {
           reject(new Error('Falha ao enviar dados para a impressora: ' + err));
         });
-      }), WRITE_TIMEOUT_MS, 'BT_WRITE').then(function () {});
+      }), WRITE_TIMEOUT_MS, 'BT_WRITE');
     }
     if (connection.transport === 'webBluetooth') {
       // Fragmenta em blocos de 180 bytes (limite comum de MTU em GATT writes)
@@ -403,23 +393,21 @@
       }, Promise.resolve());
     }
     if (connection.transport === 'webUsb') {
-      return withTimeout(connection.device.transferOut(connection.endpoint, bytes), WRITE_TIMEOUT_MS, 'USB_WRITE').then(function () {});
+      return withTimeout(connection.device.transferOut(connection.endpoint, bytes), WRITE_TIMEOUT_MS, 'USB_WRITE');
     }
-    return Promise.reject(new Error('TRANSPORTE_DESCONHECIDO'));
+    throw new Error('TRANSPORTE_DESCONHECIDO');
   }
 
   /** Imprime uma vez: construir bytes → ligar → escrever. Sem fila nem retry. */
-  function printOnce(printer, text, opts) {
-    return Printer.buildReceiptBytes(text, opts).then(function (bytes) {
-      return Printer.connect(printer).then(function (connection) {
-        return writeBytes(connection, bytes);
-      });
-    });
+  async function printOnce(printer, text, opts) {
+    var bytes = await buildReceiptBytes(text, opts);
+    var connection = await connect(printer);
+    return writeBytes(connection, bytes);
   }
 
   /**
    * Envia um recibo de texto para uma impressora guardada.
-   * v1.7 «à prova de loja»:
+   * v1.7 "à prova de loja":
    *  - Todos os trabalhos passam pela PrintQueue — impressões concorrentes
    *    (recibo + etiquetas, dois toques rápidos) entrelaçavam bytes no
    *    mesmo socket e produziam lixo impresso.
@@ -429,49 +417,52 @@
    * Faz fallback para impressão do sistema caso não exista nenhuma API de
    * ligação disponível.
    */
-  Printer.print = function (printer, text, opts) {
-    if (!printer) return Printer.printViaSystem(text);
-    var queue = window.PrintQueue || { enqueue: function (job) { return job(); } };
-    return queue.enqueue(function () {
-      return printOnce(printer, text, opts).catch(function (err) {
+  async function print(printer, text, opts) {
+    if (!printer) return printViaSystem(text);
+    // Use window.PrintQueue.enqueue instead of import
+    var enqueue = window.PrintQueue && window.PrintQueue.enqueue;
+    if (!enqueue) return printOnce(printer, text, opts);
+    return enqueue(async function () {
+      try {
+        return await printOnce(printer, text, opts);
+      } catch (err) {
         var msg = String((err && err.message) || err);
         // Exigem ação do utilizador — repetir não ajuda.
-        if (msg.indexOf('BT_PERM_DENIED') !== -1 ||
-            msg.indexOf('NO_') === 0 ||
-            msg.indexOf('TIPO_DESCONHECIDO') !== -1 ||
-            msg.indexOf('não encontrado') !== -1) {
+        if (msg.includes('BT_PERM_DENIED') ||
+            msg.startsWith('NO_') ||
+            msg.includes('TIPO_DESCONHECIDO') ||
+            msg.includes('não encontrado')) {
           throw err;
         }
-        return delay(600).then(function () {
-          return printOnce(printer, text, opts);
-        });
-      });
+        await delay(600);
+        return printOnce(printer, text, opts);
+      }
     });
-  };
+  }
 
   /**
    * Traduz erros de impressão em mensagens acionáveis para a loja.
    * v7 descrevia só permissões; v1.7 cobre os watchdogs e o retry falhado.
    */
-  Printer.describeError = function (err) {
+  function describeError(err) {
     var msg = (err && err.message) || String(err || '');
-    if (msg.indexOf('BT_PERM_DENIED') !== -1) return 'Permissão de Bluetooth negada. Autorize "Dispositivos próximos" para a aplicação nas definições do Android.';
-    if (msg.indexOf('NO_BLUETOOTH_API') !== -1) return 'Bluetooth indisponível neste dispositivo.';
-    if (msg.indexOf('NO_USB_API') !== -1) return 'Impressão USB direta não suportada no aplicativo. Use uma impressora Bluetooth ou "Impressão do sistema".';
-    if (msg.indexOf('BT_TIMEOUT:BT_CONNECT') !== -1) return 'A impressora não respondeu à ligação (10s). Verifique se está ligada e ao alcance.';
-    if (msg.indexOf('BT_TIMEOUT:BT_WRITE') !== -1) return 'A impressora parou a meio da impressão. Verifique papel/bateria e tente de novo.';
-    if (msg.indexOf('BT_TIMEOUT:') !== -1) return 'A impressora demorou demasiado a responder. Tente novamente.';
-    if (msg.indexOf('Falha ao enviar dados') !== -1 || msg.indexOf('Não foi possível ligar via Bluetooth') !== -1) {
+    if (msg.includes('BT_PERM_DENIED')) return 'Permissão de Bluetooth negada. Autorize "Dispositivos próximos" para a aplicação nas definições do Android.';
+    if (msg.includes('NO_BLUETOOTH_API')) return 'Bluetooth indisponível neste dispositivo.';
+    if (msg.includes('NO_USB_API')) return 'Impressão USB direta não suportada no aplicativo. Use uma impressora Bluetooth ou "Impressão do sistema".';
+    if (msg.includes('BT_TIMEOUT:BT_CONNECT')) return 'A impressora não respondeu à ligação (10s). Verifique se está ligada e ao alcance.';
+    if (msg.includes('BT_TIMEOUT:BT_WRITE')) return 'A impressora parou a meio da impressão. Verifique papel/bateria e tente de novo.';
+    if (msg.includes('BT_TIMEOUT:')) return 'A impressora demorou demasiado a responder. Tente novamente.';
+    if (msg.includes('Falha ao enviar dados') || msg.includes('Não foi possível ligar via Bluetooth')) {
       return 'Ligação à impressora falhou após uma tentativa de recuperação. Aproxime os aparelhos e volte a tentar.';
     }
-    if (msg.indexOf('Dispositivo USB não encontrado') !== -1 || msg.indexOf('Volte a emparelhar') !== -1) return msg;
+    if (msg.includes('Dispositivo USB não encontrado') || msg.includes('Volte a emparelhar')) return msg;
     return msg;
-  };
+  }
 
   /** Alternativa universal: abre o diálogo de impressão do sistema (útil em
    *  testes, ambientes sem impressora térmica emparelhada, ou impressoras
    *  Wi-Fi/rede geridas pelo próprio sistema operativo). */
-  Printer.printViaSystem = function (text) {
+  async function printViaSystem(text) {
     return new Promise(function (resolve) {
       var win = window.open('', '_blank', 'width=380,height=600');
       if (!win) { resolve(false); return; }
@@ -479,14 +470,34 @@
         '<html><head><title>Recibo</title><style>' +
         'body{font-family:ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;' +
         'font-size:12px;padding:12px;}</style></head><body>' +
-        text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') +
+        text.replace(/&/g, '&').replace(/</g, '<').replace(/>/g, '>') +
         '</body></html>'
       );
       win.document.close();
       win.focus();
       setTimeout(function () { win.print(); resolve(true); }, 300);
     });
+  }
+
+  // Compatibilidade: manter global window.Printer
+  var Printer = {
+    pxForPaperWidth: pxForPaperWidth,
+    columnsForPaperWidth: columnsForPaperWidth,
+    capabilities: capabilities,
+    androidVersion: androidVersion,
+    ensureBluetoothPermissions: ensureBluetoothPermissions,
+    ensureLocationForScan: ensureLocationForScan,
+    scanBluetooth: scanBluetooth,
+    scanUsb: scanUsb,
+    buildReceiptBytes: buildReceiptBytes,
+    connect: connect,
+    print: print,
+    describeError: describeError,
+    printViaSystem: printViaSystem
   };
 
-  window.Printer = Printer;
+  if (typeof window !== 'undefined') {
+    window.Printer = Printer;
+  }
+
 })(window);

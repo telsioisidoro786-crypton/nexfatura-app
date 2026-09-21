@@ -8,6 +8,11 @@
  *   - Novo:   'pbkdf2$<iterações>$<salt-base64>$<hash-base64>'
  *     O formato é auto-descritivo: permite evoluir iterações sem migração
  *     de schema (nada de versão nova da base).
+ *
+ * v1.11 — Lockout reforçado: estado sincronizado em IndexedDB como backup.
+ *   localStorage é a fonte primária (sync, rápido). IndexedDB serve como
+ *   backup: se o utilizador limpar dados do browser, o lockout é restaurado
+ *   no próximo arranque.
  */
 (function (window) {
   'use strict';
@@ -26,6 +31,7 @@
   var MAX_ATTEMPTS = 5;
   var LOCK_MS = 15 * 60 * 1000;
   var STORE_KEY = 'nexfatura_pin_lock';
+  var DB_STORE = 'securityLockouts'; // IndexedDB store name (se existir tabela)
 
   /** Núcleo puro (testável): estado {username: {fails, lockedUntil}} → decisão */
   function evaluateLockout(state, username, now) {
@@ -39,6 +45,10 @@
     return { locked: false, remainingMs: 0, attemptsLeft: Math.max(0, MAX_ATTEMPTS - (entry.fails || 0)), state: state };
   }
 
+  // -----------------------------------------------------------------------
+  // Persistência: localStorage (primário, sync) + IndexedDB (backup, async)
+  // -----------------------------------------------------------------------
+
   function readState() {
     try {
       return JSON.parse(localStorage.getItem(STORE_KEY) || '{}') || {};
@@ -49,7 +59,79 @@
 
   function writeState(state) {
     localStorage.setItem(STORE_KEY, JSON.stringify(state));
+    // v1.11 — backup assíncrono em IndexedDB (se tabela existir)
+    syncToIDB(state);
   }
+
+  /** v1.11 — Grava estado no IndexedDB como backup (não bloqueia). */
+  function syncToIDB(state) {
+    try {
+      if (!window.db || !window.db[DB_STORE]) return;
+      window.db[DB_STORE].put({ id: 'pin_lock', state: state, updatedAt: Date.now() });
+    } catch (_) {
+      // IndexedDB pode falhar em contextos de teste — ignorar
+    }
+  }
+
+  /** v1.11 — Lê estado do IndexedDB (usado no arranque para restaurar). */
+  function readFromIDB() {
+    try {
+      if (!window.db || !window.db[DB_STORE]) return Promise.resolve(null);
+      return window.db[DB_STORE].get('pin_lock').then(function (row) {
+        return row && row.state ? row.state : null;
+      });
+    } catch (_) {
+      return Promise.resolve(null);
+    }
+  }
+
+  /**
+   * v1.11 — Sincroniza o estado do lockout entre localStorage e IndexedDB.
+   * Chamado no arranque (app.js) para restaurar dados se o localStorage
+   * foi limpo mas o IndexedDB sobreviveu.
+   */
+  Security.syncLockoutState = function () {
+    return readFromIDB().then(function (idbState) {
+      var lsState = readState();
+      var lsHasData = Object.keys(lsState).length > 0;
+      var idbHasData = idbState && Object.keys(idbState).length > 0;
+
+      if (idbHasData && !lsHasData) {
+        // localStorage vazio, IndexedDB tem dados → restaurar
+        writeState(idbState); // restaura no localStorage
+        return true;
+      }
+      if (lsHasData && idbHasData) {
+        // Ambos têm dados → usar o mais recente (por username)
+        var merged = {};
+        var now = Date.now();
+        // União: cada username usa o estado mais recente
+        Object.keys(lsState).forEach(function (u) {
+          merged[u] = lsState[u];
+        });
+        Object.keys(idbState).forEach(function (u) {
+          if (!merged[u] || (idbState[u].lockedUntil || 0) > (merged[u].lockedUntil || 0)) {
+            merged[u] = idbState[u];
+          }
+        });
+        // Limpar entradas expiradas
+        Object.keys(merged).forEach(function (u) {
+          var e = merged[u];
+          if (e.lockedUntil && e.lockedUntil <= now && e.fails === 0) {
+            delete merged[u];
+          }
+        });
+        writeState(merged);
+      }
+      if (lsHasData && !idbHasData) {
+        // Apenas localStorage → sincronizar para IDB
+        syncToIDB(lsState);
+      }
+      return false; // não restaurou (não precisou)
+    }).catch(function () {
+      return false;
+    });
+  };
 
   Security.LOCKOUT_POLICY = { maxAttempts: MAX_ATTEMPTS, lockMinutes: LOCK_MS / 60000 };
 

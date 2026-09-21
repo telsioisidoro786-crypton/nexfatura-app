@@ -1,5 +1,5 @@
 /**
- * print-queue.js — NexFatura v1.7 «Impressão à prova de loja»
+ * print-queue.js — NexFatura v1.7 "Impressão à prova de loja"
  *
  * Fila FIFO pura para serializar trabalhos de impressão. Motivo de existir:
  * impressões concorrentes (recibo + etiquetas, dois toques rápidos)
@@ -16,7 +16,7 @@
  *    desse job rejeita.
  *  - Zero dependências, sem DOM — testável em node:test (suite do projeto).
  */
-(function (root) {
+(function (window) {
   'use strict';
 
   var chain = Promise.resolve(); // cadeia interna, nunca fica rejeitada
@@ -28,24 +28,31 @@
     }
     pendingCount += 1;
 
-    var result = chain.then(function () {
-      return jobFn();
-    }).then(
+    var result = chain.then(function () { return jobFn(); }).then(
       function (value) { pendingCount -= 1; return value; },
       function (err) { pendingCount -= 1; throw err; }
     );
 
-    // A cadeia interna engole a rejeição (mantém-se «resolved») mas só DEPOIS
+    // A cadeia interna engole a rejeição (mantém-se "resolved") mas só DEPOIS
     // de este job terminar — a serialização fica garantida mesmo com falhas.
     chain = result.then(function () {}, function () {});
 
     return result;
   }
 
-  root.PrintQueue = {
-    enqueue: enqueue,
-    pending: function () { return pendingCount; },
-    /** Uso interno/testes: repõe o estado da fila. */
-    _reset: function () { chain = Promise.resolve(); pendingCount = 0; }
-  };
-})(typeof window !== 'undefined' ? window : globalThis);
+  function pending() {
+    return pendingCount;
+  }
+
+  /** Uso interno/testes: repõe o estado da fila. */
+  function _reset() {
+    chain = Promise.resolve();
+    pendingCount = 0;
+  }
+
+  // Compatibilidade: manter global window.PrintQueue
+  if (typeof window !== 'undefined') {
+    window.PrintQueue = { enqueue: enqueue, pending: pending, _reset: _reset };
+  }
+
+})(window);

@@ -24,6 +24,8 @@
         <!-- v1.7.1: auto-cura do -Xmx (máquina 4 GB) — o prepare regenera
              gradle.properties com 2048m e o Windows mata o daemon. Ver hooks/fix-gradle-memory.js -->
         <hook type="after_prepare" src="hooks/fix-gradle-memory.js" />
+        <!-- Bundle automático antes do build -->
+        <hook type="before_build" src="hooks/bundle-before-build.js" />
         <preference name="AllowInlineMediaPlayback" value="true" />
         <preference name="AndroidInsecureFileAccessEnabled" value="true" />
         <preference name="AndroidXEnabled" value="true" />

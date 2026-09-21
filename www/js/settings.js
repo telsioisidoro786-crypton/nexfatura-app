@@ -15,11 +15,18 @@
   Settings.init = function () {
     cacheEls();
     bindEvents();
-    refresh();
+    // Retornar promise do refresh para que boot() possa aguardar
+    return refresh().catch(function (err) {
+      console.error('[Settings] Erro no init/refresh:', err);
+      App.toast(App.t('settings.load_error'), 'error');
+    });
   };
 
   Settings.onShow = function () {
-    refresh();
+    console.log('[Settings] onShow() chamado');
+    refresh().catch(function (err) {
+      console.error('[Settings] ERRO no onShow():', err);
+    });
   };
 
   function cacheEls() {
@@ -74,58 +81,9 @@
     // v1.12 — branch/store selector
     els.branchSelect = document.getElementById('settings-branch-select');
 
-// v1.12 — branch/store selector
-els.branchSelect = document.getElementById('settings-branch-select');
-
-// v1.12 — branch/store selector
-els.branchSelect = document.getElementById('settings-branch-select');
-els.branchSelect.addEventListener('change', function () {
-  var branchId = els.branchSelect.value;
-  window.db.settings.update(1, { branchId: branchId === '' ? null : branchId })
-    .then(function () {
-      App.toast(App.t('settings.branch_changed').replace('{0}', branchId || 'padrão'), 'success');
-    })
-    .catch(function (err) {
-      console.error(err);
-      App.toast(App.t('settings.branch_error'), 'error');
-    });
-});
-
-// Cache the current branch from settings
-window.getSettings().then(function (s) {
-  if (els.branchSelect) {
-    // Populate branch options - simple version with just the current branch
-    var currentBranch = s.branchId || '';
-    els.branchSelect.innerHTML = ''
-      + '<option value=""' + (currentBranch === '' ? ' selected' : '') + '>Loja padrão</option>'
-      + '<option value="loja1"' + (currentBranch === 'loja1' ? ' selected' : '') + '>Loja 1</option>'
-      + '<option value="loja2"' + (currentBranch === 'loja2' ? ' selected' : '') + '>Loja 2</option>'
-      + '<option value="central"' + (currentBranch === 'central' ? ' selected' : '') + '>Central</option>';
-  }
-});
-
     // v1.11 — kiosk mode
     els.kioskToggle = document.getElementById('settings-kiosk-toggle');
     els.kioskStatus = document.getElementById('settings-kiosk-status');
-    els.kioskToggle.addEventListener('change', function () {
-      window.db.settings.update(1, { kioskMode: els.kioskToggle.checked })
-        .then(function () {
-          var enabled = els.kioskToggle.checked;
-          if (enabled) {
-            App.toast(App.t('settings.kiosk_enabled'), 'success');
-            activateKioskMode();
-          } else {
-            App.toast(App.t('settings.kiosk_disabled'), 'success');
-            deactivateKioskMode();
-          }
-        })
-        .catch(function (err) {
-          console.error(err);
-          App.toast(App.t('settings.kiosk_error'), 'error');
-          // revert toggle
-          els.kioskToggle.checked = !els.kioskToggle.checked;
-        });
-    });
 
     els.addModal = document.getElementById('printer-add-modal');
     els.addModalCloseBtn = document.getElementById('printer-add-modal-close-btn');
@@ -141,31 +99,31 @@ window.getSettings().then(function (s) {
   }
 
   function bindEvents() {
-    els.form.addEventListener('submit', onSaveCompany);
-    els.logoInput.addEventListener('change', onLogoSelected);
-    els.logoRemoveBtn.addEventListener('click', function () {
+    if (els.form) els.form.addEventListener('submit', onSaveCompany);
+    if (els.logoInput) els.logoInput.addEventListener('change', onLogoSelected);
+    if (els.logoRemoveBtn) els.logoRemoveBtn.addEventListener('click', function () {
       pendingLogoDataUrl = null;
       renderLogoPreview(null);
     });
 
-    els.addPrinterBtn.addEventListener('click', openAddPrinterModal);
-    els.addModalCloseBtn.addEventListener('click', closeAddPrinterModal);
-    els.addModal.addEventListener('click', function (e) { if (e.target === els.addModal) closeAddPrinterModal(); });
-    els.chooseBluetoothBtn.addEventListener('click', function () { startScan('bluetooth'); });
-    els.chooseUsbBtn.addEventListener('click', function () { startScan('usb'); });
-    els.nameConfirmBtn.addEventListener('click', confirmAddPrinter);
+    if (els.addPrinterBtn) els.addPrinterBtn.addEventListener('click', openAddPrinterModal);
+    if (els.addModalCloseBtn) els.addModalCloseBtn.addEventListener('click', closeAddPrinterModal);
+    if (els.addModal) els.addModal.addEventListener('click', function (e) { if (e.target === els.addModal) closeAddPrinterModal(); });
+    if (els.chooseBluetoothBtn) els.chooseBluetoothBtn.addEventListener('click', function () { startScan('bluetooth'); });
+    if (els.chooseUsbBtn) els.chooseUsbBtn.addEventListener('click', function () { startScan('usb'); });
+    if (els.nameConfirmBtn) els.nameConfirmBtn.addEventListener('click', confirmAddPrinter);
 
-    els.exportBackupBtn.addEventListener('click', onExportBackup);
-    els.importBackupBtn.addEventListener('click', function () { els.importBackupInput.click(); });
-    els.importBackupInput.addEventListener('change', onImportBackupFileSelected);
-    els.updateCheckBtn.addEventListener('click', function () { App.checkForUpdates(true).catch(function () {}); });
-    els.autoUpdateToggle.addEventListener('change', function () {
+    if (els.exportBackupBtn) els.exportBackupBtn.addEventListener('click', onExportBackup);
+    if (els.importBackupBtn) els.importBackupBtn.addEventListener('click', function () { els.importBackupInput.click(); });
+    if (els.importBackupInput) els.importBackupInput.addEventListener('change', onImportBackupFileSelected);
+    if (els.updateCheckBtn) els.updateCheckBtn.addEventListener('click', function () { App.checkForUpdates(true).catch(function () {}); });
+    if (els.autoUpdateToggle) els.autoUpdateToggle.addEventListener('change', function () {
       App.setAutoUpdateCheck(els.autoUpdateToggle.checked);
       App.toast(App.t(els.autoUpdateToggle.checked ? 'settings.updates.auto.enabled' : 'settings.updates.auto.disabled'), 'info');
     });
 
     // v1.11 — PIN Recovery (só admin)
-    els.resetPinBtn.addEventListener('click', showPinRecoveryModal);
+    if (els.resetPinBtn) els.resetPinBtn.addEventListener('click', showPinRecoveryModal);
 
     // v1.7 — diagnóstico: exportar/limpar log de erros
     if (els.exportErrorLogBtn) {
@@ -224,6 +182,44 @@ window.getSettings().then(function (s) {
           .catch(function (err) { console.error(err); });
       });
     });
+
+    // v1.12 — branch/store selector
+    if (els.branchSelect) {
+      els.branchSelect.addEventListener('change', function () {
+        var branchId = els.branchSelect.value;
+        window.db.settings.update(1, { branchId: branchId === '' ? null : branchId })
+          .then(function () {
+            App.toast(App.t('settings.branch_changed').replace('{0}', branchId || 'padrão'), 'success');
+          })
+          .catch(function (err) {
+            console.error(err);
+            App.toast(App.t('settings.branch_error'), 'error');
+          });
+      });
+    }
+
+    // v1.11 — kiosk mode
+    if (els.kioskToggle) {
+      els.kioskToggle.addEventListener('change', function () {
+        window.db.settings.update(1, { kioskMode: els.kioskToggle.checked })
+          .then(function () {
+            var enabled = els.kioskToggle.checked;
+            if (enabled) {
+              App.toast(App.t('settings.kiosk_enabled'), 'success');
+              activateKioskMode();
+            } else {
+              App.toast(App.t('settings.kiosk_disabled'), 'success');
+              deactivateKioskMode();
+            }
+          })
+          .catch(function (err) {
+            console.error(err);
+            App.toast(App.t('settings.kiosk_error'), 'error');
+            // revert toggle
+            els.kioskToggle.checked = !els.kioskToggle.checked;
+          });
+      });
+    }
   }
 
   // -----------------------------------------------------------------------
@@ -253,7 +249,8 @@ window.getSettings().then(function (s) {
       var paperWidth = currentSettings.paperWidth || '58';
       els.paperWidthRadios.forEach(function (r) { r.checked = (r.value === paperWidth); });
       els.autoUpdateToggle.checked = App.getAutoUpdateCheck();
-      document.getElementById('settings-current-version').textContent = App.updateConfig.version;
+      var versionEl = document.getElementById('settings-current-version');
+      if (versionEl) versionEl.textContent = App.updateConfig.version;
 
       // v3 — estado do backup automático
       if (els.autoBackupToggle) {
@@ -271,6 +268,16 @@ window.getSettings().then(function (s) {
       els.languageRadios.forEach(function (r) { r.checked = (r.value === language); });
 
       renderErrorLogStatus(); // v1.7
+
+      // v1.12 — branch/store selector
+      if (els.branchSelect) {
+        var currentBranch = currentSettings.branchId || '';
+        els.branchSelect.innerHTML = ''
+          + '<option value=""' + (currentBranch === '' ? ' selected' : '') + '>Loja padrão</option>'
+          + '<option value="loja1"' + (currentBranch === 'loja1' ? ' selected' : '') + '>Loja 1</option>'
+          + '<option value="loja2"' + (currentBranch === 'loja2' ? ' selected' : '') + '>Loja 2</option>'
+          + '<option value="central"' + (currentBranch === 'central' ? ' selected' : '') + '>Central</option>';
+      }
 
       renderPrintersList();
     });
@@ -692,17 +699,97 @@ window.getSettings().then(function (s) {
   // num browser normal e correr dentro do .apk empacotado com Cordova.
   // -----------------------------------------------------------------------
   function onExportBackup() {
+    // Modal para escolher tipo de backup: normal ou criptografado
+    var overlay = document.createElement('div');
+    overlay.className = 'modal-overlay';
+    overlay.innerHTML =
+      '<div class="modal-box">' +
+      '<div class="modal-box-header"><h2 data-i18n="backup.export.title">Exportar Backup</h2>' +
+      '<button type="button" class="icon-btn" data-action="close" aria-label="Fechar">' +
+      '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>' +
+      '</button></div>' +
+      '<p class="card-subtitle" data-i18n="backup.export.desc">Escolha o tipo de backup. O criptografado requer o PIN do administrador para importar.</p>' +
+      '<div class="button-pair" style="flex-direction:column;gap:8px;">' +
+      '<button type="button" class="btn btn-primary btn-block" data-action="normal">' +
+      '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:8px;"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>' +
+      '<span data-i18n="backup.export.normal">Backup Normal (sem criptografia)</span></button>' +
+      '<button type="button" class="btn btn-outline btn-block" data-action="encrypted">' +
+      '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:8px;"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>' +
+      '<span data-i18n="backup.export.encrypted">Backup Criptografado (AES-GCM + PIN)</span></button>' +
+      '</div></div>';
+    document.body.appendChild(overlay);
+    requestAnimationFrame(function () { overlay.classList.add('modal-visible'); });
+    if (window.i18n) window.i18n.translatePage();
+
+    function closeModal() {
+      overlay.classList.remove('modal-visible');
+      setTimeout(function () { overlay.remove(); }, 200);
+    }
+    overlay.querySelector('[data-action="close"]').addEventListener('click', closeModal);
+    overlay.addEventListener('click', function (e) { if (e.target === overlay) closeModal(); });
+
+    overlay.querySelector('[data-action="normal"]').addEventListener('click', function () {
+      closeModal();
+      doExportBackup(false);
+    });
+    overlay.querySelector('[data-action="encrypted"]').addEventListener('click', function () {
+      closeModal();
+      doExportBackup(true);
+    });
+  }
+
+  /** Exporta backup (normal ou criptografado).
+   * @param {boolean} encrypted - Se true, pede PIN e criptografa com AES-GCM
+   */
+  function doExportBackup(encrypted) {
+    if (encrypted) {
+      // Pedir PIN do administrador
+      App.prompt(App.t('backup.export.pin_prompt'), { inputType: 'password', inputMode: 'numeric', placeholder: 'PIN do administrador' })
+        .then(function (pin) {
+          if (!pin || !pin.trim()) {
+            App.toast(App.t('backup.export.pin_required'), 'error');
+            return;
+          }
+          performEncryptedExport(pin.trim());
+        })
+        .catch(function () { /* cancelado */ });
+    } else {
+      performNormalExport();
+    }
+  }
+
+  function performNormalExport() {
     els.exportBackupBtn.disabled = true;
     window.exportBackupWithChecksum().then(function (backup) {
       var json = JSON.stringify(backup, null, 2);
       var filename = 'minipdv-backup-' + App.localDateStamp() + '.json';
       return App.saveOrShareFile(filename, json, 'application/json', 'Backup do Mini-PDV Offline');
     }).then(function () {
-      // v1.4.1 — regista quando o backup saiu do telefone, para o aviso de segurança.
       var sharedAt = new Date().toISOString();
       return window.db.settings.update(1, { lastBackupSharedAt: sharedAt }).then(function () {
         renderBackupShareStatus(sharedAt);
         App.toast(App.t('backup.success'), 'success');
+      });
+    }).catch(function (err) {
+      console.error(err);
+      App.toast(App.tf('backup.error', (err && err.message ? err.message : 'erro desconhecido')), 'error');
+    }).finally(function () {
+      els.exportBackupBtn.disabled = false;
+    });
+  }
+
+  function performEncryptedExport(pin) {
+    els.exportBackupBtn.disabled = true;
+    App.toast(App.t('backup.export.encrypting'), 'info');
+    window.exportEncryptedBackup(pin).then(function (backup) {
+      var json = JSON.stringify(backup, null, 2);
+      var filename = 'minipdv-backup-encrypted-' + App.localDateStamp() + '.json';
+      return App.saveOrShareFile(filename, json, 'application/json', 'Backup Criptografado do Mini-PDV');
+    }).then(function () {
+      var sharedAt = new Date().toISOString();
+      return window.db.settings.update(1, { lastBackupSharedAt: sharedAt }).then(function () {
+        renderBackupShareStatus(sharedAt);
+        App.toast(App.t('backup.export.encrypted_success'), 'success');
       });
     }).catch(function (err) {
       console.error(err);
@@ -733,27 +820,7 @@ window.getSettings().then(function (s) {
         return App.saveFileSilent('backups', preFilename, preJson, 'application/json');
       }).then(function () {
         App.toast(App.t('backup.import.safety_created'), 'info');
-        var reader = new FileReader();
-        reader.onload = function () {
-          var backup;
-          try {
-            backup = JSON.parse(reader.result);
-          } catch (err) {
-            App.toast(App.t('backup.import.invalid_json'), 'error');
-            return;
-          }
-          window.importBackupData(backup).then(function () {
-            App.toast(App.t('backup.import.success'), 'success');
-            setTimeout(function () { window.location.reload(); }, 1200);
-          }).catch(function (err) {
-            console.error(err);
-            App.toast(App.tf('backup.import.error', err.message), 'error');
-          });
-        };
-        reader.onerror = function () {
-          App.toast(App.t('backup.import.read_error'), 'error');
-        };
-        reader.readAsText(file);
+        readAndImportFile(file);
       }).catch(function (err) {
         // Se o backup pre-import falhar, perguntar se quer continuar mesmo assim
         console.warn('Backup pre-import falhou:', err);
@@ -762,39 +829,66 @@ window.getSettings().then(function (s) {
           { dangerous: true, confirmText: 'Continuar sem Backup' }
         ).then(function (proceedAnyway) {
           if (!proceedAnyway) return;
-          var reader = new FileReader();
-          reader.onload = function () {
-            var backup;
-            try {
-              backup = JSON.parse(reader.result);
-            } catch (err) {
-              App.toast(App.t('backup.import.invalid_json'), 'error');
-              return;
-            }
-            window.importBackupData(backup).then(function () {
-              App.toast(App.t('backup.import.success'), 'success');
-              setTimeout(function () { window.location.reload(); }, 1200);
-            }).catch(function (err) {
-              console.error(err);
-              App.toast(App.tf('backup.import.error', err.message), 'error');
-            });
-          };
-          reader.readAsText(file);
+          readAndImportFile(file);
         });
       });
     });
   }
 
+  /** Lê o ficheiro e importa (detecta v1/v2 e pede PIN se criptografado). */
+  function readAndImportFile(file) {
+    var reader = new FileReader();
+    reader.onload = function () {
+      var backup;
+      try {
+        backup = JSON.parse(reader.result);
+      } catch (err) {
+        App.toast(App.t('backup.import.invalid_json'), 'error');
+        return;
+      }
+      // Detectar se é backup criptografado (v2)
+      if (backup.encrypted === true && backup.backupFormatVersion >= 2) {
+        App.prompt(App.t('backup.import.pin_prompt'), { inputType: 'password', inputMode: 'numeric', placeholder: 'PIN do administrador' })
+          .then(function (pin) {
+            if (!pin || !pin.trim()) {
+              App.toast(App.t('backup.import.pin_required'), 'error');
+              return;
+            }
+            doImportWithPin(backup, pin.trim());
+          })
+          .catch(function () { /* cancelado */ });
+      } else {
+        doImportWithPin(backup, null); // backup v1 plano
+      }
+    };
+    reader.onerror = function () {
+      App.toast(App.t('backup.import.read_error'), 'error');
+    };
+    reader.readAsText(file);
+  }
+
+  function doImportWithPin(backup, pin) {
+    window.importBackupData(backup, pin).then(function () {
+      App.toast(App.t('backup.import.success'), 'success');
+      setTimeout(function () { window.location.reload(); }, 1200);
+    }).catch(function (err) {
+      console.error(err);
+      App.toast(App.tf('backup.import.error', err.message), 'error');
+    });
+  }
+
   // -----------------------------------------------------------------------
-  // PIN Recovery (Só admin)
+  // PIN Recovery (Só admin) — Usado por auth.js e login.js
   // -----------------------------------------------------------------------
   function showPinRecoveryModal() {
     if (!window.App || !window.App.state || !window.App.state.currentUser) return;
-    if (window.App.state.currentUser.role !== 'admin') {
+    // v1.12 — Usa Login.isRole para verificar papel
+    if (window.Login && !window.Login.isRole('admin')) {
       App.toast(App.t('settings.admin.only'), 'error');
       return;
     }
 
+    var currentUser = window.App.state.currentUser;
     var overlay = document.createElement('div');
     overlay.className = 'modal-overlay';
     overlay.innerHTML =
@@ -803,6 +897,7 @@ window.getSettings().then(function (s) {
       '<button type="button" class="icon-btn" data-action="close" aria-label="Fechar">✕</button></div>' +
       '<p class="card-subtitle">O PIN de fábrica é "1234". Para segurança, ' +
       'apenas administradores podem redefinir o PIN.</p>' +
+      '<p class="card-subtitle">Redefinindo PIN de: <strong>' + escapeHtml(currentUser.username) + '</strong></p>' +
       '<label class="field-label">Novo PIN (4 a 12 dígitos)</label>' +
       '<input id="pin-recovery-new" type="password" inputmode="numeric" autocomplete="off" maxlength="12" class="input-field">' +
       '<label class="field-label">Confirmar PIN</label>' +
@@ -834,6 +929,10 @@ window.getSettings().then(function (s) {
         hint.textContent = 'PINs não coincidem';
         return false;
       }
+      if (newPin === window.DEFAULT_ADMIN_PIN) {
+        hint.textContent = 'Não pode usar o PIN padrão';
+        return false;
+      }
       hint.textContent = '';
       return true;
     }
@@ -844,7 +943,7 @@ window.getSettings().then(function (s) {
     overlay.querySelector('[data-action="confirm"]').addEventListener('click', function () {
       if (!validate()) return;
       window.Security.hashPin(newInput.value).then(function (hash) {
-        window.db.users.update(window.App.state.currentUser.id, { pinHash: hash })
+        window.db.users.update(currentUser.id, { pinHash: hash })
           .then(function () {
             App.toast(App.t('settings.pin_reset_success'), 'success');
           }).catch(function (err) {
@@ -896,6 +995,9 @@ window.getSettings().then(function (s) {
     });
   };
 
+  // Expor para auth.js / login.js
+  Settings.showPinRecoveryModal = showPinRecoveryModal;
+
   window.Settings = Settings;
 })(window);
 
@@ -904,29 +1006,33 @@ window.getSettings().then(function (s) {
  * Bloqueia a navegação fora do PDV e trava o dispositivo em modo caixa.
  * Só pode ser ativado/desativado por utilizador com papel 'admin'.
  */
+var kioskPreventExitHandler = null;
+var kioskClickHandler = null;
+var kioskOrigPushState = null;
+
 function activateKioskMode() {
   if (!window.App || !window.App.state) return;
   // Marcar kiosk ativo no estado global
   window.App.state.kioskMode = true;
   // Bloquear o botão "Back" do browser/dispositivo
-  var preventKioskExit = function (e) {
+  kioskPreventExitHandler = function (e) {
     e.preventDefault();
     e.returnValue = '';
     return '';
   };
-  window.addEventListener('beforeunload', preventKioskExit, { once: true });
+  window.addEventListener('beforeunload', kioskPreventExitHandler, { once: true });
   // Impedir navegação fora do #pdv rota via pushState
-  var origPushState = History.prototype.pushState;
+  kioskOrigPushState = History.prototype.pushState;
   History.prototype.pushState = function (a, b, c) {
     if (window.location.pathname !== '/#pdv' && (c === undefined || !c.includes('#pdv'))) {
       console.warn('[Kiosk] Navigation blocked:', c);
       if (e) e.preventDefault();
       return;
     }
-    return origPushState.call(this, a, b, c);
+    return kioskOrigPushState.call(this, a, b, c);
   };
   // Bloquear API de abertura de nova janela/aba
-  var clickHandler = function (e) {
+  kioskClickHandler = function (e) {
     var links = e.target.closest('a[target="_blank"]');
     if (links) {
       e.preventDefault();
@@ -934,15 +1040,18 @@ function activateKioskMode() {
       App.toast(App.t('settings.kiosk_no_new_window'), 'info');
     }
   };
-  window.addEventListener('click', clickHandler);
+  window.addEventListener('click', kioskClickHandler);
   App.toast(App.t('settings.kiosk_active'), 'success');
 }
 
 function deactivateKioskMode() {
   if (!window.App || !window.App.state) return;
   window.App.state.kioskMode = false;
-  try { History.prototype.pushState = origPushState; } catch (e) {}
-  window.removeEventListener('beforeunload', preventKioskExit);
-  window.removeEventListener('click', clickHandler);
+  try { History.prototype.pushState = kioskOrigPushState; } catch (e) {}
+  if (kioskPreventExitHandler) window.removeEventListener('beforeunload', kioskPreventExitHandler);
+  if (kioskClickHandler) window.removeEventListener('click', kioskClickHandler);
+  kioskPreventExitHandler = null;
+  kioskClickHandler = null;
+  kioskOrigPushState = null;
   App.toast(App.t('settings.kiosk_inactive'), 'success');
 }

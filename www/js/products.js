@@ -23,21 +23,35 @@
   Products.init = function () {
     cacheEls();
     bindEvents();
-    refresh();
     // v1.10 (F2) — fechar modal de histórico
-    document.getElementById('product-history-close-btn').addEventListener('click', function () {
-      document.getElementById('product-history-modal').classList.add('hidden');
-    });
+    var historyCloseBtn = document.getElementById('product-history-close-btn');
+    if (historyCloseBtn) {
+      historyCloseBtn.addEventListener('click', function () {
+        var modal = document.getElementById('product-history-modal');
+        if (modal) modal.classList.add('hidden');
+      });
+    }
     // v1.11 (Q2) — renomear categoria selecionada
-    document.getElementById('product-rename-category-btn').addEventListener('click', function () {
-      var oldName = els.fieldCategory.value;
-      if (!oldName) { App.toast('Selecione uma categoria para renomear.', 'error'); return; }
-      renameCategory(oldName);
+    var renameCategoryBtn = document.getElementById('product-rename-category-btn');
+    if (renameCategoryBtn) {
+      renameCategoryBtn.addEventListener('click', function () {
+        var oldName = els.fieldCategory ? els.fieldCategory.value : '';
+        if (!oldName) { App.toast(App.t('products.category.select_to_rename'), 'error'); return; }
+        renameCategory(oldName);
+      });
+    }
+    // Retornar promise do refresh para que boot() possa aguardar
+    return refresh().catch(function (err) {
+      console.error('[Products] Erro no init/refresh:', err);
+      App.toast(App.t('products.load_error'), 'error');
     });
   };
 
   Products.onShow = function () {
-    refresh();
+    console.log('[Products] onShow() chamado');
+    refresh().catch(function (err) {
+      console.error('[Products] ERRO no onShow():', err);
+    });
   };
 
   function cacheEls() {
@@ -77,8 +91,8 @@
   }
 
   function bindEvents() {
-    els.searchInput.addEventListener('input', renderList);
-    els.addBtn.addEventListener('click', function () { openModal(null); });
+    if (els.searchInput) els.searchInput.addEventListener('input', renderList);
+    if (els.addBtn) els.addBtn.addEventListener('click', function () { openModal(null); });
     // v4 — alternar o filtro de reposição
     if (els.restockBtn) {
       els.restockBtn.addEventListener('click', function () {
@@ -87,26 +101,26 @@
         renderList();
       });
     }
-    els.modalCloseBtn.addEventListener('click', closeModal);
-    els.modal.addEventListener('click', function (e) { if (e.target === els.modal) closeModal(); });
-    els.form.addEventListener('submit', onSubmitForm);
-    els.fieldGenerateBarcode.addEventListener('click', function () {
+    if (els.modalCloseBtn) els.modalCloseBtn.addEventListener('click', closeModal);
+    if (els.modal) els.modal.addEventListener('click', function (e) { if (e.target === els.modal) closeModal(); });
+    if (els.form) els.form.addEventListener('submit', onSubmitForm);
+    if (els.fieldGenerateBarcode) els.fieldGenerateBarcode.addEventListener('click', function () {
       // v1.5 — geração à prova de colisão (consulta a base antes de preencher)
       window.generateUniqueBarcode().then(function (code) {
-        els.fieldBarcode.value = code;
+        if (els.fieldBarcode) els.fieldBarcode.value = code;
         renderBarcodePreview();
       });
     });
-    els.fieldScanBarcode.addEventListener('click', function () {
+    if (els.fieldScanBarcode) els.fieldScanBarcode.addEventListener('click', function () {
       openProductScanner(function (scannedCode) {
-        els.fieldBarcode.value = scannedCode;
+        if (els.fieldBarcode) els.fieldBarcode.value = scannedCode;
         renderBarcodePreview();
-        App.toast('Código de barras lido com sucesso!', 'success');
+        App.toast(App.t('products.barcode.scanned_success'), 'success');
       });
     });
-    els.fieldBarcode.addEventListener('input', renderBarcodePreview);
-    els.printLabelBtn.addEventListener('click', onPrintLabel);
-    els.modalDeleteBtn.addEventListener('click', onDeleteProduct);
+    if (els.fieldBarcode) els.fieldBarcode.addEventListener('input', renderBarcodePreview);
+    if (els.printLabelBtn) els.printLabelBtn.addEventListener('click', onPrintLabel);
+    if (els.modalDeleteBtn) els.modalDeleteBtn.addEventListener('click', onDeleteProduct);
 
     // Eventos do scanner de produtos
     if (els.scannerCloseBtn) {
@@ -133,7 +147,7 @@
           readBarcodeWithZxing(file, function(scannedCode) {
             els.fieldBarcode.value = scannedCode;
             renderBarcodePreview();
-            App.toast('Código lido com sucesso!', 'success');
+              App.toast(App.t('products.barcode.read_success'), 'success');
           });
         });
         els.scannerFile.value = '';
@@ -142,12 +156,23 @@
   }
 
   function refresh() {
+    console.log('[Products] refresh() iniciado');
     return Promise.all([
       window.db.products.orderBy('name').toArray(),
       window.db.categories.orderBy('name').toArray()
     ]).then(function (results) {
+      console.log('[Products] Dados carregados:', results[0].length, 'produtos,', results[1].length, 'categorias');
       allProducts = results[0];
       allCategories = results[1];
+      renderMetrics();
+      renderCategorySelect();
+      renderList();
+    }).catch(function (err) {
+      console.error('[Products] ERRO no refresh():', err);
+      App.toast(App.t('products.load_error') || 'Erro ao carregar produtos', 'error');
+      // Renderizar estado vazio para não quebrar a UI
+      allProducts = [];
+      allCategories = [];
       renderMetrics();
       renderCategorySelect();
       renderList();
@@ -155,6 +180,10 @@
   }
 
   function renderMetrics() {
+    if (!els.totalCount || !els.alertCount) {
+      console.warn('[Products] Elementos de métricas não encontrados no DOM');
+      return;
+    }
     els.totalCount.textContent = allProducts.length;
     var alerts = allProducts.filter(function (p) { return p.stockQuantity <= (p.minStockThreshold || 0); }).length;
     els.alertCount.textContent = alerts;
@@ -173,7 +202,18 @@
   }
 
   function renderList() {
-    var query = els.searchInput.value.trim().toLowerCase();
+    if (!els.list) {
+      console.warn('[Products] Elemento lista (products-list) não encontrado no DOM');
+      return;
+    }
+    if (!els.emptyState) {
+      console.warn('[Products] Elemento emptyState não encontrado no DOM');
+    }
+    if (!els.searchInput) {
+      console.warn('[Products] Elemento searchInput não encontrado no DOM');
+    }
+
+    var query = els.searchInput ? els.searchInput.value.trim().toLowerCase() : '';
     if (productsPager) productsPager.reset(); // v1.8 — filtro mudou, 1ª página
     var filtered = allProducts.filter(function (p) {
       // v4 — filtro "só reposição": apenas produtos no limiar de stock mínimo.
@@ -182,8 +222,9 @@
       return (p.name + ' ' + (p.barcode || '') + ' ' + p.category).toLowerCase().indexOf(query) !== -1;
     });
 
+    console.log('[Products] renderList:', filtered.length, 'produtos filtrados de', allProducts.length, 'total');
     els.list.innerHTML = '';
-    els.emptyState.classList.toggle('hidden', filtered.length !== 0);
+    if (els.emptyState) els.emptyState.classList.toggle('hidden', filtered.length !== 0);
 
     // v1.8 — render por páginas (botão «Mostrar mais» no fim da lista).
     var renderRows = function (slice) {
@@ -256,7 +297,7 @@
       });
     }).then(refresh).catch(function (err) {
       console.error(err);
-      App.toast('Erro ao ajustar stock.', 'error');
+      App.toast(App.t('products.stock.adjust_error'), 'error');
     });
   }
 
@@ -281,7 +322,7 @@
     },
     function() {
       // Permissão negada
-      App.toast('Permissão da câmara negada. Use o botão de gerar código.', 'error');
+      App.toast(App.t('products.scanner.permission_denied'), 'error');
     }
   );
 }
@@ -307,7 +348,7 @@ function executeProductScanner(onSuccessCallback) {
       },
       function (error) {
         console.error('Erro no Scanner Cordova:', error);
-        App.toast('Erro no scanner nativo. Usando alternativa.', 'error');
+        App.toast(App.t('products.scanner.native_error'), 'error');
         startProductHtml5Scanner(onSuccessCallback);
       },
       {
@@ -383,16 +424,16 @@ function executeProductScanner(onSuccessCallback) {
   function fallbackToZxing(onSuccessCallback) {
     if (typeof window.ZXing !== 'undefined') {
       console.log('✅ Usando ZXing como fallback');
-      App.toast('Selecione uma foto com o código de barras.', 'info');
+      App.toast(App.t('products.scanner.select_photo'), 'info');
       if (els.scannerFile) {
         els.scannerFile.click();
       } else {
-        App.toast('Seletor de arquivos não disponível.', 'error');
+        App.toast(App.t('products.scanner.file_unavailable'), 'error');
       }
       return;
     }
 
-    App.toast('Scanner não disponível. Use o botão de gerar código.', 'error');
+    App.toast(App.t('products.scanner.unavailable'), 'error');
   }
 
   // ================================================================
@@ -401,11 +442,11 @@ function executeProductScanner(onSuccessCallback) {
 
   function readBarcodeWithZxing(file, onSuccessCallback) {
     if (typeof window.ZXing === 'undefined') {
-      App.toast('Biblioteca de leitura não disponível.', 'error');
+      App.toast(App.t('products.scanner.library_unavailable'), 'error');
       return;
     }
 
-    App.toast('A processar imagem...', 'info');
+    App.toast(App.t('products.scanner.processing'), 'info');
 
     var reader = new FileReader();
     reader.onload = function (evt) {
@@ -417,14 +458,14 @@ function executeProductScanner(onSuccessCallback) {
             .then(function (result) {
               var scannedCode = result.getText();
               onSuccessCallback(scannedCode);
-              App.toast('Código lido com sucesso!', 'success');
+            App.toast(App.t('products.barcode.read_success'), 'success');
             })
             .catch(function () {
-              App.toast('Nenhum código reconhecido na imagem.', 'error');
+              App.toast(App.t('products.scanner.no_code_recognized'), 'error');
             });
         } catch (err) {
           console.error('Erro ao processar imagem:', err);
-          App.toast('Erro ao processar imagem.', 'error');
+          App.toast(App.t('products.scanner.image_error'), 'error');
         }
       };
       img.src = evt.target.result;
@@ -438,7 +479,7 @@ function executeProductScanner(onSuccessCallback) {
 
   function toggleFlash() {
     if (!html5QrCode) {
-      App.toast('Scanner não iniciado.', 'error');
+      App.toast(App.t('products.scanner.not_started'), 'error');
       return;
     }
     
@@ -458,7 +499,7 @@ function executeProductScanner(onSuccessCallback) {
       updateFlashButton();
     } catch(e) {
       console.warn('Flash não suportado:', e);
-      App.toast('Lanterna não disponível neste dispositivo.', 'error');
+      App.toast(App.t('products.scanner.flash_unavailable'), 'error');
       scannerFlashOn = false;
       updateFlashButton();
     }
@@ -477,13 +518,13 @@ function executeProductScanner(onSuccessCallback) {
 
   function startHtml5QrScanner(onSuccessCallback) {
     if (!els.scannerModal) {
-      App.toast('Modal do scanner não encontrado.', 'error');
+      App.toast(App.t('products.scanner.modal_not_found'), 'error');
       return;
     }
 
     var regionElement = document.getElementById('product-scanner-region');
     if (!regionElement) {
-      App.toast('Elemento da câmara não encontrado.', 'error');
+      App.toast(App.t('products.scanner.camera_not_found'), 'error');
       return;
     }
 
@@ -573,17 +614,17 @@ function executeProductScanner(onSuccessCallback) {
         console.log('✅ Scanner HTML5 iniciado com sucesso.');
         scannerFlashOn = false;
         updateFlashButton();
-        App.toast('Aponte para o código de barras', 'info');
+        App.toast(App.t('products.scanner.aim_barcode'), 'info');
       }).catch(function (err) {
         console.warn('❌ Câmara ao vivo indisponível:', err);
         closeProductScanner();
-        App.toast('Não foi possível aceder à câmara. Use a galeria.', 'error');
+        App.toast(App.t('products.scanner.camera_unavailable'), 'error');
         if (els.scannerFile) els.scannerFile.click();
       });
     } catch (err) {
       console.error('❌ Erro ao iniciar scanner:', err);
       closeProductScanner();
-      App.toast('Erro ao iniciar scanner. Use a galeria.', 'error');
+      App.toast(App.t('products.scanner.start_error'), 'error');
       if (els.scannerFile) els.scannerFile.click();
     }
   }
@@ -691,10 +732,10 @@ function executeProductScanner(onSuccessCallback) {
     var stock = parseInt(els.fieldStock.value, 10);
     var minStock = parseInt(els.fieldMinStock.value, 10);
 
-    if (!name) { App.toast('Indique o nome do produto.', 'error'); return; }
-    if (!barcode) { App.toast('Indique ou gere um código de barras.', 'error'); return; }
-    if (!category) { App.toast('Selecione ou crie uma categoria.', 'error'); return; }
-    if (isNaN(price) || price < 0) { App.toast('Preço inválido.', 'error'); return; }
+    if (!name) { App.toast(App.t('products.field.name_required'), 'error'); return; }
+    if (!barcode) { App.toast(App.t('products.field.barcode_required'), 'error'); return; }
+    if (!category) { App.toast(App.t('products.field.category_required'), 'error'); return; }
+    if (isNaN(price) || price < 0) { App.toast(App.t('products.field.price_invalid'), 'error'); return; }
     if (isNaN(stock) || stock < 0) stock = 0;
     if (isNaN(minStock) || minStock < 0) minStock = 0;
 
@@ -748,24 +789,24 @@ function executeProductScanner(onSuccessCallback) {
         }
       })
       .then(function (result) {
-        App.toast(result.wasEdit ? 'Produto atualizado.' : 'Produto criado.', 'success');
+        App.toast(result.wasEdit ? App.t('products.updated') : App.t('products.created'), 'success');
         // v1.7 — transparência: se vendas entretanto alteraram o stock, diz
         // ao operador qual o stock real gravado em vez de surpreender depois.
         if (result.wasEdit && result.drifted) {
-          App.toast('Nota: o stock real é ' + result.stock + ' un. (houve movimentos enquanto o formulário estava aberto).', 'info');
+          App.toast(App.tf('products.stock.drift_note', result.stock), 'info');
         }
         closeModal();
         refresh();
       })
       .catch(function (err) {
         if (err && err.message === 'DUPLICATE_BARCODE') {
-          App.toast('Já existe um produto com esse código de barras.', 'error');
+          App.toast(App.t('products.barcode.duplicate'), 'error');
         } else if (err && (err.name === 'ConstraintError' || (err.inner && err.inner.name === 'ConstraintError'))) {
           // v1.7 — corrida no índice único &barcode (verificação fora da tx)
-          App.toast('Já existe um produto com esse código de barras.', 'error');
+          App.toast(App.t('products.barcode.duplicate'), 'error');
         } else {
           console.error(err);
-          App.toast(err && err.message ? err.message : 'Erro ao guardar o produto.', 'error');
+          App.toast(err && err.message ? err.message : App.t('products.save_error'), 'error');
         }
       });
   }
@@ -804,8 +845,8 @@ function executeProductScanner(onSuccessCallback) {
     var name = els.fieldName.value.trim();
     var code = els.fieldBarcode.value.trim();
     var price = App.parseCurrencyInput(els.fieldPrice.value);
-    if (!code) { App.toast('Indique ou gere um código de barras primeiro.', 'error'); return; }
-    if (typeof window.JsBarcode === 'undefined') { App.toast('Biblioteca de código de barras indisponível.', 'error'); return; }
+    if (!code) { App.toast(App.t('products.field.barcode_required'), 'error'); return; }
+    if (typeof window.JsBarcode === 'undefined') { App.toast(App.t('products.barcode.library_unavailable'), 'error'); return; }
     // v4 — pergunta a quantidade de etiquetas antes de imprimir.
     openLabelQtyModal({ name: name || 'Produto', price: price, barcode: code });
   }
@@ -815,7 +856,7 @@ function executeProductScanner(onSuccessCallback) {
   // -----------------------------------------------------------------------
   function openLabelQtyModal(product) {
     if (typeof window.JsBarcode === 'undefined') {
-      App.toast('Biblioteca de código de barras indisponível.', 'error');
+      App.toast(App.t('products.barcode.library_unavailable'), 'error');
       return;
     }
     var overlay = document.createElement('div');
@@ -858,7 +899,7 @@ function executeProductScanner(onSuccessCallback) {
     try {
       window.JsBarcode(canvas, product.barcode, { format: 'CODE128', width: 2, height: 60, fontSize: 14, margin: 8, displayValue: true });
     } catch (err) {
-      App.toast('Não foi possível gerar o código de barras.', 'error');
+      App.toast(App.t('products.label.generate_error'), 'error');
       return;
     }
     var barcodeDataUrl = canvas.toDataURL('image/png');
@@ -869,7 +910,7 @@ function executeProductScanner(onSuccessCallback) {
         ? window.db.printers.get(settings.defaultPrinterId)
         : Promise.resolve(null);
       return printerPromise.then(function (printer) {
-        App.toast('A imprimir ' + count + ' etiqueta' + (count > 1 ? 's' : '') + (printer ? ' em ' + printer.name : ' (sistema)') + '…', 'info');
+        App.toast(App.tf('products.label.printing', count, count > 1 ? 's' : '', printer ? ' ' + printer.name : ' (sistema)'), 'info');
         // v1.7 — a fila da impressora serializa os trabalhos; aqui contamos
         // sucesso/falha por etiqueta: antes, se a k.ª falhasse, abortávamos
         // sem dizer quantas saíram e a loja não sabia o que refazer.
@@ -885,18 +926,15 @@ function executeProductScanner(onSuccessCallback) {
         }
         return Promise.all(jobs).then(function () {
           if (failed > 0) {
-            var msg = sent > 0
-              ? sent + ' de ' + count + ' etiquetas impressas. ' + failed + ' falharam — verifique a impressora e repita.'
-              : 'Nenhuma etiqueta saiu — verifique a impressora.';
-            App.toast(msg, sent > 0 ? 'info' : 'error');
+            App.toast(sent > 0 ? App.tf('products.label.partial_success', sent, count, failed) : App.t('products.label.none_printed'), sent > 0 ? 'info' : 'error');
             return;
           }
-          App.toast(count + ' etiqueta' + (count > 1 ? 's enviadas' : ' enviada') + ' para impressão.', 'success');
+          App.toast(App.tf('products.label.sent', count, count > 1 ? 's' : '', count > 1 ? '' : ''), 'success');
         });
       });
     }).catch(function (err) {
       console.error(err);
-      App.toast('Falha ao imprimir etiquetas.', 'error');
+      App.toast(App.t('products.label.print_error'), 'error');
     });
   }
 
@@ -909,18 +947,18 @@ function executeProductScanner(onSuccessCallback) {
 
   function onDeleteProduct() {
     if (!editingProductId) return;
-    App.confirm('Eliminar este produto? Esta ação não pode ser desfeita.', { dangerous: true, confirmText: 'Eliminar' })
+    App.confirm(App.t('products.delete.confirm'), { dangerous: true, confirmText: 'Eliminar' })
       .then(function (ok) {
         if (!ok) return;
         return window.db.products.delete(editingProductId).then(function () {
-          App.toast('Produto eliminado.', 'success');
+          App.toast(App.t('products.delete.success'), 'success');
           closeModal();
           refresh();
         });
       })
       .catch(function (err) {
         console.error(err);
-        App.toast('Erro ao eliminar produto.', 'error');
+        App.toast(App.t('products.delete.error'), 'error');
       });
   }
 
@@ -967,7 +1005,7 @@ function executeProductScanner(onSuccessCallback) {
       })
       .catch(function (err) {
         console.error(err);
-        App.toast('Erro ao carregar histórico.', 'error');
+        App.toast(App.t('products.history.load_error'), 'error');
         modal.classList.add('hidden');
       });
   }
@@ -988,11 +1026,11 @@ function executeProductScanner(onSuccessCallback) {
     var raw = window.prompt('Renomear categoria "' + oldName + '" para:', oldName);
     if (raw === null) return;
     var newName = raw.trim();
-    if (!newName) { App.toast('Nome não pode ficar vazio.', 'error'); return; }
+    if (!newName) { App.toast(App.t('products.category.name_empty'), 'error'); return; }
     if (newName === oldName) return;
     // Verifica duplicado
     var exists = allCategories.some(function (c) { return c.name === newName; });
-    if (exists) { App.toast('Já existe uma categoria com esse nome.', 'error'); return; }
+    if (exists) { App.toast(App.t('products.category.duplicate'), 'error'); return; }
     // Conta produtos afetados antes de agir
     var affected = allProducts.filter(function (p) { return p.category === oldName; }).length;
     if (affected === 0) {
@@ -1001,8 +1039,8 @@ function executeProductScanner(onSuccessCallback) {
       return;
     }
     App.confirm(
-      'Renomear "' + oldName + '" para "' + newName + '"?\n' + affected + ' produto(s) serão atualizados.',
-      { confirmText: 'Renomear' }
+      App.tf('products.category.rename_confirm', oldName, newName, affected),
+      { confirmText: App.t('products.category.rename_btn') }
     ).then(function (ok) {
       if (!ok) return;
       window.db.transaction('rw', window.db.categories, window.db.products, function () {
@@ -1011,7 +1049,7 @@ function executeProductScanner(onSuccessCallback) {
         });
       }).then(refresh).catch(function (err) {
         console.error(err);
-        App.toast('Erro ao renomear categoria.', 'error');
+        App.toast(App.t('products.category.rename_error'), 'error');
       });
     });
   }
