@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="format-detection" content="telephone=no">
-<!-- v1.5 — CSP endurecida: sem 'unsafe-inline' em scripts (não há scripts inline), rede limitada ao manifesto OTA e tiles OSM -->
+<!-- CSP: sem 'unsafe-inline' (scripts movidos para módulos), rede limitada ao manifesto OTA e tiles OSM -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob: gap:; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: content:; connect-src 'self' https://telsioisidoro786-crypton.github.io https://tile.openstreetmap.org;"><link rel="icon" type="image/png" href="img/icon.png">
 <link rel="apple-touch-icon" href="img/icon.png">
 <link rel="manifest" href="manifest.json">
@@ -19,40 +19,94 @@
 </head>
 <body class="app-body">
 
-  <div id="app-splash-screen" class="splash-screen">
-  <div class="splash-content">
-    <div class="splash-logo-wrapper">
-      <div class="splash-pulse"></div>
-      
-      <img src="img/logo.png" alt="NexFatura" class="splash-logo">
-      
-      <div class="splash-spinner"></div>
-    </div>
-    
-    <div class="splash-brand-name">NexFatura</div>
-    <div class="splash-loader-bar">
-      <div class="splash-loader-progress"></div>
-    </div>
+<!-- Global Error Display (development only) -->
+<div id="error-display" style="display:none; position:fixed; top:10px; left:10px; right:10px; max-height:50vh; overflow:auto; background:#1a1a2e; color:#ff6b6b; padding:15px; border-radius:8px; z-index:99999; font-family:monospace; font-size:12px; border:2px solid #ff6b6b; box-shadow:0 4px 20px rgba(0,0,0,0.5);">
+  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+    <strong>⚠️ JavaScript Error</strong>
+    <button onclick="document.getElementById('error-display').style.display='none'" style="background:none; border:none; color:#ff6b6b; font-size:18px; cursor:pointer;">✕</button>
   </div>
+  <pre id="error-content" style="margin:0; white-space:pre-wrap; word-break:break-all;"></pre>
 </div>
 
+<!-- Loading Indicator -->
+<div id="app-loading" style="position:fixed; top:0; left:0; width:100%; height:100%; background:#0f172a; display:flex; align-items:center; justify-content:center; z-index:99998; flex-direction:column; color:white; font-family:system-ui; gap:15px;">
+  <div style="width:50px; height:50px; border:3px solid rgba(123,47,247,0.3); border-top-color:#7B2FF7; border-radius:50%; animation:spin 1s linear infinite;"></div>
+  <div style="font-size:18px; font-weight:600;">NexFatura</div>
+  <div style="font-size:13px; color:#94a3b8;" id="loading-status">A carregar...</div>
+  <style>@keyframes spin { to { transform: rotate(360deg); } }</style>
+</div>
 
-<!-- ===================== v3: ECRÃ DE BLOQUEIO (LOGIN POR PIN) ===================== -->
-  <div id="auth-lock" class="modal-overlay auth-lock hidden">
-    <div class="lock-box">
-      <img src="img/logo.png" alt="NexFatura" class="lock-logo">
-      <h2 class="lock-title">NexFatura</h2>
-      <p class="lock-subtitle" data-i18n="auth.subtitle">Selecione o utilizador e indique o PIN</p>
+<!-- ===================== TELA DE LOGIN ESTRUTURADA v1.12 ===================== -->
+  <div id="login-screen" class="login-screen hidden" style="display: none;">
+    <div id="login-content" class="login-content">
+      <!-- Branding -->
+      <div class="login-brand">
+        <img id="login-logo" src="img/logo.png" alt="NexFatura" class="login-logo">
+        <h1 class="login-title">NexFatura</h1>
+        <p class="login-subtitle">Ponto de Venda Offline</p>
+        <span id="login-version" class="login-version"></span>
+      </div>
 
-      <select id="lock-user-select" class="input-field select-field"></select>
+      <!-- ETAPA 1: Seleção de Papel -->
+      <div id="login-role-section" class="login-section">
+        <h2 id="login-role-title" class="login-section-title">Como você quer entrar?</h2>
+        <p id="login-role-subtitle" class="login-section-subtitle">Selecione seu perfil de acesso</p>
+        <div id="login-role-cards" class="role-cards" role="listbox" aria-label="Perfis de acesso">
+          <!-- Cards inseridos dinamicamente por login.js -->
+        </div>
+      </div>
 
-      <input id="lock-pin-input" type="password" inputmode="numeric" autocomplete="off"
-             maxlength="6" placeholder="PIN" class="input-field lock-pin-input" data-i18n="auth.pin">
+      <!-- ETAPA 2: Seleção de Usuário -->
+      <div id="login-user-section" class="login-section hidden">
+        <div class="login-section-header">
+          <button id="login-user-back" type="button" class="btn btn-ghost btn-icon" aria-label="Voltar">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="19" y1="12" x2="5" y2="12"/>
+              <polyline points="12 19 5 12 12 5"/>
+            </svg>
+          </button>
+          <div>
+            <h2 id="login-user-title" class="login-section-title">Usuários</h2>
+            <p id="login-user-subtitle" class="login-section-subtitle">Selecione seu usuário</p>
+          </div>
+        </div>
+        <div id="login-user-list" class="user-list" role="listbox" aria-label="Lista de usuários">
+          <!-- Itens inseridos dinamicamente por login.js -->
+        </div>
+      </div>
 
-      <p id="lock-error" class="lock-error hidden"></p>
-      <p id="lock-hint" class="card-subtitle hidden"></p>
+      <!-- ETAPA 3: PIN -->
+      <div id="login-pin-section" class="login-section hidden">
+        <div class="login-section-header">
+          <button id="login-pin-back" type="button" class="btn btn-ghost btn-icon" aria-label="Voltar">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="19" y1="12" x2="5" y2="12"/>
+              <polyline points="12 19 5 12 12 5"/>
+            </svg>
+          </button>
+          <div>
+            <h2 class="login-section-title">Digite seu PIN</h2>
+            <div class="pin-user-info">
+              <span id="login-pin-username" class="pin-username">Usuário</span>
+              <span id="login-pin-role-badge" class="pin-role-badge">Papel</span>
+            </div>
+          </div>
+        </div>
+        <div class="pin-form">
+          <p id="login-pin-hint" class="pin-hint hidden"></p>
+          <input id="login-pin-input" type="password" inputmode="numeric" autocomplete="off"
+                 maxlength="12" placeholder="PIN" class="input-field pin-input" aria-label="PIN">
+          <p id="login-pin-error" class="pin-error hidden"></p>
+          <button id="login-pin-submit" type="button" class="btn btn-primary btn-block btn-lg pin-submit">Entrar</button>
+          <button id="login-pin-forgot" type="button" class="btn btn-ghost btn-block pin-forgot">Esqueci o PIN</button>
+        </div>
+      </div>
+    </div>
 
-      <button id="lock-login-btn" type="button" class="btn btn-primary btn-block btn-lg" data-i18n="auth.login">Entrar</button>
+    <!-- Loading Overlay -->
+    <div id="login-loading-overlay" class="loading-overlay hidden">
+      <div class="loading-spinner"></div>
+      <p id="login-loading-text" class="loading-text">A autenticar...</p>
     </div>
   </div>
 
@@ -170,7 +224,7 @@
       <div id="pdv-category-chips" class="chip-row"></div>
 
       <div id="pdv-product-grid" class="product-grid"></div>
-      <p id="pdv-empty-state" class="empty-hint hidden" data-i18n="pdv.empty">Nenhum produto encontrado.</p>
+      <p id="pdv-empty-state" class="empty-hint" data-i18n="pdv.empty">Nenhum produto encontrado.</p>
 
       <div id="pdv-cart-bar" class="cart-bar hidden">
         <div class="cart-bar-info">
@@ -705,7 +759,7 @@
         <button id="settings-clear-errorlog-btn" type="button" class="btn btn-ghost btn-block" data-i18n="settings.diagnostics.clear">Limpar registo de erros</button>
       </div>
 
-  <!-- ===================== v3: GESTÃO DE UTILIZADORES (SÓ ADMIN) ===================== -->
+  <!-- ===================== GESTÃO DE UTILIZADORES (SÓ ADMIN) ===================== -->
   <div class="card hidden" id="settings-users-card">
     <div class="settings-printers-header">
       <h2 class="card-title" data-i18n="settings.users.title">Utilizadores e PINs</h2>
@@ -1237,34 +1291,17 @@
   <div id="toast-container" class="toast-container"></div>
 
   <!-- ===================== SCRIPTS ===================== -->
+<!-- ===================== SCRIPTS ===================== -->
   <script src="cordova.js"></script>
+  <!-- Vendor libraries (não bundled - cache separado) -->
   <script src="js/vendor/dexie.min.js"></script>
   <script src="js/vendor/zxing.min.js"></script>
-<script src="js/JsBarcode.all.min.js"></script>
-<!-- v1.9 (Sprint 6) — html5-qrcode.min.js REMOVIDO: peso morto de 375 KB,
-     ninguém referenciava Html5Qrcode (o scanner do PDV usa zxing.min.js). -->
-  <script src="js/db.js"></script>
-  <script src="js/print-queue.js"></script>
-  <script src="js/printer.js"></script>
-  <script src="js/crash-reporter.js"></script>
-  <script src="js/app.js"></script>
-  <script src="js/pdv-core.js"></script>
-  <script src="js/pdv.js"></script>
-  <script src="js/products.js"></script>
-  <script src="js/register.js"></script>
-  <script src="js/customers.js"></script>
-  <!-- v4 — Compras e Fornecedores -->
-  <script src="js/purchases.js"></script>
-  <!-- v5 — Entregas (domicílio) -->
-  <script src="lib/leaflet/leaflet.js"></script>
+  <script src="js/JsBarcode.all.min.js"></script>
+  <!-- Offline Map (carregado separadamente para evitar tree-shaking do Rollup) -->
   <script src="js/offline-map.js"></script>
-  <script src="js/deliveries.js"></script>
-  <!-- v6 — Exportação em PDF (gerador próprio, sem bibliotecas) -->
-  <script src="js/pdf.js"></script>
-  <script src="js/reports.js"></script>
-<script src="js/settings.js"></script>
-<script src="js/security.js"></script>
-<script src="js/i18n.js"></script>
-<script src="js/auth.js"></script>
+  <!-- App Bundle (tudo em um arquivo) -->
+  <script src="dist/app.bundle.js"></script>
+  <!-- Leaflet (carregado sob demanda via import dinâmico em offline-map.js) -->
+  <!-- <script src="lib/leaflet/leaflet.js"></script> -->
 </body>
 </html>

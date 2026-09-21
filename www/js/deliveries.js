@@ -38,11 +38,18 @@
   Deliveries.init = function () {
     cacheEls();
     bindEvents();
-    refresh();
+    // Retornar promise do refresh para que boot() possa aguardar
+    return refresh().catch(function (err) {
+      console.error('[Deliveries] Erro no init/refresh:', err);
+      App.toast(App.t('deliveries.load_error'), 'error');
+    });
   };
 
   Deliveries.onShow = function () {
-    refresh();
+    console.log('[Deliveries] onShow() chamado');
+    refresh().catch(function (err) {
+      console.error('[Deliveries] ERRO no onShow():', err);
+    });
   };
 
   function cacheEls() {
@@ -64,11 +71,11 @@
       currentSearch = els.searchInput.value.trim().toLowerCase();
       renderList();
     });
-    els.statusFilter.addEventListener('change', function () {
+    if (els.statusFilter) els.statusFilter.addEventListener('change', function () {
       currentStatus = els.statusFilter.value;
       renderList();
     });
-    els.addBtn.addEventListener('click', function () { openFormModal(null); });
+    if (els.addBtn) els.addBtn.addEventListener('click', function () { openFormModal(null); });
   }
 
   // -----------------------------------------------------------------------
@@ -106,34 +113,40 @@
   }
 
   function ensureMap() {
-    if (!els.mapEl || !window.OfflineMap) return null;
-    if (!mapInst) mapInst = window.OfflineMap.create(els.mapEl);
-    return mapInst;
+    if (!els.mapEl) return null;
+    if (!mapInst) {
+      return window.OfflineMap.create(els.mapEl).then(function (inst) {
+        mapInst = inst;
+        return inst;
+      });
+    }
+    return Promise.resolve(mapInst);
   }
 
   function renderMap() {
-    var inst = ensureMap();
-    if (!inst) return;
+    ensureMap().then(function (inst) {
+      if (!inst) return;
 
-    inst.clearPins();
-    var withCoords = 0;
+      inst.clearPins();
+      var withCoords = 0;
 
-    allDeliveries.forEach(function (d) {
-      var c = coordsFor(d);
-      if (!c) return;
-      withCoords += 1;
-      inst.addPin(c.lat, c.lng, d.status,
-        '#' + d.id + ' · ' + (d.customerName || 'Cliente'),
-        function () { openDetailModal(d); });
+      allDeliveries.forEach(function (d) {
+        var c = coordsFor(d);
+        if (!c) return;
+        withCoords += 1;
+        inst.addPin(c.lat, c.lng, d.status,
+          '#' + d.id + ' · ' + (d.customerName || 'Cliente'),
+          function () { openDetailModal(d); });
+      });
+
+      els.mapEmpty.classList.toggle('hidden', withCoords !== 0);
+      els.mapEl.classList.toggle('hidden', withCoords === 0);
+
+      if (withCoords > 0) {
+        inst.fitToPins();
+      }
+      inst.invalidateSize();
     });
-
-    els.mapEmpty.classList.toggle('hidden', withCoords !== 0);
-    els.mapEl.classList.toggle('hidden', withCoords === 0);
-
-    if (withCoords > 0) {
-      inst.fitToPins();
-    }
-    inst.invalidateSize();
   }
 
   Deliveries.refresh = refresh;
@@ -166,8 +179,11 @@
           finish({ ok: false, error: 'Geolocalização indisponível neste aparelho.' });
           return;
         }
+        // Solicita posição com alta precisão; o navegador/nativo tem timeout próprio.
+        // Não adicionamos timeout extra aqui para evitar corrida com o setTimeout abaixo.
         navigator.geolocation.getCurrentPosition(
           function (pos) {
+            // Cancela o safeguard timeout caso a posição seja obtida antes.
             finish({
               ok: true,
               lat: pos.coords.latitude,
@@ -176,22 +192,42 @@
             });
           },
           function (err) {
+            // Erro do geolocation (negado, indisponível, timeout nativo etc.)
             finish({ ok: false, error: (err && err.message) ? err.message : 'Não foi possível obter a localização.' });
           },
-          { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
+          { enableHighAccuracy: true, maximumAge: 0 }
+          // Note: sem timeout explicitos aqui — o setTimeout abaixo é o único salvaguarda
         );
-        // Salvaguarda: não deixar o motorista à espera mais de 15 s.
-        setTimeout(function () {
-          finish({ ok: false, error: 'Tempo esgotado ao obter a localização.' });
-        }, 15000);
       }
+
+      // Salvaguarda máxima: 15 segundos totais desde o início da requisição.
+      // Se o geolocation demorar mais que isto, o motorista deve tentar novamente.
+      var positionTimeout = setTimeout(function () {
+        if (!done) {
+          done = true;
+          finish({ ok: false, error: 'Tempo esgotado ao obter a localização.' });
+        }
+      }, 15000);
 
       // Android 6+: pedir permissão em tempo de execução (plugin já instalado).
       var perms = (window.cordova && window.cordova.plugins && window.cordova.plugins.permissions)
         ? window.cordova.plugins.permissions : null;
       if (perms && perms.ACCESS_FINE_LOCATION !== undefined) {
-        perms.requestPermission(perms.ACCESS_FINE_LOCATION, read, read);
+        perms.requestPermission(perms.ACCESS_FINE_LOCATION, function (granted) {
+          // After permission request, attempt to read location
+          // O setTimeout acima ainda vigora — se o usuário concedeu permissão,
+          // o geolocation pode ainda conseguir a posição dentro do timeout restante.
+          read();
+        }, function () {
+          // Permissão negada
+          if (!done) {
+            done = true;
+            finish({ ok: false, error: 'Permissão da geolocalização negada.' });
+          }
+          clearTimeout(positionTimeout);
+        });
       } else {
+        // Sem plugin de permissões (browser/PC) — tenta ler diretamente
         read();
       }
     });
@@ -290,7 +326,7 @@
   function notifyWhatsApp(d) {
     var digits = phoneForWhatsApp(d.customerPhone);
     if (!digits) {
-      App.toast('Cliente sem telefone válido para WhatsApp.', 'error');
+      App.toast(App.t('deliveries.no_phone'), 'error');
       return;
     }
     window.getSettings().then(function (s) {
@@ -469,7 +505,7 @@
         if (res.ok) {
           refLat = res.lat; refLng = res.lng;
           updateRefStatus();
-          App.toast('Localização de referência capturada.', 'success');
+          App.toast(App.t('deliveries.gps.captured'), 'success');
         } else {
           refStatusEl.textContent = '';
           App.toast('GPS: ' + res.error, 'error');
@@ -534,7 +570,7 @@
         refLng: refLng
       };
       if (!payload.customerName || !payload.customerPhone || !payload.address || !payload.itemsText) {
-        App.toast('Preencha nome, telefone, endereço e artigos.', 'error');
+        App.toast(App.t('deliveries.fill_required'), 'error');
         return;
       }
 
@@ -562,31 +598,31 @@
         chain = window.db.deliveries.update(delivery.id, payload);
       }
       chain.then(function () {
-        App.toast(isNew ? 'Entrega registada.' : 'Entrega atualizada.', 'success');
+        App.toast(isNew ? App.t('deliveries.saved') : App.t('deliveries.updated'), 'success');
         modal.close();
         refresh();
       }).catch(function (err) {
         console.error(err);
-        App.toast('Erro ao guardar a entrega.', 'error');
+        App.toast(App.t('deliveries.save_error'), 'error');
       });
     });
 
     var deleteBtn = modal.root.querySelector('#delivery-form-delete-btn');
     if (deleteBtn) {
       deleteBtn.addEventListener('click', function () {
-        App.confirm('Eliminar a encomenda #' + delivery.id + '? Esta ação não pode ser desfeita.',
+        App.confirm(App.tf('deliveries.delete.confirm', delivery.id),
           { dangerous: true, confirmText: 'Eliminar' })
           .then(function (ok) {
             if (!ok) return;
             window.db.deliveries.delete(delivery.id).then(function () {
-              App.toast('Encomenda eliminada.', 'success');
+              App.toast(App.t('deliveries.deleted'), 'success');
               modal.close();
               refresh();
             }).catch(function (err) {
               // v1.7.1 (Sprint 3) — eliminação falhada deixava o modal aberto
               // sem explicação nenhuma.
               console.error(err);
-              App.toast('Erro ao eliminar a encomenda. Tente novamente.', 'error');
+              App.toast(App.t('deliveries.delete_error'), 'error');
             });
           });
       });
@@ -623,7 +659,7 @@
       e.preventDefault();
       var reason = modal.root.querySelector('#delivery-fail-reason').value.trim();
       if (!reason) {
-        App.toast('Indique o motivo da falha.', 'error');
+        App.toast(App.t('deliveries.fail_reason_required'), 'error');
         return;
       }
       window.db.deliveries.update(d.id, {
@@ -632,7 +668,7 @@
         failedAt: new Date().toISOString(),
         updatedAt: new Date().toISOString()
       }).then(function () {
-        App.toast('Entrega marcada como falhada.', 'success');
+        App.toast(App.t('deliveries.marked_failed'), 'success');
         modal.close();
         refresh();
         if (detailModal) detailModal.close();
@@ -640,7 +676,7 @@
         // v1.7.1 (Sprint 3) — sem isto, falha de gravação morria em silêncio
         // com o modal preso; agora avisa e mantém aberto para repetir.
         console.error(err);
-        App.toast('Erro ao marcar como falhada. Tente novamente.', 'error');
+        App.toast(App.t('deliveries.mark_failed_error'), 'error');
       });
     });
   }
@@ -717,20 +753,21 @@
     document.body.appendChild(ov);
     requestAnimationFrame(function () { ov.classList.add('visible'); });
 
-    var inst = window.OfflineMap.create(ov.querySelector('.map-fullscreen-canvas'));
-    inst.addPin(c.lat, c.lng, d.status,
-      '#' + d.id + ' · ' + (d.customerName || 'Cliente'), null);
-    inst.focus(c.lat, c.lng, 16);
-    setTimeout(function () { inst.invalidateSize(); }, 150);
+    window.OfflineMap.create(ov.querySelector('.map-fullscreen-canvas')).then(function (inst) {
+      inst.addPin(c.lat, c.lng, d.status,
+        '#' + d.id + ' · ' + (d.customerName || 'Cliente'), null);
+      inst.focus(c.lat, c.lng, 16);
+      setTimeout(function () { inst.invalidateSize(); }, 150);
 
-    function close() {
-      ov.classList.remove('visible');
-      setTimeout(function () {
-        try { inst.destroy(); } catch (e) { /* mapa já removido */ }
-        ov.remove();
-      }, 200);
-    }
-    ov.querySelector('[data-action="close"]').addEventListener('click', close);
+      function close() {
+        ov.classList.remove('visible');
+        setTimeout(function () {
+          try { inst.destroy(); } catch (e) { /* mapa já removido */ }
+          ov.remove();
+        }, 200);
+      }
+      ov.querySelector('[data-action="close"]').addEventListener('click', close);
+    });
   }
 
   // -----------------------------------------------------------------------
@@ -882,7 +919,7 @@
       submitting = true;
       confirmBtn.disabled = true;
       if (!gpsResult || !gpsResult.ok) {
-        App.confirm('A localização GPS não foi capturada. Confirmar a entrega mesmo assim?', {})
+        App.confirm(App.t('deliveries.gps.not_captured_confirm'), {})
           .then(function (ok) {
             if (ok) { finalize(null); return; }
             submitting = false; // cancelou o aviso de GPS — volta a permitir
@@ -910,10 +947,10 @@
         // v1.8.1 (B1) — devolve o botão ao utilizador para poder repetir.
         if (confirmBtn && confirmBtn.isConnected) { confirmBtn.disabled = false; }
         submitting = false;
-        App.toast('Erro ao guardar a confirmação.', 'error');
+        App.toast(App.t('deliveries.confirm.save_error'), 'error');
       }
       function done(msg, kind) {
-        App.toast(msg || 'Entrega confirmada. Bom trabalho!', kind || 'success');
+        App.toast(msg || App.t('deliveries.confirmed'), kind || 'success');
         modal.close();
         refresh();
         if (detailModal) { detailModal.close(); detailModal = null; }
@@ -928,7 +965,7 @@
         return;
       }
       App.confirm(
-        'Cobrança na entrega (COD): o cliente pagou os ' + App.formatKz(d.codAmount) + ' desta encomenda?',
+        App.tf('deliveries.cod.confirm', App.formatKz(d.codAmount)),
         { confirmText: 'Sim, recebeu' }
       ).then(function (paid) {
         if (!paid) {
@@ -936,21 +973,21 @@
           // visível no detalhe para regularização posterior (sem silêncio).
           window.db.deliveries.update(d.id, Object.assign({ updatedAt: iso }, deliveryPatch))
             .then(function () {
-              done('Entrega confirmada SEM cobrança do COD — registe-a no detalhe da entrega.', 'info');
+              done(App.t('deliveries.cod.confirmed_no_charge'), 'info');
             })
             .catch(fail);
           return;
         }
         registerCodCollection(d, deliveryPatch).then(function (codStatus) {
           if (codStatus === 'collected') {
-            done('Entrega confirmada e ' + App.formatKz(d.codAmount) + ' somados ao caixa.');
+            done(App.tf('deliveries.cod.confirmed_added', App.formatKz(d.codAmount)));
           } else {
-            done('Entrega confirmada. Caixa fechado — ' + App.formatKz(d.codAmount) + ' POR RECONCILIAR no Caixa.', 'warning');
+            done(App.tf('deliveries.cod.confirmed_pending', App.formatKz(d.codAmount)), 'warning');
           }
         }).catch(function (err) {
           // v1.8.1 (B1) — a tx recusou porque outra execução já cobriu o COD.
           if (err && err.message === 'COD_ALREADY_SETTLED') {
-            done('A cobrança deste COD já tinha sido registada.', 'info');
+            done(App.t('deliveries.cod.already_settled'), 'info');
             return;
           }
           fail(err);
@@ -1038,14 +1075,14 @@
     if (enrouteBtn) {
       enrouteBtn.addEventListener('click', function () {
         transition(d, 'enroute').then(function () {
-          App.toast('Entrega saiu para rota.', 'success');
+          App.toast(App.t('deliveries.on_route'), 'success');
           detailModal.close();
           detailModal = null;
           refresh();
         }).catch(function (err) {
           // v1.7.1 (Sprint 3) — falha na transição ficava sem feedback nenhum.
           console.error(err);
-          App.toast('Erro ao colocar em rota. Tente novamente.', 'error');
+          App.toast(App.t('deliveries.route_error'), 'error');
         });
       });
     }
@@ -1075,7 +1112,7 @@
         codWorking = true;
         codBtn.disabled = true;
         App.confirm(
-          'Confirmar a cobrança de ' + App.formatKz(d.codAmount) + ' ao cliente ' + d.customerName + '?',
+          App.tf('deliveries.cod.confirm_charge', App.formatKz(d.codAmount), d.customerName),
           { confirmText: 'Cobrar' }
         ).then(function (ok) {
           if (!ok) {
@@ -1085,22 +1122,22 @@
           }
           registerCodCollection(d).then(function (codStatus) {
             if (codStatus === 'collected') {
-              App.toast('COD de ' + App.formatKz(d.codAmount) + ' somado ao caixa.', 'success');
+              App.toast(App.tf('deliveries.cod.added', App.formatKz(d.codAmount)), 'success');
             } else {
-              App.toast('Caixa fechado — COD marcado POR RECONCILIAR.', 'warning');
+              App.toast(App.t('deliveries.cod.pending'), 'warning');
             }
             if (detailModal) { detailModal.close(); detailModal = null; }
             refresh();
           }).catch(function (err) {
             if (err && err.message === 'COD_ALREADY_SETTLED') {
               // v1.8.1 — outra execução já registou; não é erro, é info.
-              App.toast('Esta cobrança já estava registada.', 'info');
+              App.toast(App.t('deliveries.cod.already_registered'), 'info');
               if (detailModal) { detailModal.close(); detailModal = null; }
               refresh();
               return;
             }
             console.error(err);
-            App.toast('Erro ao registar a cobrança. Tente novamente.', 'error');
+            App.toast(App.t('deliveries.cod.error'), 'error');
             codWorking = false;
             if (codBtn.isConnected) codBtn.disabled = false;
           });

@@ -1,43 +1,79 @@
 /**
- * auth.js — NexFatura (Mini-PDV Offline)
- * Controlo de acesso por PIN com perfis Administrador / Caixista.
- * Ecrã de bloqueio no arranque, botão de bloqueio no cabeçalho, restrição
- * de vistas por perfil e gestão de utilizadores em Definições (só admin).
- * Todas as ações sensíveis (sangrias, cancelamentos, movimentos) ficam
- * auditadas com o nome do operador nas respetivas tabelas.
+ * auth.js �?" NexFatura v1.12
+ * Gestão de Sessão e Controle de Acesso por Papel (RBAC)
+ *
+ * Papéis:
+ *   - admin:      Acesso total (settings, usuários, backup, multi-loja, auditoria)
+ *   - lojista:    Gestão da loja (produtos, caixa, clientes, compras, relatórios, entregas)
+ *   - caixista:   Frente de caixa (PDV, clientes, entregas)
+ *
+ * Responsabilidades:
+ *   - Validação de permissões (Auth.canAccess)
+ *   - Aplicação de UI por papel (Auth.applyRoleUI)
+ *   - Lock screen (bloqueio de sessão ativa)
+ *   - Logout / troca de usuário
+ *   - Gestão de usuários em Settings (apenas admin)
+ *
+ * A tela de LOGIN inicial é gerenciada por login.js.
+ * Este módulo cuida do BLOQUEIO (lock screen) quando app já está logado.
  */
 (function (window) {
   'use strict';
 
   var Auth = {};
   var els = {};
+  var lockScreenShown = false;
 
   // -----------------------------------------------------------------------
-  // Estado
+  // Estado e Helpers
   // -----------------------------------------------------------------------
   function getUser() { return window.App ? window.App.state.currentUser : null; }
   function isLogged() { return !!getUser(); }
-  /** v6 — Normaliza o papel para comparações seguras. Falha fechada:
-   *  só 'admin'/'administrador' (qualquer capitalização) é administrador;
-   *  valores legados/desconhecidos ('caixa', 'caixista', null…) ficam
-   *  sempre com permissões de caixista. */
+
+  /** Normaliza papel: admin | lojista | caixista (fallback seguro) */
   function normalizeRole(role) {
     var r = String(role || '').toLowerCase().trim();
-    return (r === 'admin' || r === 'administrador') ? 'admin' : 'cashier';
+    if (r === 'admin' || r === 'administrador') return 'admin';
+    if (r === 'lojista' || r === 'gestor' || r === 'gerente') return 'lojista';
+    return 'caixista';
   }
-  function isAdmin() { return isLogged() && normalizeRole(getUser().role) === 'admin'; }
 
-  /** Vistas permitidas por perfil. Caixista opera a frente de caixa, clientes
-   *  e entregas (v5). 'purchases' (Compras) e Definições ficam só no admin. */
+  function getCurrentRole() {
+    var u = getUser();
+    return u ? normalizeRole(u.role) : null;
+  }
+
+  function isAdmin() { return getCurrentRole() === 'admin'; }
+  function isLojista() { return getCurrentRole() === 'lojista'; }
+  function isCaixista() { return getCurrentRole() === 'caixista'; }
+
+  // -----------------------------------------------------------------------
+  // Matriz de Acesso (RBAC)
+  // -----------------------------------------------------------------------
   var ACCESS_BY_ROLE = {
-    admin: ['pdv', 'products', 'register', 'reports', 'customers', 'deliveries', 'purchases', 'settings'],
-    cashier: ['pdv', 'customers', 'deliveries']
+    admin: [
+      'pdv', 'products', 'register', 'reports',
+      'customers', 'deliveries', 'purchases', 'settings'
+    ],
+    lojista: [
+      'pdv', 'products', 'register', 'reports',
+      'customers', 'deliveries', 'purchases'
+      // settings apenas para perfil próprio
+    ],
+    caixista: [
+      'pdv', 'customers', 'deliveries'
+    ]
   };
 
+  /**
+   * Verifica se uma vista é acessível para o papel atual.
+   * SEM usuário logado: retorna false (login.js controla acesso inicial).
+   * COM usuário: aplica regras de papel.
+   */
   Auth.canAccess = function (viewName) {
-    var user = getUser();
-    if (!user) return false;
-    var allowed = ACCESS_BY_ROLE[normalizeRole(user.role)] || ACCESS_BY_ROLE.cashier;
+    var role = getCurrentRole();
+    if (!role) return false;
+    var allowed = ACCESS_BY_ROLE[role] || ACCESS_BY_ROLE.caixista;
     return allowed.indexOf(viewName) !== -1;
   };
 
@@ -45,193 +81,253 @@
   // Init (chamado pelo app.js após dbReady)
   // -----------------------------------------------------------------------
   Auth.init = function () {
-    cacheEls();
-    bindEvents();
-    window.App.state.currentUser = null;
-    // v6 — baseline fechada: nada visível atrás do ecrã de bloqueio até haver login.
-    applyRoleUI();
-    showLock();
+    try {
+      cacheEls();
+      validateRequiredElements();
+      bindEvents();
+      // Não mostra lock screen aqui �?" login.js gerencia login inicial
+      // Lock screen só aparece via Auth.maybeShowLock() ou botão de bloqueio
+      // Renderizar chip do usuário no header
+      renderHeaderChip();
+      // Renderizar card de usuários em Settings (se admin)
+      if (typeof Auth.renderUsersCard === 'function') {
+        Auth.renderUsersCard();
+      }
+    } catch (err) {
+      console.error('Auth.init: erro inesperado:', err);
+      showInitError('Erro de inicialização da autenticação: ' + err.message);
+    }
+    // Retornar promise resolvida para consistência com outros módulos
+    return Promise.resolve();
   };
 
   function cacheEls() {
+    // Lock screen (bloqueio de sessão ativa)
     els.overlay = document.getElementById('auth-lock');
     els.userSelect = document.getElementById('lock-user-select');
     els.pinInput = document.getElementById('lock-pin-input');
     els.loginBtn = document.getElementById('lock-login-btn');
     els.error = document.getElementById('lock-error');
     els.hint = document.getElementById('lock-hint');
+
+    // Header
     els.chip = document.getElementById('header-user-chip');
     els.lockBtn = document.getElementById('btn-lock');
+
+    // Settings - gestão usuários
     els.usersCard = document.getElementById('settings-users-card');
     els.usersList = document.getElementById('settings-users-list');
     els.addUserBtn = document.getElementById('settings-add-user-btn');
   }
 
+  function validateRequiredElements() {
+    var requiredEls = ['overlay', 'userSelect', 'pinInput', 'loginBtn', 'error', 'hint'];
+    var missing = requiredEls.filter(function (key) { return !els[key]; });
+    // Lock screen elements só existem no DOM após login (são injetados dinamicamente ou estão hidden)
+    // Se não existirem, apenas logamos e continuamos - Auth.init não deve falhar o boot
+    if (missing.length > 0) {
+      console.warn('Auth.init: elementos de lock screen não encontrados (normal no boot inicial):', missing);
+      return;
+    }
+  }
+
+  function showInitError(msg) {
+    var errEl = document.getElementById('lock-error');
+    if (errEl) {
+      errEl.textContent = msg;
+      errEl.classList.remove('hidden');
+    }
+  }
+
   function bindEvents() {
-    els.loginBtn.addEventListener('click', tryLogin);
-    els.pinInput.addEventListener('keydown', function (e) {
-      if (e.key === 'Enter') { e.preventDefault(); tryLogin(); }
+    if (els.loginBtn) els.loginBtn.addEventListener('click', tryUnlock);
+    if (els.pinInput) els.pinInput.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); tryUnlock(); }
     });
-    els.userSelect.addEventListener('change', function () {
+    if (els.userSelect) els.userSelect.addEventListener('change', function () {
       els.pinInput.value = '';
       hideError();
       updateHint();
     });
-    els.lockBtn.addEventListener('click', logout);
-    if (els.addUserBtn) {
-      els.addUserBtn.addEventListener('click', function () { openUserForm(null); });
-    }
+    if (els.lockBtn) els.lockBtn.addEventListener('click', lockSession);
+    if (els.addUserBtn) els.addUserBtn.addEventListener('click', function () { openUserForm(null); });
   }
 
   // -----------------------------------------------------------------------
-  // Ecrã de bloqueio
+  // Lock Screen (Bloqueio de Sessão Ativa)
   // -----------------------------------------------------------------------
-  function loadActiveUsers() {
-    return window.db.users.where('active').equals(1).toArray()
-      .then(function (users) {
-        users.sort(function (a, b) { return (a.username || '').localeCompare(b.username || ''); });
-        return users;
-      });
-  }
+  /**
+   * Cria os elementos do lock screen dinamicamente se não existirem.
+   * O lock screen é usado para re-autenticação (quando usuário já está logado).
+   */
+  function ensureLockScreenElements() {
+    if (document.getElementById('auth-lock')) return; // Já existe
 
-  function showLock() {
+    var lockHtml =
+      '<div id="auth-lock" class="auth-lock hidden">' +
+      '<div class="lock-box">' +
+      '<div class="lock-logo">' +
+      '<img src="img/icon.png" alt="NexFatura">' +
+      '</div>' +
+      '<h2 class="lock-title">Sessão Bloqueada</h2>' +
+      '<p class="lock-subtitle">Digite seu PIN para continuar</p>' +
+      '<select id="lock-user-select" class="select-field"></select>' +
+      '<input id="lock-pin-input" type="password" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="PIN" class="input-field lock-pin-input">' +
+      '<p id="lock-hint" class="lock-hint hidden"></p>' +
+      '<p id="lock-error" class="lock-error hidden"></p>' +
+      '<button id="lock-login-btn" type="button" class="btn btn-primary btn-block btn-lg">Desbloquear</button>' +
+      '</div></div>';
+
+    document.body.insertAdjacentHTML('beforeend', lockHtml);
+  }
+  /**
+   * Mostra lock screen para desbloquear sessão atual.
+   * Diferente do login inicial: só permite o usuário logado atualmente.
+   */
+  Auth.showLock = function () {
+    if (lockScreenShown) return;
+    lockScreenShown = true;
+
+    console.log('[Auth] showLock called for current user');
+    
+    // Garante que os elementos existem (cria dinamicamente se necessário)
+    ensureLockScreenElements();
+    cacheEls(); // Recarrega referências após criação
+    
     hideError();
+    if (!els.pinInput || !els.userSelect || !els.overlay || !els.hint || !els.error) {
+      console.error('showLock: required DOM elements not found');
+      lockScreenShown = false;
+      return;
+    }
+
     els.pinInput.value = '';
-    loadActiveUsers().then(function (users) {
-      els.userSelect.innerHTML = '';
-      if (users.length === 0) {
-        // Salvaguarda extrema: sem utilizadores ativos, permite criar admin de emergência.
-        var opt = document.createElement('option');
-        opt.value = '__recover__';
-        opt.textContent = 'Recuperação de acesso';
-        els.userSelect.appendChild(opt);
-        els.hint.textContent = 'Sem utilizadores ativos. Ao entrar será criado o administrador.';
-        els.hint.classList.remove('hidden');
-      } else {
-        var lastId = Number(localStorage.getItem('nexfatura_last_user') || 0);
-        users.forEach(function (u) {
-          var opt = document.createElement('option');
-          opt.value = String(u.id);
-          opt.textContent = u.username + (normalizeRole(u.role) === 'admin' ? ' · Administrador' : '');
-          if (u.id === lastId) opt.selected = true;
-          els.userSelect.appendChild(opt);
-        });
-        updateHint();
+
+    var currentUser = getUser();
+    if (!currentUser) {
+      // Sem usuário logado �?" delega para login.js
+      lockScreenShown = false;
+      if (window.Login && window.Login.showLoginScreen) {
+        window.Login.showLoginScreen();
       }
-      els.overlay.classList.remove('hidden');
-      requestAnimationFrame(function () { els.overlay.classList.add('modal-visible'); });
-      setTimeout(function () { els.pinInput.focus(); }, 250);
-    });
+      return;
+    }
+
+    // Preenche select apenas com o usuário atual
+    els.userSelect.innerHTML = '';
+    var opt = document.createElement('option');
+    opt.value = String(currentUser.id);
+    opt.textContent = currentUser.username + ' · ' + getRoleLabel(currentUser.role);
+    opt.selected = true;
+    els.userSelect.appendChild(opt);
+
+    updateHint();
+    showOverlay();
+  };
+
+  function showOverlay() {
+    els.overlay.classList.remove('hidden');
+    requestAnimationFrame(function () { els.overlay.classList.add('modal-visible'); });
+    setTimeout(function () { els.pinInput.focus(); }, 250);
   }
 
-  function hideLock() {
+  Auth.hideLock = function () {
+    if (!els.overlay) return;
     els.overlay.classList.remove('modal-visible');
-    setTimeout(function () { els.overlay.classList.add('hidden'); }, 200);
-  }
+    setTimeout(function () {
+      els.overlay.classList.add('hidden');
+      lockScreenShown = false;
+    }, 200);
+  };
 
   function showError(msg) {
+    if (!els.error) return;
     els.error.textContent = msg;
     els.error.classList.remove('hidden');
   }
-  function hideError() { els.error.classList.add('hidden'); }
+  function hideError() { if (els.error) els.error.classList.add('hidden'); }
 
   function updateHint() {
+    if (!els.userSelect || !els.hint) return;
     var id = Number(els.userSelect.value);
     if (!id || isNaN(id)) { els.hint.classList.add('hidden'); return; }
     window.db.users.get(id).then(function (u) {
       if (!u) { els.hint.classList.add('hidden'); return; }
-      // v1.5 — deteção do PIN inicial suporta formato legado e pbkdf2 (Security)
-      var p = window.Security.isDefaultPinHash(u.pinHash);
-      return Promise.resolve(p).then(function (isDefault) {
-        if (normalizeRole(u.role) === 'admin' && isDefault) {
-          els.hint.textContent = 'PIN inicial do administrador: ' + window.DEFAULT_ADMIN_PIN + ' — será pedido um novo PIN após entrar.';
+      return window.Security.isDefaultPinHash(u.pinHash).then(function (isDefault) {
+        var role = normalizeRole(u.role);
+        if ((role === 'admin' || role === 'lojista') && isDefault) {
+          els.hint.textContent = 'Primeiro acesso: use PIN padrão "' + window.DEFAULT_ADMIN_PIN + '" e defina um novo';
           els.hint.classList.remove('hidden');
         } else {
           els.hint.classList.add('hidden');
         }
       });
-    });
+    }).catch(function () { els.hint.classList.add('hidden'); });
   }
 
-  function tryLogin() {
+  function getRoleLabel(role) {
+    var r = normalizeRole(role);
+    return r === 'admin' ? 'Administrador' : (r === 'lojista' ? 'Lojista' : 'Caixista');
+  }
+
+  // -----------------------------------------------------------------------
+  // Desbloqueio (Unlock)
+  // -----------------------------------------------------------------------
+  function tryUnlock() {
+    if (!els.pinInput || !els.userSelect) return;
     var pin = els.pinInput.value.trim();
-    if (!/^\d{4,6}$/.test(pin)) {
-      showError('O PIN deve ter entre 4 e 6 dígitos.');
+    if (!/^\d{4,12}$/.test(pin)) {
+      showError('PIN deve ter 4 a 12 dígitos');
       els.pinInput.value = '';
-      return;
-    }
-
-    var finishLogin = function (user) {
-      // v6 — papel normalizado no estado da sessão (fonte única de verdade).
-      window.App.state.currentUser = { id: user.id, username: user.username, role: normalizeRole(user.role) };
-      localStorage.setItem('nexfatura_last_user', String(user.id));
-      hideError();
-      els.pinInput.value = '';
-      hideLock();
-      applyRoleUI();
-      renderHeaderChip();
-      renderUsersCard();
-      App.toast('Bem-vindo, ' + user.username + '.', 'success');
-      // v1.9 (F3) — o gerente abre o app e JÁ sabe se há stock no mínimo.
-      if (window.App.refreshStockAlert) App.refreshStockAlert(true);
-    };
-
-    if (els.userSelect.value === '__recover__') {
-      // Cria um novo administrador com PIN indicado (caso extremo: ninguém ativo).
-      // v1.5 — PIN já gravado em PBKDF2 (Security).
-      window.Security.hashPin(pin).then(function (hash) {
-        return window.db.transaction('rw', window.db.users, function () {
-          return window.db.users.add({
-            username: 'Administrador',
-            pinHash: hash,
-            role: 'admin',
-            active: 1,
-            createdAt: new Date().toISOString()
-          });
-        });
-      }).then(function (id) {
-        finishLogin({ id: id, username: 'Administrador', role: 'admin' });
-      }).catch(function (err) {
-        console.error(err);
-        showError('Não foi possível recuperar o acesso.');
-      });
       return;
     }
 
     var userId = Number(els.userSelect.value);
+    var currentUser = getUser();
+
+    // Só permite desbloquear o próprio usuário
+    if (!currentUser || userId !== currentUser.id) {
+      showError('Sessão inválida');
+      return;
+    }
+
+    // Verifica lockout
+    var lock = window.Security.checkLockout(currentUser.username);
+    if (lock.locked) {
+      showError('Conta bloqueada por ' + lock.remainingMin + ' min. Tente novamente mais tarde.');
+      els.pinInput.value = '';
+      return;
+    }
+
+    // Verifica PIN
     window.db.users.get(userId).then(function (user) {
       if (!user || !user.active) {
-        showError('Utilizador indisponível.');
+        showError('Usuário não disponível');
         return;
       }
-      // v1.5 — bloqueio por tentativas falhadas (por nome de utilizador).
-      var lock = window.Security.checkLockout(user.username);
-      if (lock.locked) {
-        showError('Bloqueado por tentativas excessivas. Tente dentro de ' + lock.remainingMin + ' min.');
-        els.pinInput.value = '';
-        return;
-      }
-      // v1.5 — verificação unificada (pbkdf2 ou legado) + migração transparente.
       return window.Security.verifyPin(pin, user.pinHash).then(function (result) {
         if (!result.ok) {
-          var after = window.Security.recordFailure(user.username);
+          var after = window.Security.recordFailure(currentUser.username);
           showError(after.locked
-            ? 'PIN incorreto. Utilizador bloqueado por ' + after.remainingMin + ' min.'
-            : 'PIN incorreto. Restam ' + after.attemptsLeft + ' tentativas.');
+            ? 'Conta bloqueada por ' + after.remainingMin + ' min.'
+            : 'PIN incorreto (' + after.attemptsLeft + ' tentativa(s) restante(s))');
           els.pinInput.value = '';
           return;
         }
-        window.Security.clearFailures(user.username);
-        var proceed = function () { finishLogin(user); };
+
+        window.Security.clearFailures(currentUser.username);
+
+        // Migração legado se necessário
+        var proceed = function () { finishUnlock(user); };
         if (result.needsUpgrade) {
-          // Migração silenciosa legado → pbkdf2 no primeiro login bem-sucedido.
           window.Security.hashPin(pin).then(function (hash) {
             return window.db.users.update(user.id, { pinHash: hash });
-          }).then(proceed);
+          }).then(proceed).catch(proceed);
           return;
         }
-        // v1.5 — PIN inicial «1234» (qualquer formato): troca obrigatória antes de entrar.
-        window.Security.isDefaultPinHash(user.pinHash).then(function (isDefault) {
+
+        // Força troca se PIN padrão
+        return window.Security.isDefaultPinHash(user.pinHash).then(function (isDefault) {
           if (isDefault) {
             openUserForm(user, 'pin', { forced: true, onSuccess: proceed });
           } else {
@@ -241,36 +337,59 @@
       });
     }).catch(function (err) {
       console.error(err);
-      showError('Erro ao verificar credenciais.');
+      showError('Erro ao verificar PIN');
     });
   }
 
-  function logout() {
-    window.App.state.currentUser = null;
-    renderHeaderChip();
-    // v6 — repõe a UI na baseline fechada enquanto bloqueado.
-    applyRoleUI();
-    showLock();
+  function finishUnlock(user) {
+    hideError();
+    els.pinInput.value = '';
+    Auth.hideLock();
+    window.App.toast('Sessão desbloqueada', 'success');
+    // Atualiza badge de estoque
+    if (window.App.refreshStockAlert) window.App.refreshStockAlert(false);
   }
 
   // -----------------------------------------------------------------------
-  // Aplicação de permissões à interface
+  // Bloquear Sessão (Logout temporário)
+  // -----------------------------------------------------------------------
+  function lockSession() {
+    Auth.showLock();
+  }
+
+  // -----------------------------------------------------------------------
+  // Logout Completo (Troca de Usuário)
+  // -----------------------------------------------------------------------
+  Auth.logout = function () {
+    window.App.state.currentUser = null;
+    localStorage.removeItem('nexfatura_last_role');
+    localStorage.removeItem('nexfatura_last_user');
+    renderHeaderChip();
+    // Delega para login.js
+    if (window.Login && window.Login.logout) {
+      window.Login.logout();
+    } else {
+      Auth.showLock(); // Fallback
+    }
+  };
+
+  // -----------------------------------------------------------------------
+  // Aplicação de Permissões à Interface
   // -----------------------------------------------------------------------
   Auth.applyRoleUI = applyRoleUI;
 
   function applyRoleUI() {
-    var user = getUser();
+    var role = getCurrentRole();
+    if (!role) return;
 
-    // Tabs não autorizadas ficam escondidas para caixistas.
-    document.querySelectorAll('.tab-btn').forEach(function (btn) {
+    // Tabs principais
+    document.querySelectorAll('.tab-btn[data-view]').forEach(function (btn) {
       var view = btn.getAttribute('data-view');
-      // O botão «Mais» não representa uma vista — nunca é escondido por perfil.
-      if (!view) return;
-      btn.classList.toggle('hidden', !Auth.canAccess(view));
+      var allowed = ACCESS_BY_ROLE[role] || ACCESS_BY_ROLE.caixista;
+      btn.classList.toggle('hidden', allowed.indexOf(view) === -1);
     });
 
-    // v6 — se nenhum item do submenu for acessível, o próprio botão «Mais»
-    // desaparece (evita abrir um popover vazio para o caixista).
+    // Submenu "Mais"
     var moreWrap = document.querySelector('.tab-more-wrap');
     if (moreWrap) {
       var anySubVisible = Array.prototype.some.call(
@@ -280,29 +399,37 @@
       moreWrap.classList.toggle('hidden', !anySubVisible);
     }
 
-    // Se a vista atual deixou de ser acessível, volta ao PDV.
-    if (user && !Auth.canAccess(window.App.state.currentView)) {
-      window.App.navigate('pdv');
-    }
-
-    // Movimentos de caixa (sangria/suprimento/fecho) são reservados ao admin.
+    // Botões admin-only no Register (sangria, suprimento, fecho)
     var adminOnlyIds = ['register-sangria-btn', 'register-suprimento-btn', 'register-close-btn'];
     adminOnlyIds.forEach(function (id) {
       var el = document.getElementById(id);
-      if (el) el.classList.toggle('hidden', !isAdmin());
+      if (el) el.classList.toggle('hidden', role !== 'admin');
     });
 
-    // Gestão de utilizadores só visível ao administrador.
-    if (els.usersCard) els.usersCard.classList.toggle('hidden', !isAdmin());
+    // Gestão de usuários só para admin
+    if (els.usersCard) els.usersCard.classList.toggle('hidden', role !== 'admin');
+
+    // Se vista atual não permitida, volta para dashboard do papel
+    var currentView = window.App.state.currentView;
+    if (!Auth.canAccess(currentView)) {
+      var dashboard = ROLE_DASHBOARD[role] || 'pdv';
+      window.App.navigate(dashboard);
+    }
   }
+
+  var ROLE_DASHBOARD = {
+    admin: 'settings',
+    lojista: 'products',
+    caixista: 'pdv'
+  };
 
   function renderHeaderChip() {
     var user = getUser();
     if (!els.chip) return;
     if (user) {
-      els.chip.textContent = user.username + (normalizeRole(user.role) === 'admin' ? ' · Admin' : ' · Caixista');
-      els.chip.className = 'badge badge-open';
-      els.chip.classList.add('user-chip');
+      var roleLabel = getRoleLabel(user.role);
+      els.chip.textContent = user.username + ' · ' + roleLabel;
+      els.chip.className = 'badge badge-open user-chip role-' + normalizeRole(user.role);
     } else {
       els.chip.textContent = '';
       els.chip.className = 'badge badge-closed hidden';
@@ -310,7 +437,7 @@
   }
 
   // -----------------------------------------------------------------------
-  // Gestão de utilizadores (Definições — apenas administrador)
+  // Gestão de Usuários (Settings �?" apenas admin)
   // -----------------------------------------------------------------------
   Auth.renderUsersCard = renderUsersCard;
 
@@ -322,28 +449,49 @@
       users.forEach(function (u) {
         var row = document.createElement('div');
         row.className = 'printer-row';
-        var self = getUser() && u.id === getUser().id;
+        var currentUser = getUser();
+        var self = currentUser && u.id === currentUser.id;
+        var role = normalizeRole(u.role);
+        var roleLabels = { admin: 'Administrador', lojista: 'Lojista', caixista: 'Caixista' };
+        var roleColors = { admin: 'tag-admin', lojista: 'tag-lojista', caixista: 'tag-caixista' };
+        var roleTag = '<span class="tag-default ' + (roleColors[role] || '') + '">' + roleLabels[role] + '</span>';
+        var activeTag = !u.active ? '<span class="tag-cancelled">Inativo</span>' : '';
+        var selfTag = self ? '<span class="tag-default">(Você)</span>' : '';
+        var branchTag = u.branchId ? '<span class="tag-info">Loja: ' + escapeHtml(u.branchId) + '</span>' : '';
+
         row.innerHTML =
           '<div class="printer-row-main">' +
           '<div class="printer-row-name">' + escapeHtml(u.username) +
-          (normalizeRole(u.role) === 'admin' ? ' <span class="tag-default">Admin</span>' : '') +
-          (!u.active ? ' <span class="tag-cancelled">Inativo</span>' : '') +
-          (self ? ' <span class="tag-default">(você)</span>' : '') + '</div>' +
-          '<div class="printer-row-meta">PIN ••••</div>' +
+          roleTag + activeTag + selfTag + branchTag + '</div>' +
+          '<div class="printer-row-meta">PIN �?��?��?��?�' + (u.lastLoginAt ? ' · �sltimo: ' + formatDateShort(u.lastLoginAt) : '') + '</div>' +
           '</div>' +
           '<div class="printer-row-actions">' +
-          '<button type="button" class="btn btn-outline btn-sm" data-action="pin">Alterar PIN</button>' +
+          '<button type="button" class="btn btn-outline btn-sm" data-action="pin">' + (self ? 'Alterar Meu PIN' : 'Alterar PIN') + '</button>' +
           '<button type="button" class="btn btn-ghost btn-sm" data-action="toggle">' + (u.active ? 'Desativar' : 'Ativar') + '</button>' +
+          (isAdmin() && !self ? '<button type="button" class="btn btn-danger btn-sm" data-action="delete">Excluir</button>' : '') +
           '</div>';
 
-        row.querySelector('[data-action="pin"]').addEventListener('click', function () { openPinForm(u); });
+        row.querySelector('[data-action="pin"]').addEventListener('click', function () { openPinForm(u, self); });
         row.querySelector('[data-action="toggle"]').addEventListener('click', function () { toggleActive(u); });
+        var delBtn = row.querySelector('[data-action="delete"]');
+        if (delBtn) delBtn.addEventListener('click', function () { deleteUser(u); });
         els.usersList.appendChild(row);
       });
 
       var empty = document.getElementById('settings-users-empty');
       if (empty) empty.classList.toggle('hidden', users.length !== 0);
+    }).catch(function (err) {
+      console.error('renderUsersCard failed:', err);
+      if (els.usersList) els.usersList.innerHTML = '';
     });
+  }
+
+  function formatDateShort(iso) {
+    if (!iso) return '';
+    try {
+      var d = new Date(iso);
+      return d.toLocaleDateString('pt-AO', { day: '2-digit', month: '2-digit', year: '2-digit' });
+    } catch (e) { return iso; }
   }
 
   function countActiveAdmins(exceptId) {
@@ -353,27 +501,28 @@
   }
 
   function toggleActive(user) {
-    if (getUser() && user.id === getUser().id) {
-      App.toast('Não pode desativar o seu próprio utilizador.', 'error');
+    var currentUser = getUser();
+    if (currentUser && user.id === currentUser.id) {
+      App.toast('Não pode desativar a si mesmo', 'error');
       return;
     }
     var next = user.active ? 0 : 1;
     var proceed = function () {
       window.db.users.update(user.id, { active: next })
         .then(function () {
-          App.toast(next ? 'Utilizador ativado.' : 'Utilizador desativado.', 'success');
+          App.toast(next ? 'Usuário ativado' : 'Usuário desativado', 'success');
           renderUsersCard();
-          if (!next) {
-            // Recarrega a lista do ecrã de bloqueio caso esteja visível.
-            if (!els.overlay.classList.contains('hidden')) showLock();
+          // Se desativou usuário logado em outra sessão, força lock
+          if (!next && currentUser && user.id === currentUser.id) {
+            Auth.showLock();
           }
         })
-        .catch(function (err) { console.error(err); App.toast('Erro ao atualizar utilizador.', 'error'); });
+        .catch(function (err) { console.error(err); App.toast('Erro ao alterar status', 'error'); });
     };
-    if (!next) {
+    if (!next && normalizeRole(user.role) === 'admin') {
       countActiveAdmins(user.id).then(function (n) {
-        if (normalizeRole(user.role) === 'admin' && n === 0) {
-          App.toast('Tem de existir pelo menos um administrador ativo.', 'error');
+        if (n === 0) {
+          App.toast('Precisa existir pelo menos um Administrador ativo', 'error');
           return;
         }
         proceed();
@@ -384,48 +533,67 @@
   }
 
   /**
-   * Formulário dinâmico (padrão App.confirm) para criar utilizador ou alterar PIN.
+   * Formulário para criar usuário ou alterar PIN.
    * mode: 'new' | 'pin'
-   * v1.5 — opts.forced: modal não fechável (troca obrigatória do PIN inicial);
-   *        após gravar chama opts.onSuccess (continua o login pendente).
+   * opts.forced: modal não fechável (troca obrigatória PIN inicial)
+   * opts.isSelf: usuário está alterando próprio PIN
    */
   function openUserForm(user, modeOverride, opts) {
     var options = opts || {};
     var mode = modeOverride || (user ? 'pin' : 'new');
     var forced = !!options.forced;
-    var title = mode === 'new' ? 'Novo Utilizador' : (forced ? 'Defina um novo PIN' : 'Alterar PIN');
+    var isSelf = !!options.isSelf;
+    var currentUser = getUser();
+    var canAssignBranches = isAdmin(); // Só admin define branchId
+
+    var title = mode === 'new' ? 'Novo Usuário' : (forced ? 'Definir Novo PIN' : (isSelf ? 'Alterar Meu PIN' : 'Alterar PIN'));
     var subtitle = mode === 'new' ? '' :
       '<p class="card-subtitle">' +
       (forced
-        ? 'Por segurança, <strong>' + escapeHtml(user.username) + '</strong> tem de substituir o PIN inicial antes de continuar.'
-        : 'A alterar o PIN de <strong>' + escapeHtml(user.username) + '</strong>.') +
+        ? 'Primeiro acesso: defina um PIN pessoal (não use o padrão)'
+        : 'Alterando PIN de <strong>' + escapeHtml(user.username) + '</strong>') +
       '</p>';
+
+    var branchOptions = '<option value="">�?" Loja padrão �?"</option>' +
+      '<option value="loja1">Loja 1</option>' +
+      '<option value="loja2">Loja 2</option>' +
+      '<option value="central">Central</option>';
+
     var overlay = document.createElement('div');
     overlay.className = 'modal-overlay';
     overlay.innerHTML =
-      '<div class="modal-box">' +
+      '<div class="modal-box' + (mode === 'new' ? ' modal-box-tall' : '') + '">' +
       '<div class="modal-box-header"><h2>' + title + '</h2>' +
-      (forced ? '' : '<button type="button" class="icon-btn" data-action="close" aria-label="Fechar">✕</button>') +
+      (forced ? '' : '<button type="button" class="icon-btn" data-action="close" aria-label="Fechar">�o</button>') +
       '</div>' +
       '<form class="modal-form">' +
       (mode === 'new'
-        ? '<label class="field-label" for="user-form-name">Nome do utilizador</label>' +
-          '<input id="user-form-name" type="text" class="input-field" maxlength="24" required>'
-        : subtitle) +
-      '<label class="field-label" for="user-form-pin">PIN (4 a 6 dígitos)</label>' +
-      '<input id="user-form-pin" type="password" inputmode="numeric" autocomplete="off" class="input-field" maxlength="6" required>' +
-      (mode === 'new'
-        ? '<label class="field-label" for="user-form-role">Perfil</label>' +
+        ? '<label class="field-label" for="user-form-name">Nome de Usuário</label>' +
+          '<input id="user-form-name" type="text" class="input-field" maxlength="24" required>' +
+          '<label class="field-label" for="user-form-role">Papel</label>' +
           '<select id="user-form-role" class="input-field select-field">' +
-          '<option value="cashier">Caixista</option><option value="admin">Administrador</option></select>'
-        : '') +
-      '<button type="submit" class="btn btn-primary btn-block btn-lg">' + (forced ? 'Continuar' : 'Guardar') + '</button>' +
+          '<option value="caixista">Caixista (Operador de Caixa)</option>' +
+          '<option value="lojista">Lojista (Gerente da Loja)</option>' +
+          (isAdmin() ? '<option value="admin">Administrador (Sistema)</option>' : '') +
+          '</select>' +
+          (canAssignBranches
+            ? '<label class="field-label" for="user-form-branch">Loja (opcional)</label>' +
+              '<select id="user-form-branch" class="input-field select-field">' + branchOptions + '</select>'
+            : '') +
+          '<label class="field-label" for="user-form-pin">PIN Inicial (4-12 dígitos)</label>' +
+          '<input id="user-form-pin" type="password" inputmode="numeric" autocomplete="off" class="input-field" maxlength="12" required>'
+        : subtitle +
+          '<label class="field-label" for="user-form-pin">Novo PIN (4-12 dígitos)</label>' +
+          '<input id="user-form-pin" type="password" inputmode="numeric" autocomplete="off" class="input-field" maxlength="12" required>' +
+          '<label class="field-label" for="user-form-confirm">Confirmar PIN</label>' +
+          '<input id="user-form-confirm" type="password" inputmode="numeric" autocomplete="off" class="input-field" maxlength="12" required>') +
+      '<button type="submit" class="btn btn-primary btn-block btn-lg">' + (forced ? 'Continuar' : (mode === 'new' ? 'Criar Usuário' : 'Salvar')) + '</button>' +
       '</form></div>';
     document.body.appendChild(overlay);
     requestAnimationFrame(function () { overlay.classList.add('modal-visible'); });
 
     function close() {
-      if (forced) return; // troca obrigatória não pode ser dispensada
+      if (forced) return;
       overlay.classList.remove('modal-visible');
       setTimeout(function () { overlay.remove(); }, 200);
     }
@@ -433,59 +601,115 @@
     if (closeBtn) closeBtn.addEventListener('click', close);
     overlay.addEventListener('click', function (e) { if (e.target === overlay) close(); });
 
+    // Pré-preenche se edição
+    if (mode === 'pin' && user) {
+      overlay.querySelector('#user-form-pin').value = '';
+      overlay.querySelector('#user-form-confirm').value = '';
+    }
+
     overlay.querySelector('form').addEventListener('submit', function (e) {
       e.preventDefault();
       var pin = overlay.querySelector('#user-form-pin').value.trim();
-      if (!/^\d{4,6}$/.test(pin)) {
-        App.toast('O PIN deve ter entre 4 e 6 dígitos.', 'error');
+      var confirm = mode === 'pin' ? overlay.querySelector('#user-form-confirm').value.trim() : pin;
+
+      if (!/^\d{4,12}$/.test(pin)) {
+        App.toast('PIN deve ter 4 a 12 dígitos', 'error');
         return;
       }
-      // v1.5 — bloqueia reutilizar «1234» quando a troca é obrigatória.
+      if (mode === 'pin' && pin !== confirm) {
+        App.toast('PINs não coincidem', 'error');
+        return;
+      }
       if (forced && pin === window.DEFAULT_ADMIN_PIN) {
-        App.toast('Escolha um PIN diferente do inicial.', 'error');
+        App.toast('Não pode usar o PIN padrão', 'error');
         return;
       }
-      // v1.5 — hash PBKDF2 (assíncrono).
+
       window.Security.hashPin(pin).then(function (hash) {
         var payload = { pinHash: hash };
         var chain;
         if (mode === 'new') {
           var name = overlay.querySelector('#user-form-name').value.trim();
           var role = overlay.querySelector('#user-form-role').value;
-          if (!name) {
-            App.toast('Indique o nome do utilizador.', 'error');
-            return;
-          }
+          var branchId = canAssignBranches ? (overlay.querySelector('#user-form-branch').value || null) : null;
+          if (!name) { App.toast('Nome é obrigatório', 'error'); return; }
           payload.username = name;
           payload.role = role;
-          payload.active = 1; // IndexedDB não indexa booleans
+          payload.active = 1;
+          payload.branchId = branchId;
           payload.createdAt = new Date().toISOString();
           chain = window.db.users.add(payload);
         } else {
           chain = window.db.users.update(user.id, payload);
         }
         return chain.then(function () {
-          App.toast(mode === 'new' ? 'Utilizador criado.' : 'PIN atualizado.', 'success');
+          App.toast(mode === 'new' ? 'Usuário criado' : 'PIN atualizado', 'success');
           close();
           renderUsersCard();
-          if (!els.overlay.classList.contains('hidden')) showLock();
           if (options.onSuccess) options.onSuccess();
         });
       }).catch(function (err) {
         console.error(err);
         var msg = (err && err.message && err.message.indexOf('uniqueness') !== -1)
-          ? 'Já existe um utilizador com esse nome.'
-          : 'Erro ao guardar utilizador.';
+          ? 'Nome de usuário já existe'
+          : 'Erro ao salvar';
         App.toast(msg, 'error');
       });
     });
 
-    setTimeout(function () { overlay.querySelector('#user-form-pin').focus(); }, 250);
+    setTimeout(function () {
+      var input = overlay.querySelector('#user-form-pin') || overlay.querySelector('#user-form-name');
+      if (input) { input.focus(); }
+    }, 250);
   }
 
-  function openPinForm(user) { openUserForm(user, 'pin'); }
+  function openPinForm(user, isSelf) { openUserForm(user, 'pin', { isSelf: isSelf }); }
 
-  var escapeHtml = window.App.escapeHtml; // centralizado em app.js
+  function deleteUser(user) {
+    var currentUser = getUser();
+    if (currentUser && user.id === currentUser.id) {
+      App.toast('Não pode excluir a si mesmo', 'error');
+      return;
+    }
+    App.confirm('Excluir usuário "' + user.username + '"?', { dangerous: true, confirmText: 'Excluir' })
+      .then(function (ok) {
+        if (!ok) return;
+        // Verifica se é último admin
+        if (normalizeRole(user.role) === 'admin') {
+          countActiveAdmins(user.id).then(function (n) {
+            if (n === 0) {
+              App.toast('Não pode excluir o último administrador', 'error');
+              return;
+            }
+            doDelete();
+          });
+        } else {
+          doDelete();
+        }
+      });
+
+    function doDelete() {
+      window.db.users.delete(user.id).then(function () {
+        App.toast('Usuário excluído', 'success');
+        renderUsersCard();
+      }).catch(function (err) {
+        console.error(err);
+        App.toast('Erro ao excluir', 'error');
+      });
+    }
+  }
+
+  var escapeHtml = window.App.escapeHtml;
+
+  // Export for testing
+  Auth.normalizeRole = normalizeRole;
+  Auth.ACCESS_BY_ROLE = ACCESS_BY_ROLE;
+  Auth.getCurrentRole = getCurrentRole;
 
   window.Auth = Auth;
 })(window);
+
+
+
+
+

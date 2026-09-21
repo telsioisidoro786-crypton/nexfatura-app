@@ -1,15 +1,15 @@
 {
-  "version": "1.5.0",
-  "versionCode": 10500,
-  "releaseDate": "2026-08-23",
-  "downloadUrl": "https://telsioisidoro786-crypton.github.io/nexfatura-updates/apks/nexfatura-1.5.0.apk",
-  "sha256": "344d8324f5694a2ff1f125fe7755770ead126117bf09ca9c2aaab861157c7947",
-  "fileSize": "4.09 MB",
+  "version": "1.11.0",
+  "versionCode": 11100,
+  "releaseDate": "2026-08-26",
+  "downloadUrl": "https://telsioisidoro786-crypton.github.io/nexfatura-updates/apks/nexfatura-1.11.0.apk",
+  "sha256": "ATUALIZAR_APOS_BUILD_RELEASE",
+  "fileSize": "ATUALIZAR_APOS_BUILD_RELEASE",
   "changelog": [
-    "Seguranca: PIN agora protegido com PBKDF2 (150 mil iteracoes) - migracao automatica no primeiro login",
-    "Seguranca: bloqueio de 15 minutos apos 5 tentativas erradas de PIN",
-    "Seguranca: quem usa o PIN inicial 1234 e obrigado a definir um novo no primeiro acesso",
-    "Higiene: permissao NFC removida (nunca foi usada) e rede restrita ao essencial",
-    "Produtos: codigo de barras gerado verifica duplicados antes de criar"
-  ]
+    "Infraestrutura: README.md completo com documentacao do projeto",
+    "Infraestrutura: ESLint + Prettier configurados para padronizacao de codigo",
+    "Infraestrutura: package-lock.json sincronizado com package.json",
+    "Infraestrutura: OTA sincronizado com versao 1.11.0"
+  ],
+  "signature": "zxfNSfWTXgTNqGBJgWz9z+dqZixaDML+0TaEsaHMQLwbbLou8Sfod37+InsYDv4a9T+K1JntMuPlxzMA2DEQAw=="
 }

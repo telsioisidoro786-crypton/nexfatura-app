@@ -1,0 +1,61 @@
+# NexFatura CI - Testes e Smoke Test
+# Executa automaticamente em cada push e pull request
+
+name: CI
+
+on:
+  push:
+    branches: [main, master, develop]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  test:
+    name: Testes
+    runs-on: ubuntu-latest
+
+    strategy:
+      matrix:
+        node-version: [18, 20, 22]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js ${{ matrix.node-version }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: 'npm'
+
+      - name: Instalar dependencias
+        run: npm ci --legacy-peer-deps
+
+      - name: Executar testes unitarios
+        run: npm test
+
+      - name: Smoke test de boot
+        run: node scripts/boot-smoke.mjs
+
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Instalar dependencias
+        run: npm ci --legacy-peer-deps
+
+      - name: Verificar formatacao
+        run: npm run format:check || echo "Format check found issues (non-blocking)"
+
+      - name: Executar ESLint
+        run: npx eslint www/js/ tests/ scripts/ --max-warnings=500 || echo "ESLint found issues (non-blocking)"

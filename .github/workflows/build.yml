@@ -1,0 +1,179 @@
+# NexFatura Build - Android APK
+# Build de release quando uma tag e criada (ex: v1.12.0)
+
+name: Build Android
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Versao para build (ex: 1.12.0)'
+        required: false
+
+jobs:
+  build:
+    name: Build APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Java JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Instalar dependencias
+        run: npm ci --legacy-peer-deps
+
+      - name: Instalar Cordova CLI
+        run: npm install -g cordova
+
+      - name: Instalar platform Android
+        run: cordova platform add android
+
+      - name: Build Release
+        run: |
+          cordova build android --release -- --packageType=apk
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          NODE_OPTIONS: --max-old-space-size=4096
+
+      - name: Calcular SHA256
+        id: sha256
+        run: |
+          APK_PATH="platforms/android/app/build/outputs/apk/release/app-release.apk"
+          if [ -f "$APK_PATH" ]; then
+            SHA256=$(sha256sum "$APK_PATH" | cut -d' ' -f1)
+            FILE_SIZE=$(stat --printf="%s" "$APK_PATH")
+            echo "sha256=$SHA256" >> $GITHUB_OUTPUT
+            echo "file_size=$FILE_SIZE" >> $GITHUB_OUTPUT
+            echo "apk_path=$APK_PATH" >> $GITHUB_OUTPUT
+          else
+            echo "APK not found!"
+            exit 1
+          fi
+
+      - name: Extrair versao do tag
+        id: version
+        run: |
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            VERSION="${GITHUB_REF#refs/tags/v}"
+          else
+            VERSION=$(node -p "require('./package.json').version")
+          fi
+          VERSION_CODE=$(node -p "
+            const v = '${VERSION}'.split('.');
+            parseInt(v[0]) * 10000 + parseInt(v[1]) * 100 + parseInt(v[2] || 0)
+          ")
+          echo "version=$VERSION" >> $GITHUB_OUTPUT
+          echo "version_code=$VERSION_CODE" >> $GITHUB_OUTPUT
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexfatura-${{ steps.version.outputs.version }}
+          path: platforms/android/app/build/outputs/apk/release/app-release.apk
+          retention-days: 30
+
+      - name: Criar Release GitHub
+        uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          files: platforms/android/app/build/outputs/apk/release/app-release.apk
+          generate_release_notes: true
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Actualizar OTA manifest
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          VERSION="${{ steps.version.outputs.version }}"
+          VERSION_CODE="${{ steps.version.outputs.version_code }}"
+          SHA256="${{ steps.sha256.outputs.sha256 }}"
+          FILE_SIZE="${{ steps.sha256.outputs.file_size }}"
+          RELEASE_DATE=$(date -u +"%Y-%m-%d")
+
+          cat > ota-publish/update.json << EOF
+          {
+            "version": "$VERSION",
+            "versionCode": $VERSION_CODE,
+            "releaseDate": "$RELEASE_DATE",
+            "downloadUrl": "https://telsioisidoro786-crypton.github.io/nexfatura-updates/apks/nexfatura-$VERSION.apk",
+            "sha256": "$SHA256",
+            "fileSize": "$(echo "scale=2; $FILE_SIZE / 1048576" | bc) MB",
+            "changelog": [
+              "Actualizacao automatica para versao $VERSION"
+            ]
+          }
+          EOF
+
+      - name: Commit OTA manifest
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add ota-publish/update.json
+          git commit -m "chore: actualizar OTA manifest para v${{ steps.version.outputs.version }}" || echo "No changes to commit"
+          git push || echo "Push failed (maybe no changes)"
+
+  # iOS Build Validation (Sprint 1)
+  build-ios:
+    name: Build iOS
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Instalar dependencias
+        run: npm ci --legacy-peer-deps
+
+      - name: Install CocoaPods
+        run: |
+          sudo gem install cocoapods
+          pod --version
+
+      - name: Instalar Cordova CLI
+        run: npm install -g cordova
+
+      - name: Instalar platform iOS
+        run: cordova platform add ios
+
+      - name: Build iOS
+        run: |
+          npm run bundle
+          npx cordova prepare ios
+          npx cordova build ios --device --release
+        env:
+          NODE_ENV: production
+          NODE_OPTIONS: --max-old-space-size=4096
+
+      - name: Upload iOS artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexfatura-ios
+          path: platforms/ios/build/device/*.ipa
+          retention-days: 7

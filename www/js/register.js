@@ -13,11 +13,18 @@
   Register.init = function () {
     cacheEls();
     bindEvents();
-    refresh();
+    // Retornar promise do refresh para que boot() possa aguardar
+    return refresh().catch(function (err) {
+      console.error('[Register] Erro no init/refresh:', err);
+      App.toast(App.t('register.load_error'), 'error');
+    });
   };
 
   Register.onShow = function () {
-    refresh();
+    console.log('[Register] onShow() chamado');
+    refresh().catch(function (err) {
+      console.error('[Register] ERRO no onShow():', err);
+    });
   };
 
   function cacheEls() {
@@ -68,23 +75,23 @@
   }
 
   function bindEvents() {
-    els.openBtn.addEventListener('click', onOpenRegister);
-    els.sangriaBtn.addEventListener('click', function () { openMovementModal('sangria'); });
-    els.suprimentoBtn.addEventListener('click', function () { openMovementModal('suprimento'); });
-    els.movementCloseBtn.addEventListener('click', closeMovementModal);
-    els.movementModal.addEventListener('click', function (e) { if (e.target === els.movementModal) closeMovementModal(); });
-    els.movementForm.addEventListener('submit', onSubmitMovement);
+    if (els.openBtn) els.openBtn.addEventListener('click', onOpenRegister);
+    if (els.sangriaBtn) els.sangriaBtn.addEventListener('click', function () { openMovementModal('sangria'); });
+    if (els.suprimentoBtn) els.suprimentoBtn.addEventListener('click', function () { openMovementModal('suprimento'); });
+    if (els.movementCloseBtn) els.movementCloseBtn.addEventListener('click', closeMovementModal);
+    if (els.movementModal) els.movementModal.addEventListener('click', function (e) { if (e.target === els.movementModal) closeMovementModal(); });
+    if (els.movementForm) els.movementForm.addEventListener('submit', onSubmitMovement);
 
-    els.closeBtn.addEventListener('click', openCloseModal);
-    els.closeCancelBtn.addEventListener('click', closeCloseModal);
-    els.closeModal.addEventListener('click', function (e) { if (e.target === els.closeModal) closeCloseModal(); });
-    els.closeActualInput.addEventListener('input', renderCloseDiff);
-    els.closeConfirmBtn.addEventListener('click', onConfirmClose);
+    if (els.closeBtn) els.closeBtn.addEventListener('click', openCloseModal);
+    if (els.closeCancelBtn) els.closeCancelBtn.addEventListener('click', closeCloseModal);
+    if (els.closeModal) els.closeModal.addEventListener('click', function (e) { if (e.target === els.closeModal) closeCloseModal(); });
+    if (els.closeActualInput) els.closeActualInput.addEventListener('input', renderCloseDiff);
+    if (els.closeConfirmBtn) els.closeConfirmBtn.addEventListener('click', onConfirmClose);
 
     // v3 — Relatório Z
-    els.zCloseBtn.addEventListener('click', closeZReport);
-    els.zModal.addEventListener('click', function (e) { if (e.target === els.zModal) closeZReport(); });
-    els.zPrintBtn.addEventListener('click', printZReport);
+    if (els.zCloseBtn) els.zCloseBtn.addEventListener('click', closeZReport);
+    if (els.zModal) els.zModal.addEventListener('click', function (e) { if (e.target === els.zModal) closeZReport(); });
+    if (els.zPrintBtn) els.zPrintBtn.addEventListener('click', printZReport);
   }
 
   // -----------------------------------------------------------------------
@@ -189,8 +196,8 @@
   function onReconcileAll(deliveries, btn) {
     var total = deliveries.reduce(function (s, d) { return s + (Number(d.codAmount) || 0); }, 0);
     App.confirm(
-      'Somar ' + App.formatKz(total) + ' de ' + deliveries.length + ' entrega(s) COD ao caixa atual?',
-      { confirmText: 'Reconciliar' }
+      App.tf('register.cod.reconcile_confirm', App.formatKz(total), String(deliveries.length)),
+      { confirmText: App.t('register.cod.reconcile_btn') }
     ).then(function (ok) {
       if (!ok) return;
       btn.disabled = true;
@@ -209,9 +216,9 @@
       });
       chain.then(function () {
         if (failed > 0) {
-          App.toast('Reconciliação concluída com ' + failed + ' falha(s) — reabra o Caixa para ver o restante.', 'warning');
+          App.toast(App.tf('register.cod.reconcile_partial_warning', String(failed)), 'warning');
         } else {
-          App.toast(App.formatKz(total) + ' somados ao caixa.', 'success');
+          App.toast(App.tf('register.cod.reconcile_success', App.formatKz(total)), 'success');
         }
         renderOpenView();
       });
@@ -415,7 +422,7 @@
   function onOpenRegister() {
     var floatValue = App.parseCurrencyInput(els.openingFloatInput.value);
     if (isNaN(floatValue) || floatValue < 0) {
-      App.toast('Indique um saldo inicial válido.', 'error');
+      App.toast(App.t('register.float_required'), 'error');
       return;
     }
     // v7 — trava o botão durante o processo (evita duplo toque a criar
@@ -444,11 +451,11 @@
       });
     }).then(function () {
       els.openingFloatInput.value = '';
-      App.toast('Caixa aberto com sucesso.', 'success');
+      App.toast(App.t('register.open.success'), 'success');
       refresh();
     }).catch(function (err) {
       console.error(err);
-      App.toast(err && err.message ? err.message : 'Erro ao abrir o caixa.', 'error');
+      App.toast(err && err.message ? err.message : App.t('register.open.error'), 'error');
     }).finally(function () {
       els.openBtn.disabled = false;
     });
@@ -461,7 +468,7 @@
 
   function openMovementModal(type) {
     pendingMovementType = type;
-    els.movementTitle.textContent = type === 'sangria' ? 'Sangria (Retirada de Dinheiro)' : 'Suprimento (Reforço de Troco)';
+    els.movementTitle.textContent = type === 'sangria' ? App.t('register.movement.withdrawal') + ' (Retirada de Dinheiro)' : App.t('register.movement.supply') + ' (Reforço de Troco)';
     els.movementAmount.value = '';
     els.movementReason.value = '';
     els.movementModal.classList.remove('hidden');
@@ -478,11 +485,11 @@
     var amount = App.parseCurrencyInput(els.movementAmount.value);
     var reason = els.movementReason.value.trim();
     if (isNaN(amount) || amount <= 0) {
-      App.toast('Indique um valor válido.', 'error');
+      App.toast(App.t('register.movement.value_required'), 'error');
       return;
     }
     if (!reason) {
-      App.toast('Indique o motivo do movimento.', 'error');
+      App.toast(App.t('register.movement.reason_required'), 'error');
       return;
     }
     // v7 — trava o botão durante a gravação: duplos toques criavam dois
@@ -497,12 +504,12 @@
       userName: operatorName(), // v3 — auditoria
       createdAt: new Date().toISOString()
     }).then(function () {
-      App.toast('Movimento registado.', 'success');
+      App.toast(App.t('register.movement.success'), 'success');
       closeMovementModal();
       refresh();
     }).catch(function (err) {
       console.error(err);
-      App.toast('Erro ao registar movimento.', 'error');
+      App.toast(App.t('register.movement.error'), 'error');
     }).finally(function () {
       if (submitBtn) submitBtn.disabled = false;
     });
@@ -526,7 +533,7 @@
       // deixava o toque em «Fechar Caixa» morto: modal nunca abria e não
       // aparecia erro nenhum.
       console.error(err);
-      App.toast('Erro ao calcular o valor esperado do caixa.', 'error');
+      App.toast(App.t('register.close.expected_error'), 'error');
     });
   }
 
@@ -547,7 +554,7 @@
   function onConfirmClose() {
     var actual = App.parseCurrencyInput(els.closeActualInput.value);
     if (els.closeActualInput.value.trim() === '' || isNaN(actual)) {
-      App.toast('Indique o valor contado em caixa.', 'error');
+      App.toast(App.t('register.close.count_required'), 'error');
       return;
     }
 
@@ -555,7 +562,7 @@
     // duas vezes (o segundo update corrompia os valores guardados).
     els.closeConfirmBtn.disabled = true;
 
-    App.confirm('Confirmar o fecho de caixa? Esta ação não pode ser desfeita.', { confirmText: 'Fechar Caixa' })
+    App.confirm(App.t('register.close.confirm'), { confirmText: App.t('register.close.confirm_btn') })
       .then(function (ok) {
         if (!ok) return;
         var closedSession = currentSession;
@@ -589,7 +596,7 @@
             });
           });
         }).then(function (result) {
-          App.toast('Caixa fechado. ' + (result.diff === 0 ? 'Valores conferem.' : (result.diff > 0 ? 'Sobra de ' : 'Quebra de ') + App.formatKz(Math.abs(result.diff))), result.diff < 0 ? 'error' : 'success');
+          App.toast(App.tf('register.close.success', result.diff === 0 ? App.t('register.close.exact') : (result.diff > 0 ? App.t('register.close.surplus') + ' ' : App.t('register.close.shortage') + ' ') + App.formatKz(Math.abs(result.diff))), result.diff < 0 ? 'error' : 'success');
           closeCloseModal();
           refresh();
           // v3 — apresenta o Relatório Z com o resumo completo da sessão.
@@ -598,7 +605,7 @@
       })
       .catch(function (err) {
         console.error(err);
-        App.toast(err && err.message ? err.message : 'Erro ao fechar o caixa.', 'error');
+        App.toast(err && err.message ? err.message : App.t('register.close.error'), 'error');
       })
       .finally(function () {
         els.closeConfirmBtn.disabled = false;
@@ -655,36 +662,36 @@
 
     var lines = [];
     lines.push(rule());
-    lines.push(centered('FECHO DE CAIXA — Z'));
+    lines.push(centered(App.t('register.receipt.z_title')));
     if (lastZSettings && lastZSettings.companyName) lines.push(centered(lastZSettings.companyName));
     lines.push(rule());
-    lines.push('Sessão #' + session.id);
-    lines.push('Abertura: ' + App.formatDateTime(session.openedAt));
-    lines.push('Fecho:    ' + App.formatDateTime(new Date().toISOString()));
-    if (session.openedBy) lines.push('Aberto por: ' + session.openedBy);
-    if (operatorName()) lines.push('Fechado por: ' + operatorName());
+    lines.push(App.t('register.receipt.session') + ' #' + session.id);
+    lines.push(App.t('register.receipt.opened') + ': ' + App.formatDateTime(session.openedAt));
+    lines.push(App.t('register.receipt.closed') + ':    ' + App.formatDateTime(new Date().toISOString()));
+    if (session.openedBy) lines.push(App.t('register.receipt.opened_by') + ': ' + session.openedBy);
+    if (operatorName()) lines.push(App.t('register.receipt.closed_by') + ': ' + operatorName());
     lines.push(rule('-'));
-    lines.push(line('Saldo inicial:', App.formatKz(session.openingFloat)));
-    lines.push(line('Vendas Dinheiro:', App.formatKz(mt('Dinheiro'))));
-    lines.push(line('Multicaixa (TPA):', App.formatKz(mt('Multicaixa (TPA)'))));
-    lines.push(line('Express/Transf.:', App.formatKz(mt('Express / Transferência'))));
-    lines.push(line('Fiado (Cliente):', App.formatKz(mt('Fiado (Cliente)'))));
-    lines.push(line('TOTAL VENDIDO:', App.formatKz(grand)));
-    if (discountTotal > 0) lines.push(line('Descontos:', '-' + App.formatKz(discountTotal)));
+    lines.push(line(App.t('register.receipt.opening_float') + ':', App.formatKz(session.openingFloat)));
+    lines.push(line(App.t('register.receipt.cash_sales') + ':', App.formatKz(mt('Dinheiro'))));
+    lines.push(line(App.t('pdv.pay_method.card') + ':', App.formatKz(mt('Multicaixa (TPA)'))));
+    lines.push(line(App.t('register.receipt.express') + ':', App.formatKz(mt('Express / Transferência'))));
+    lines.push(line(App.t('pdv.pay_method.credit') + ':', App.formatKz(mt('Fiado (Cliente)'))));
+    lines.push(line(App.t('register.receipt.total_sold') + ':', App.formatKz(grand)));
+    if (discountTotal > 0) lines.push(line(App.t('register.receipt.discounts') + ':', '-' + App.formatKz(discountTotal)));
     lines.push(rule('-'));
-    lines.push(line('Receb. fiado:', '+' + App.formatKz(cashData.recebimentoTotal)));
-    if (cashData.codTotal > 0) lines.push(line('COD entregas:', '+' + App.formatKz(cashData.codTotal))); // v1.8
-    lines.push(line('Suprimentos:', '+' + App.formatKz(cashData.suprimentoTotal)));
-    lines.push(line('Sangrias:', '-' + App.formatKz(cashData.sangriaTotal)));
-    if (cashData.devolucaoTotal > 0) lines.push(line('Devoluções:', '-' + App.formatKz(cashData.devolucaoTotal)));
-    if (cashData.compraTotal > 0) lines.push(line('Compras:', '-' + App.formatKz(cashData.compraTotal)));
-    if (cashData.pagamentoFornecedorTotal > 0) lines.push(line('Pgmtos. fornecedores:', '-' + App.formatKz(cashData.pagamentoFornecedorTotal))); // v1.9 (F1)
+    lines.push(line(App.t('register.receipt.credit_received') + ':', '+' + App.formatKz(cashData.recebimentoTotal)));
+    if (cashData.codTotal > 0) lines.push(line(App.t('register.receipt.cod') + ':', '+' + App.formatKz(cashData.codTotal)));
+    lines.push(line(App.t('register.receipt.supplies') + ':', '+' + App.formatKz(cashData.suprimentoTotal)));
+    lines.push(line(App.t('register.receipt.withdrawals') + ':', '-' + App.formatKz(cashData.sangriaTotal)));
+    if (cashData.devolucaoTotal > 0) lines.push(line(App.t('register.receipt.returns') + ':', '-' + App.formatKz(cashData.devolucaoTotal)));
+    if (cashData.compraTotal > 0) lines.push(line(App.t('register.receipt.purchases') + ':', '-' + App.formatKz(cashData.compraTotal)));
+    if (cashData.pagamentoFornecedorTotal > 0) lines.push(line(App.t('register.receipt.supplier_payments') + ':', '-' + App.formatKz(cashData.pagamentoFornecedorTotal)));
     lines.push(rule('-'));
-    lines.push(line('ESPERADO EM CAIXA:', App.formatKz(cashData.expected)));
-    lines.push(line('Contado:', App.formatKz(actual)));
-    lines.push(line(diff === 0 ? 'Diferenca:' : (diff > 0 ? 'Sobra:' : 'Quebra:'), App.formatKz(Math.abs(diff))));
+    lines.push(line(App.t('register.receipt.expected') + ':', App.formatKz(cashData.expected)));
+    lines.push(line(App.t('register.receipt.counted') + ':', App.formatKz(actual)));
+    lines.push(line(diff === 0 ? App.t('register.receipt.diff') + ':' : (diff > 0 ? App.t('register.receipt.surplus') + ':' : App.t('register.receipt.shortage') + ':'), App.formatKz(Math.abs(diff))));
     lines.push(rule());
-    lines.push(centered('(sem validade fiscal)'));
+    lines.push(centered(App.t('register.receipt.no_fiscal')));
     return lines.join('\n');
   }
 
@@ -697,7 +704,7 @@
       requestAnimationFrame(function () { els.zModal.classList.add('modal-visible'); });
     }).catch(function (err) {
       console.error(err);
-      App.toast('Fecho concluído, mas falhou gerar o Relatório Z.', 'error');
+      App.toast(App.t('register.z_report.error'), 'error');
     });
   }
 
@@ -713,13 +720,13 @@
       ? window.db.printers.get(settings.defaultPrinterId)
       : Promise.resolve(null);
     printerPromise.then(function (printer) {
-      App.toast(printer ? 'A enviar para ' + printer.name + '…' : 'Sem impressora padrão — a abrir impressão do sistema…', 'info');
+      App.toast(printer ? App.tf('register.z_report.sending', printer.name) : App.t('register.z_report.no_printer'), 'info');
       return window.Printer.print(printer, lastZText, { logoDataUrl: settings.companyLogo, paperWidth: settings.paperWidth });
     }).then(function () {
-      App.toast('Relatório Z enviado para impressão.', 'success');
+      App.toast(App.t('register.z_report.printed'), 'success');
     }).catch(function (err) {
       console.error(err);
-      App.toast('Falha ao imprimir o Relatório Z.', 'error');
+      App.toast(App.t('register.z_report.print_error'), 'error');
     });
   }
 

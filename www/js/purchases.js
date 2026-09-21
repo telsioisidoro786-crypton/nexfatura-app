@@ -27,11 +27,18 @@ var allPayables = []; // v1.9 (F1) — contas por pagar (open/partial)
   Purchases.init = function () {
     cacheEls();
     bindEvents();
-    refresh();
+    // Retornar promise do refresh para que boot() possa aguardar
+    return refresh().catch(function (err) {
+      console.error('[Purchases] Erro no init/refresh:', err);
+      App.toast(App.t('purchases.load_error'), 'error');
+    });
   };
 
   Purchases.onShow = function () {
-    refresh();
+    console.log('[Purchases] onShow() chamado');
+    refresh().catch(function (err) {
+      console.error('[Purchases] ERRO no onShow():', err);
+    });
   };
 
   function cacheEls() {
@@ -45,9 +52,9 @@ var allPayables = []; // v1.9 (F1) — contas por pagar (open/partial)
   }
 
   function bindEvents() {
-    els.searchInput.addEventListener('input', renderList);
-    els.addBtn.addEventListener('click', openPurchaseModal);
-    els.suppliersBtn.addEventListener('click', openSuppliersModal);
+    if (els.searchInput) els.searchInput.addEventListener('input', renderList);
+    if (els.addBtn) els.addBtn.addEventListener('click', openPurchaseModal);
+    if (els.suppliersBtn) els.suppliersBtn.addEventListener('click', openSuppliersModal);
   }
 
   function refresh() {
@@ -258,22 +265,21 @@ var allPayables = []; // v1.9 (F1) — contas por pagar (open/partial)
     var remaining = Purchases.remainingOf(payable);
     if (remaining <= 0) return;
     App.confirm(
-      'Pagar ' + App.formatKz(remaining) + ' ao fornecedor ' + (payable.supplierName || '(sem nome)') +
-      '? O valor SAI do caixa físico agora.',
-      { confirmText: 'Pagar' }
+      App.tf('purchases.payable.confirm_settle', App.formatKz(remaining), payable.supplierName || '(sem nome)'),
+      { confirmText: App.t('purchases.payable.settle') }
     ).then(function (ok) {
       if (!ok) return;
       btn.disabled = true;
 
       function fail(err) {
         console.error(err);
-        App.toast('Erro ao liquidar: ' + (err && err.message ? err.message : 'erro desconhecido'), 'error');
+        App.toast(App.tf('purchases.payable.settle_error', err && err.message ? err.message : App.t('purchases.unknown_error')), 'error');
         if (btn.isConnected) btn.disabled = false;
       }
 
       App.getOpenSession().then(function (session) {
         if (!session) {
-          App.toast('Abra o caixa para liquidar contas — o pagamento precisa de ficar registrado.', 'error');
+          App.toast(App.t('purchases.payable.open_register'), 'error');
           if (btn.isConnected) btn.disabled = false;
           return;
         }
@@ -305,7 +311,7 @@ var allPayables = []; // v1.9 (F1) — contas por pagar (open/partial)
             });
           })
           .then(function (paid) {
-            App.toast(App.formatKz(paid) + ' pagos e somados como saída no caixa.', 'success');
+            App.toast(App.tf('purchases.payable.paid', App.formatKz(paid)), 'success');
             if (App.refreshRegisterBadge) App.refreshRegisterBadge();
             refresh();
           })
@@ -350,19 +356,19 @@ var allPayables = []; // v1.9 (F1) — contas por pagar (open/partial)
     );
     if (raw === null) return; // cancelou
     var split = Purchases.settleSplit(payable.total, payable.paidAmount, raw);
-    if (!split) { App.toast('Valor inválido — deve ser entre 1 e ' + App.formatKz(remaining) + '.', 'error'); return; }
+    if (!split) { App.toast(App.tf('purchases.payable.invalid_amount', App.formatKz(remaining)), 'error'); return; }
 
     btn.disabled = true;
 
     function fail(err) {
       console.error(err);
-      App.toast('Erro ao pagar: ' + (err && err.message ? err.message : 'erro desconhecido'), 'error');
+      App.toast(App.tf('purchases.pay_error', err && err.message ? err.message : App.t('purchases.unknown_error')), 'error');
       if (btn.isConnected) btn.disabled = false;
     }
 
     App.getOpenSession().then(function (session) {
       if (!session) {
-        App.toast('Abra o caixa para pagar — o pagamento precisa de ficar registrado.', 'error');
+        App.toast(App.t('purchases.open_register'), 'error');
         if (btn.isConnected) btn.disabled = false;
         return;
       }
@@ -390,8 +396,9 @@ var allPayables = []; // v1.9 (F1) — contas por pagar (open/partial)
           });
         })
         .then(function (split) {
-          var msg = App.formatKz(split.pay) + ' pagos.';
-          if (!split.isFull) msg += ' Restante: ' + App.formatKz(Purchases.remainingOf(payable)) + '.';
+          var msg = split.isFull
+            ? App.tf('purchases.payable.partial_full', App.formatKz(split.pay))
+            : App.tf('purchases.payable.partial_partial', App.formatKz(split.pay), App.formatKz(Purchases.remainingOf(payable)));
           App.toast(msg, 'success');
           if (App.refreshRegisterBadge) App.refreshRegisterBadge();
           refresh();
@@ -487,7 +494,7 @@ var allPayables = []; // v1.9 (F1) — contas por pagar (open/partial)
       var notesInput = overlay.querySelector('#supplier-field-notes');
       var name = nameInput.value.trim();
       if (!name) {
-        App.toast('Indique o nome do fornecedor.', 'error');
+        App.toast(App.t('purchases.suppliers.name_required'), 'error');
         return;
       }
       window.db.suppliers.add({
@@ -496,12 +503,12 @@ var allPayables = []; // v1.9 (F1) — contas por pagar (open/partial)
         notes: notesInput.value.trim(),
         createdAt: new Date().toISOString()
       }).then(function () {
-        App.toast('Fornecedor adicionado.', 'success');
+        App.toast(App.t('purchases.suppliers.added'), 'success');
         close();
         refresh().then(openSuppliersModal);
       }).catch(function (err) {
         console.error(err);
-        App.toast('Erro ao adicionar fornecedor.', 'error');
+        App.toast(App.t('purchases.suppliers.add_error'), 'error');
       });
     });
 
@@ -516,22 +523,22 @@ var allPayables = []; // v1.9 (F1) — contas por pagar (open/partial)
       });
       rowEl.querySelector('[data-action="delete"]').addEventListener('click', function (e) {
         e.stopPropagation();
-        App.confirm('Eliminar este fornecedor?', { dangerous: true, confirmText: 'Eliminar' })
+        App.confirm(App.t('purchases.suppliers.delete_confirm'), { dangerous: true, confirmText: App.t('purchases.suppliers.delete') })
           .then(function (ok) {
             if (!ok) return Promise.resolve(null);
             return window.db.purchases.where('supplierId').equals(id).count().then(function (count) {
               if (count > 0) {
-                App.toast('Não é possível eliminar: existem compras associadas.', 'error');
+                App.toast(App.t('purchases.suppliers.delete_has_purchases'), 'error');
                 return null;
               }
               // v1.9 (F1) — fornecedor com dívida ativa também fica protegido.
               return window.db.payables.where('supplierId').equals(id).toArray().then(function (debts) {
                 if (debts.some(function (d) { return d.status !== 'paid'; })) {
-                  App.toast('Não é possível eliminar: o fornecedor tem contas por pagar.', 'error');
+                  App.toast(App.t('purchases.suppliers.delete_has_debts'), 'error');
                   return null;
                 }
                 return window.db.suppliers.delete(id).then(function () {
-                  App.toast('Fornecedor eliminado.', 'success');
+                  App.toast(App.t('purchases.suppliers.deleted'), 'success');
                   close();
                   refresh();
                 });
@@ -540,7 +547,7 @@ var allPayables = []; // v1.9 (F1) — contas por pagar (open/partial)
           })
           .catch(function (err) {
             console.error(err);
-            App.toast('Erro ao eliminar fornecedor.', 'error');
+            App.toast(App.t('purchases.suppliers.delete_error'), 'error');
           });
       });
     });
@@ -575,7 +582,7 @@ var allPayables = []; // v1.9 (F1) — contas por pagar (open/partial)
     overlay.querySelector('[data-action="save"]').addEventListener('click', function () {
       var name = overlay.querySelector('#supplier-edit-name').value.trim();
       if (!name) {
-        App.toast('Indique o nome do fornecedor.', 'error');
+        App.toast(App.t('purchases.suppliers.name_required'), 'error');
         return;
       }
       window.db.suppliers.update(supplier.id, {
@@ -583,12 +590,12 @@ var allPayables = []; // v1.9 (F1) — contas por pagar (open/partial)
         phone: overlay.querySelector('#supplier-edit-phone').value.trim(),
         notes: overlay.querySelector('#supplier-edit-notes').value.trim()
       }).then(function () {
-        App.toast('Fornecedor atualizado.', 'success');
+        App.toast(App.t('purchases.suppliers.updated'), 'success');
         close();
         refresh().then(openSuppliersModal);
       }).catch(function (err) {
         console.error(err);
-        App.toast('Erro ao guardar fornecedor.', 'error');
+        App.toast(App.t('purchases.suppliers.save_error'), 'error');
       });
     });
   }
@@ -671,15 +678,15 @@ var allPayables = []; // v1.9 (F1) — contas por pagar (open/partial)
       var cost = App.parseCurrencyInput(overlay.querySelector('#purchase-cost-input').value);
       var product = allProductsCache.find(function (p) { return p.id === productId; });
       if (!product) {
-        App.toast('Selecione um produto.', 'error');
+        App.toast(App.t('purchases.select_product'), 'error');
         return;
       }
       if (isNaN(qty) || qty < 1) {
-        App.toast('Quantidade inválida.', 'error');
+        App.toast(App.t('purchases.invalid_quantity'), 'error');
         return;
       }
       if (cost <= 0) {
-        App.toast('Indique o custo unitário do produto.', 'error');
+        App.toast(App.t('purchases.cost_required'), 'error');
         return;
       }
       var existing = draftItems.find(function (i) { return i.productId === productId; });
@@ -704,7 +711,7 @@ var allPayables = []; // v1.9 (F1) — contas por pagar (open/partial)
     confirmBtn.addEventListener('click', function () {
       if (processing) return;
       if (draftItems.length === 0) {
-        App.toast('Adicione pelo menos um produto à compra.', 'error');
+        App.toast(App.t('purchases.empty_draft'), 'error');
         return;
       }
       processing = true;
@@ -718,18 +725,18 @@ var allPayables = []; // v1.9 (F1) — contas por pagar (open/partial)
 
       function fail(err) {
         console.error(err);
-        App.toast('Erro ao registar a compra: ' + (err && err.message ? err.message : 'erro desconhecido'), 'error');
+        App.toast(App.tf('purchases.save_error', err && err.message ? err.message : App.t('purchases.unknown_error')), 'error');
         processing = false;
         confirmBtn.disabled = false;
       }
       function finish(moneyEntered, wasCredit) {
         if (moneyEntered) {
-          App.toast('Compra registada. Stock atualizado e saída somada ao caixa.', 'success');
+          App.toast(App.t('purchases.registered_cash'), 'success');
         } else if (wasCredit) {
-          App.toast('Compra registada a prazo. Stock atualizado.', 'success');
+          App.toast(App.t('purchases.registered_credit'), 'success');
         } else {
           // v1.9 — honesto: pagou em dinheiro com o caixa FECHADO (avisou antes).
-          App.toast('Compra registada. Stock atualizado. A saída de dinheiro NÃO ficou no caixa.', 'warning');
+          App.toast(App.t('purchases.registered_closed'), 'warning');
         }
         if (App.refreshRegisterBadge) App.refreshRegisterBadge();
         close();
@@ -822,7 +829,7 @@ var allPayables = []; // v1.9 (F1) — contas por pagar (open/partial)
           return process(session).then(function (entered) { finish(entered, false); });
         }
         // Dinheiro + caixa fechado: aviso explícito (comportamento antigo preservado).
-        return App.confirm('O caixa físico está fechado. A saída de dinheiro não será registada no caixa. Continuar?', { dangerous: true, confirmText: 'Continuar' })
+        return App.confirm(App.t('purchases.register_closed_confirm'), { dangerous: true, confirmText: App.t('purchases.continue') })
           .then(function (ok) {
             if (!ok) {
               processing = false;

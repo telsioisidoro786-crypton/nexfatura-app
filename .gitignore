@@ -38,6 +38,14 @@ replay_pid*
 *.apk
 ota-publish/apks/
 
+# ---- Bundle gerado ----
+www/dist/
+
+# ---- Playwright E2E ----
+tests/e2e/report/
+test-results/
+playwright/.cache/
+
 # ---- Snapshots manuais e cofres locais (o git substitui os backups manuais) ----
 backup-pre-v5/
 /NexFatura/

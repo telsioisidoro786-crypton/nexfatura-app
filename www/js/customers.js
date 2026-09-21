@@ -22,14 +22,21 @@
   // -----------------------------------------------------------------------
   // Init
   // -----------------------------------------------------------------------
-  Customers.init = function () {
+Customers.init = function () {
     cacheEls();
     bindEvents();
-    refresh();
+    // Retornar promise do refresh para que boot() possa aguardar
+    return refresh().catch(function (err) {
+      console.error('[Customers] Erro no init/refresh:', err);
+      App.toast(App.t('customers.load_error'), 'error');
+    });
   };
 
-  Customers.onShow = function () {
-    refresh();
+Customers.onShow = function () {
+    console.log('[Customers] onShow() chamado');
+    refresh().catch(function (err) {
+      console.error('[Customers] ERRO no onShow():', err);
+    });
   };
 
   function cacheEls() {
@@ -41,24 +48,33 @@
     els.emptyState = document.getElementById('customers-empty-state');
   }
 
-  function bindEvents() {
-    els.searchInput.addEventListener('input', function () {
+function bindEvents() {
+    if (els.searchInput) els.searchInput.addEventListener('input', function () {
       currentSearch = els.searchInput.value.trim().toLowerCase();
       renderList();
     });
-    els.addBtn.addEventListener('click', function () { openFormModal(null); });
+    if (els.addBtn) els.addBtn.addEventListener('click', function () { openFormModal(null); });
   }
 
-  // -----------------------------------------------------------------------
+// -----------------------------------------------------------------------
   // Dados
   // -----------------------------------------------------------------------
   function refresh() {
+    console.log('[Customers] refresh() iniciado');
     return Promise.all([
       window.db.customers.orderBy('name').toArray(),
       loadAllBalances()
     ]).then(function (results) {
+      console.log('[Customers] Dados carregados:', results[0].length, 'clientes');
       allCustomers = results[0];
       allBalances = results[1];
+      renderMetrics();
+      renderList();
+    }).catch(function (err) {
+      console.error('[Customers] ERRO no refresh():', err);
+      App.toast(App.t('customers.load_error') || 'Erro ao carregar clientes', 'error');
+      allCustomers = [];
+      allBalances = {};
       renderMetrics();
       renderList();
     });
@@ -106,7 +122,11 @@
   // -----------------------------------------------------------------------
   var escapeHtml = window.App.escapeHtml; // centralizado em app.js
 
-  function renderMetrics() {
+function renderMetrics() {
+    if (!els.totalCount || !els.debtTotal) {
+      console.warn('[Customers] Elementos de métricas não encontrados no DOM');
+      return;
+    }
     els.totalCount.textContent = allCustomers.length;
     var debt = allCustomers.reduce(function (sum, c) {
       var bal = balanceFor(c.id);
@@ -116,14 +136,27 @@
   }
 
   function renderList() {
+    if (!els.list) {
+      console.warn('[Customers] Elemento lista (customers-list) não encontrado no DOM');
+      return;
+    }
+    if (!els.emptyState) {
+      console.warn('[Customers] Elemento emptyState não encontrado no DOM');
+    }
+    if (!els.searchInput) {
+      console.warn('[Customers] Elemento searchInput não encontrado no DOM');
+    }
+
+    var query = els.searchInput ? els.searchInput.value.trim().toLowerCase() : '';
     var filtered = allCustomers.filter(function (c) {
-      if (!currentSearch) return true;
+      if (!query) return true;
       var hay = ((c.name || '') + ' ' + (c.phone || '')).toLowerCase();
-      return hay.indexOf(currentSearch) !== -1;
+      return hay.indexOf(query) !== -1;
     });
 
+    console.log('[Customers] renderList:', filtered.length, 'clientes filtrados de', allCustomers.length, 'total');
     els.list.innerHTML = '';
-    els.emptyState.classList.toggle('hidden', filtered.length !== 0);
+    if (els.emptyState) els.emptyState.classList.toggle('hidden', filtered.length !== 0);
 
     filtered.forEach(function (c) {
       var bal = balanceFor(c.id);
@@ -201,7 +234,7 @@
       var name = modal.root.querySelector('#customer-form-name').value.trim();
       var phone = modal.root.querySelector('#customer-form-phone').value.trim();
       if (!name) {
-        App.toast('Indique o nome do cliente.', 'error');
+        App.toast(App.t('customers.name_required'), 'error');
         return;
       }
       var payload = { name: name, phone: phone };
@@ -209,12 +242,12 @@
         ? window.db.customers.add(Object.assign({ createdAt: new Date().toISOString() }, payload))
         : window.db.customers.update(customer.id, payload);
       chain.then(function () {
-        App.toast(isNew ? 'Cliente criado.' : 'Cliente atualizado.', 'success');
+        App.toast(isNew ? App.t('customers.created') : App.t('customers.updated'), 'success');
         modal.close();
         refresh();
       }).catch(function (err) {
         console.error(err);
-        App.toast('Erro ao guardar o cliente.', 'error');
+        App.toast(App.t('customers.save_error'), 'error');
       });
     });
 
@@ -225,21 +258,21 @@
         // omitir movimentos antigos e deixar creditTx órfãos após eliminar.
         window.db.creditTx.where('customerId').equals(customer.id).count().then(function (txCount) {
           if (txCount > 0) {
-            App.toast('Cliente tem movimentos na conta-corrente e não pode ser eliminado.', 'error');
+            App.toast(App.t('customers.has_transactions'), 'error');
             return;
           }
-          App.confirm('Eliminar o cliente "' + customer.name + '"?', { dangerous: true, confirmText: 'Eliminar' })
+          App.confirm(App.tf('customers.delete.confirm', customer.name), { dangerous: true, confirmText: 'Eliminar' })
             .then(function (ok) {
               if (!ok) return;
               window.db.customers.delete(customer.id).then(function () {
-                App.toast('Cliente eliminado.', 'success');
+                App.toast(App.t('customers.deleted'), 'success');
                 modal.close();
                 refresh();
               });
             });
         }).catch(function (err) {
           console.error(err);
-          App.toast('Erro ao verificar os movimentos do cliente.', 'error');
+          App.toast(App.t('customers.transactions_error'), 'error');
         });
       });
     }
@@ -312,7 +345,7 @@
         });
     }).catch(function (err) {
       console.error(err);
-      App.toast('Erro ao abrir o extrato do cliente.', 'error');
+      App.toast(App.t('customers.statement_error'), 'error');
     });
   }
 
@@ -326,7 +359,7 @@
       ? window.Deliveries.normalizePhone(customer.phone)
       : String(customer.phone || '').replace(/\D/g, '');
     if (!digits) {
-      App.toast('Cliente sem telefone válido para WhatsApp.', 'error');
+      App.toast(App.t('customers.no_valid_phone'), 'error');
       return;
     }
     var msg = window.PdvCore.buildReminderMessage(customer.name, balance, '');
@@ -384,7 +417,7 @@
         var note = modal.root.querySelector('#receive-note-input').value.trim();
 
         if (!(amount > 0)) {
-          App.toast('Indique um valor válido.', 'error');
+          App.toast(App.t('customers.amount_required'), 'error');
           return;
         }
         var start = function () {
@@ -397,7 +430,7 @@
           });
         };
         if (due > 0 && amount > due + 0.001) {
-          App.confirm('O valor indicado excede a dívida de ' + App.formatKz(due) + '. Registar mesmo assim como crédito a favor do cliente?', {})
+          App.confirm(App.tf('customers.payment.exceeds_debt', App.formatKz(due)), {})
             .then(function (ok) { if (ok) start(); });
           return;
         }
@@ -407,7 +440,7 @@
       setTimeout(function () { modal.root.querySelector('#receive-amount-input').focus(); }, 250);
     }).catch(function (err) {
       console.error(err);
-      App.toast('Erro ao ler o saldo do cliente.', 'error');
+      App.toast(App.t('customers.balance_error'), 'error');
     });
   }
 
@@ -451,18 +484,18 @@
       // gravado; dizer «dinheiro somado ao caixa» garantia divergência no
       // fecho cego. Agora o operador sabe exatamente o que aconteceu.
       if (method === 'Dinheiro' && cashRecorded) {
-        App.toast('Pagamento registado e dinheiro somado ao caixa.', 'success');
+        App.toast(App.t('customers.payment.success_with_cash'), 'success');
       } else if (method === 'Dinheiro') {
-        App.toast('Pagamento registado no crédito do cliente. Caixa fechado — o dinheiro não entrou no caixa físico.', 'info');
+        App.toast(App.t('customers.payment.success_no_cash'), 'info');
       } else {
-        App.toast('Pagamento registado.', 'success');
+        App.toast(App.t('customers.payment.registered'), 'success');
       }
       modal.close();
       if (typeof onDone === 'function') onDone();
       refresh();
     }).catch(function (err) {
       console.error(err);
-      App.toast('Erro ao registar o pagamento.', 'error');
+      App.toast(App.t('customers.payment.error'), 'error');
       if (typeof onError === 'function') onError();
     });
   }
@@ -533,7 +566,7 @@
           var nameInput = modal.root.querySelector('#pick-customer-new-name');
           var name = nameInput.value.trim();
           if (!name) {
-            App.toast('Indique o nome do novo cliente.', 'error');
+            App.toast(App.t('customers.pick.name_required'), 'error');
             return;
           }
           window.db.customers.add({ name: name, phone: '', createdAt: new Date().toISOString() })
@@ -544,7 +577,7 @@
             })
             .catch(function (err) {
               console.error(err);
-              App.toast('Erro ao criar o cliente.', 'error');
+              App.toast(App.t('customers.pick.create_error'), 'error');
             });
         });
 

@@ -6,16 +6,17 @@
 (function (window) {
   'use strict';
 
+  // Dexie é global (carregado via script tag js/vendor/dexie.min.js)
   if (typeof Dexie === 'undefined') {
     console.error('Dexie library not loaded. Check js/vendor/dexie.min.js');
     return;
   }
 
-  var db = new Dexie('MiniPDVDB');
-
   // ---------------------------------------------------------------------
   // Schema
   // ---------------------------------------------------------------------
+  var db = new Dexie('MiniPDVDB');
+
   db.version(1).stores({
     products: '++id, &barcode, name, category, stockQuantity',
     categories: '++id, &name',
@@ -58,7 +59,7 @@
     deliveries: '++id, customerId, saleId, status, createdAt'
   });
 
-  // v1.9 (Sprint 6/F1) — contas a pagar: a dívida «a prazo» deixa de ser
+  // v1.9 (Sprint 6/F1) — contas a pagar: a dívida "a prazo" deixa de ser
   // cosmética e passa a ter registo próprio, liquidável com saída no caixa.
   db.version(6).stores({
     payables: '++id, purchaseId, supplierId, status, createdAt'
@@ -77,7 +78,11 @@
     securityLockouts: 'id'
   });
 
-  window.db = db;
+  // v1.12 — Roles estruturados: admin, lojista, caixista + branchId para multi-loja
+  // Adiciona índices para role e branchId; mantém compatibilidade com dados existentes
+  db.version(9).stores({
+    users: '++id, &username, role, active, branchId'
+  });
 
   // ---------------------------------------------------------------------
   // Helpers
@@ -91,7 +96,6 @@
     var d = String(now.getDate()).padStart(2, '0');
     return 'MPD-' + y + m + d + '-' + String(seq).padStart(4, '0');
   }
-  window.generateReceiptNumber = generateReceiptNumber;
 
   /** Generates a simple numeric barcode (EAN-13-like, not check-digit verified). */
   function generateBarcode() {
@@ -99,7 +103,6 @@
     var rand = Math.floor(Math.random() * 900 + 100);
     return '2' + ts + rand; // starts with 2 = internal use prefix, common retail convention
   }
-  window.generateBarcode = generateBarcode;
 
   /**
    * v1.5 — Variante assíncrona que devolve um código ainda não existente na
@@ -107,17 +110,16 @@
    * (praticamente impossível), devolve o último — a verificação no save do
    * products.js continua como rede de segurança final.
    */
-  window.generateUniqueBarcode = function () {
+  async function generateUniqueBarcode() {
     var attemptsLeft = 5;
-    function attempt(lastCode) {
-      if (attemptsLeft-- <= 0) return Promise.resolve(lastCode);
+    async function attempt(lastCode) {
+      if (attemptsLeft-- <= 0) return lastCode;
       var code = generateBarcode();
-      return db.products.where('barcode').equals(code).first().then(function (hit) {
-        return hit ? attempt(code) : code;
-      });
+      var hit = await db.products.where('barcode').equals(code).first();
+      return hit ? attempt(code) : code;
     }
     return attempt(null);
-  };
+  }
 
   /**
    * Hash determinístico (dupla ronda FNV/djb2 com salto fixo) para guardar PINs
@@ -135,10 +137,9 @@
     }
     return ('00000000' + a.toString(16)).slice(-8) + ('00000000' + b.toString(16)).slice(-8);
   }
-  window.hashPin = hashPin;
 
   /** PIN por omissão do utilizador administrador criado automaticamente. */
-  window.DEFAULT_ADMIN_PIN = '1234';
+  var DEFAULT_ADMIN_PIN = '1234';
 
   // ---------------------------------------------------------------------
   // Initial seed (only runs once, when the products table is empty)
@@ -195,7 +196,7 @@
     // (For a brand-new install this already includes the v2 stores below,
     // since Dexie creates fresh databases directly at the latest schema.)
     DEFAULT_CATEGORIES.forEach(function (name) {
-      db.categories.add({ name: name });
+      db.categories.add({ name });
     });
     DEFAULT_PRODUCTS.forEach(function (p) {
       db.products.add({
@@ -213,166 +214,315 @@
     db.users.add(DEFAULT_ADMIN_USER);
   });
 
-  window.dbReady = db.open().then(function () {
-    // v1.6 — as regras vivem em DbUpgrades (testadas fora do browser);
-    // a ordem preserva o comportamento original.
-    return DbUpgrades.ensureSettingsRow(db);
-  }).then(function () {
-    return DbUpgrades.ensureAdminUser(db);
-  }).then(function () {
-    return DbUpgrades.backfillMinStock(db);
-  }).then(function () {
-    return DbUpgrades.patchMissingSettings(db);
-  }).catch(function (err) {
-    console.error('Failed to open MiniPDVDB:', err);
-    // v1.9 — downgrades são impossíveis no IndexedDB: uma base criada por uma
-    // versão NOVA do app nunca abre numa versão VELHA (ex.: OTA revertida ou
-    // APK antigo reinstalado por cima). Mensagem clara em vez de «VersionError».
-    if (err && err.name === 'VersionError') {
-      alert('Esta base de dados foi criada por uma versão mais recente do NexFatura.\n\n' +
-        'Instale a versão mais atual do aplicativo para continuar.\n' +
-        '(Detalhe técnico: ' + err.message + ')');
-    } else {
-      alert('Erro crítico ao abrir a base de dados local: ' + err.message);
-    }
-  });
-
   /**
    * v1.6 — Regras de arranque/migração extraídas para poderem ser testadas
    * fora do browser (suite node:test com tabelas falsas em memória).
-   * Cada função recebe um objeto «db-like» (Dexie real ou o fake dos testes)
+   * Cada função recebe um objeto "db-like" (Dexie real ou o fake dos testes)
    * e é IDEMPOTENTE: pode correr N vezes sem duplicar nem sobrescrever dados.
    */
-  window.DbUpgrades = {
+  var DbUpgrades = {
     /** Instalações antigas (v1→v2): garante a linha de definições id=1. */
-    ensureSettingsRow: function (db) {
-      return db.settings.count().then(function (count) {
-        if (count === 0) return db.settings.add(DEFAULT_SETTINGS);
-      });
+    async ensureSettingsRow(db) {
+      var count = await db.settings.count();
+      if (count === 0) return db.settings.add(DEFAULT_SETTINGS);
     },
     /** Upgrade v2 → v3: instalações antigas não têm utilizadores — cria o admin. */
-    ensureAdminUser: function (db) {
-      return db.users.count().then(function (count) {
-        if (count === 0) return db.users.add(DEFAULT_ADMIN_USER);
-      });
+    async ensureAdminUser(db) {
+      var count = await db.users.count();
+      if (count === 0) return db.users.add(DEFAULT_ADMIN_USER);
     },
     /** v4 — produtos muito antigos podem não ter limiar de stock mínimo. */
-    backfillMinStock: function (db) {
+    async backfillMinStock(db) {
       return db.products.filter(function (p) { return p.minStockThreshold === undefined; }).modify({ minStockThreshold: 0 });
     },
     /** Preenche APENAS os campos de definições em falta — nunca toca no que
      *  o utilizador já configurou (NIF, logótipo, papel, etc.). */
-    patchMissingSettings: function (db, defaults) {
+    async patchMissingSettings(db, defaults) {
       defaults = defaults || DEFAULT_SETTINGS;
-      return db.settings.get(1).then(function (s) {
-        if (!s) return;
-        var patch = {};
-        Object.keys(defaults).forEach(function (key) {
-          if (key === 'id') return;
-          if (s[key] === undefined) patch[key] = defaults[key];
-        });
-        if (Object.keys(patch).length > 0) return db.settings.update(1, patch);
+      var s = await db.settings.get(1);
+      if (!s) return;
+      var patch = {};
+      Object.keys(defaults).forEach(function (key) {
+        if (key === 'id') return;
+        if (s[key] === undefined) patch[key] = defaults[key];
       });
+      if (Object.keys(patch).length > 0) return db.settings.update(1, patch);
+    },
+    /** Garante categorias padrão se a tabela estiver vazia. */
+    async ensureCategories(db) {
+      var count = await db.categories.count();
+      if (count === 0) {
+        DEFAULT_CATEGORIES.forEach(function (name) {
+          db.categories.add({ name });
+        });
+      }
+    },
+    /** Garante produtos padrão se a tabela estiver vazia. */
+    async ensureProducts(db) {
+      var count = await db.products.count();
+      if (count === 0) {
+        // First ensure categories exist
+        await DbUpgrades.ensureCategories(db);
+        DEFAULT_PRODUCTS.forEach(function (p) {
+          db.products.add({
+            barcode: generateBarcode(),
+            name: p.name,
+            category: p.category,
+            price: p.price,
+            stockQuantity: p.stockQuantity,
+            minStockThreshold: p.minStockThreshold,
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString()
+          });
+        });
+      }
+    },
+
+    /** v1.12 — Migração para roles estruturados (admin, lojista, caixista) */
+    async migrateRolesStructured(db) {
+      // Atualiza usuários legados: 'admin'/'administrador' → 'admin', resto → 'caixista'
+      // Lojista é um novo papel que deve ser atribuído explicitamente
+      var users = await db.users.toArray();
+      for (var i = 0; i < users.length; i++) {
+        var u = users[i];
+        var currentRole = String(u.role || '').toLowerCase().trim();
+        var newRole;
+        if (currentRole === 'admin' || currentRole === 'administrador') {
+          newRole = 'admin';
+        } else if (currentRole === 'lojista' || currentRole === 'gestor' || currentRole === 'gerente') {
+          newRole = 'lojista';
+        } else {
+          newRole = 'caixista';
+        }
+        if (u.role !== newRole || u.branchId === undefined) {
+          await db.users.update(u.id, { role: newRole, branchId: u.branchId || null });
+        }
+      }
     }
   };
 
   /** Fusão pura (síncrona) de uma linha de definições com os valores por omissão. */
-  window.mergeWithDefaults = function (s, defaults) {
+  function mergeWithDefaults(s, defaults) {
+    defaults = defaults || DEFAULT_SETTINGS;
     var merged = {};
     Object.keys(DEFAULT_SETTINGS).forEach(function (key) {
       merged[key] = s && s[key] !== undefined ? s[key] : DEFAULT_SETTINGS[key];
     });
     if (s && s.id !== undefined) merged.id = s.id;
     return merged;
-  };
+  }
 
   /** Devolve as definições atuais (linha única, id=1), sempre resolvido,
    *  com valores por omissão preenchidos para qualquer campo em falta. */
-  window.getSettings = function () {
-    return db.settings.get(1).then(function (s) {
-      return mergeWithDefaults(s);
-    });
-  };
+  async function getSettings() {
+    var s = await db.settings.get(1);
+    return mergeWithDefaults(s);
+  }
 
   // ---------------------------------------------------------------------
   // Backup / Restauro (exportação e importação completa da base de dados)
   // ---------------------------------------------------------------------
   // v1.10 — stockMovements ENTROU na lista (regra: tabela nova → backup no
   // mesmo commit do schema; import já tolera backups antigos sem a tabela).
-  var BACKUP_TABLES = ['products', 'categories', 'sales', 'registerSessions', 'registerMovements', 'settings', 'printers', 'users', 'customers', 'creditTx', 'suppliers', 'purchases', 'payables', 'returns', 'deliveries', 'stockMovements', 'securityLockouts'];
+  var BACKUP_TABLES = [
+    'products', 'categories', 'sales', 'registerSessions', 'registerMovements',
+    'settings', 'printers', 'users', 'customers', 'creditTx', 'suppliers',
+    'purchases', 'payables', 'returns', 'deliveries', 'stockMovements', 'securityLockouts'
+  ];
 
   /** Recolhe todas as tabelas e devolve um objeto pronto a ser convertido em JSON. */
-  window.exportBackupData = function () {
-    return Promise.all(BACKUP_TABLES.map(function (t) { return db[t].toArray(); })).then(function (results) {
-      var data = {};
-      BACKUP_TABLES.forEach(function (t, i) { data[t] = results[i]; });
-      return {
-        app: 'Mini-PDV Offline',
-        backupFormatVersion: 1,
-        exportedAt: new Date().toISOString(),
-        data: data
-      };
-    });
-  };
+  async function exportBackupData() {
+    var results = await Promise.all(BACKUP_TABLES.map(function (t) { return db[t].toArray(); }));
+    var data = {};
+    BACKUP_TABLES.forEach(function (t, i) { data[t] = results[i]; });
+    return {
+      app: 'Mini-PDV Offline',
+      backupFormatVersion: 1,
+      exportedAt: new Date().toISOString(),
+      data: data
+    };
+  }
 
   /** v1.11 — Calcula SHA-256 do conteudo de um backup para verificacao de integridade. */
-  window.computeBackupChecksum = function (backupData) {
+  async function computeBackupChecksum(backupData) {
     var json = JSON.stringify(backupData);
-    // WebCrypto esta disponivel em todos os browsers modernos e Cordova WebView
     var encoder = new TextEncoder();
     var data = encoder.encode(json);
-    return crypto.subtle.digest('SHA-256', data).then(function (hashBuffer) {
-      var hashArray = Array.from(new Uint8Array(hashBuffer));
-      return hashArray.map(function (b) { return b.toString(16).padStart(2, '0'); }).join('');
-    });
-  };
+    var hashBuffer = await crypto.subtle.digest('SHA-256', data);
+    var hashArray = Array.from(new Uint8Array(hashBuffer));
+    return hashArray.map(function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+  }
 
-  /** v1.11 — Cria backup completo com checksum para uso em pre-import e exportacao melhorada. */
-  window.exportBackupWithChecksum = function () {
-    return window.exportBackupData().then(function (backup) {
-      return window.computeBackupChecksum(backup).then(function (checksum) {
-        backup.checksum = checksum;
-        return backup;
-      });
-    });
-  };
+  // ---------------------------------------------------------------------
+  // Backup Criptografado (v1.12) — AES-GCM com chave derivada do PIN (PBKDF2)
+  // ---------------------------------------------------------------------
+  var BACKUP_ENCRYPT_ITERATIONS = 100000; // PBKDF2 iterations for backup key (diferente do login)
+  var BACKUP_SALT_BYTES = 16;
+  var BACKUP_IV_BYTES = 12; // GCM recommended 96-bit IV
 
-  /** v1.11 — Restaura um backup previamente exportado. Substitui integralmente o
-   *  conteúdo atual das tabelas presentes no ficheiro (as restantes tabelas
-   *  não mencionadas no backup mantêm-se intactas). Corre dentro de uma
-   *  única transação para que uma falha a meio não deixe a base de dados
-   *  num estado inconsistente. */
-  window.importBackupData = function (backup) {
-    if (!backup || typeof backup !== 'object' || !backup.data) {
-      return Promise.reject(new Error('Ficheiro de backup inválido ou corrompido.'));
+  /** Deriva chave de criptografia AES-256-GCM a partir do PIN. */
+  async function deriveBackupKey(pin, salt) {
+    var enc = new TextEncoder();
+    var keyMaterial = enc.encode(String(pin));
+    var baseKey = await crypto.subtle.importKey('raw', keyMaterial, 'PBKDF2', false, ['deriveBits']);
+    var bits = await crypto.subtle.deriveBits(
+      { name: 'PBKDF2', hash: 'SHA-256', salt: salt, iterations: BACKUP_ENCRYPT_ITERATIONS },
+      baseKey, 256
+    );
+    return crypto.subtle.importKey('raw', bits, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+  }
+
+  /** Exporta backup CRIPTOGRAFADO com AES-GCM. */
+  async function exportEncryptedBackup(pin) {
+    if (!pin || !pin.trim()) {
+      throw new Error('PIN é obrigatório para backup criptografado.');
     }
+    var backup = await exportBackupData();
+    // Calcular checksum do plaintext ANTES de criptografar
+    var plaintextChecksum = await computeBackupChecksum(backup);
+    var json = JSON.stringify(backup);
+    var encoder = new TextEncoder();
+    var plaintext = encoder.encode(json);
+
+    // Gerar salt e IV aleatórios
+    var salt = new Uint8Array(BACKUP_SALT_BYTES);
+    var iv = new Uint8Array(BACKUP_IV_BYTES);
+    crypto.getRandomValues(salt);
+    crypto.getRandomValues(iv);
+
+    var key = await deriveBackupKey(pin, salt);
+    var ciphertextBuffer = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, key, plaintext);
+
+    function toB64(buf) {
+      var bytes = new Uint8Array(buf);
+      var s = '';
+      for (var i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+      return btoa(s);
+    }
+    return {
+      app: 'Mini-PDV Offline',
+      backupFormatVersion: 2,
+      exportedAt: new Date().toISOString(),
+      encrypted: true,
+      salt: toB64(salt),
+      iv: toB64(iv),
+      ciphertext: toB64(ciphertextBuffer),
+      plaintextChecksum: plaintextChecksum
+    };
+  }
+
+  /** Importa backup (detecta v1 plano ou v2 criptografado automaticamente). */
+  async function importBackupData(backup, pin) {
+    if (!backup || typeof backup !== 'object' || (!backup.data && !backup.encrypted)) {
+      throw new Error('Ficheiro de backup inválido ou corrompido.');
+    }
+
+    // --- Formato v2 CRIPTOGRAFADO ---
+    if (backup.encrypted === true && backup.backupFormatVersion >= 2) {
+      if (!pin || !pin.trim()) {
+        throw new Error('Este backup está criptografado. Forneça o PIN do administrador para importar.');
+      }
+      function fromB64(b64) {
+        var s = atob(b64);
+        var out = new Uint8Array(s.length);
+        for (var i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
+        return out;
+      }
+      var salt = fromB64(backup.salt);
+      var iv = fromB64(backup.iv);
+      var ciphertext = fromB64(backup.ciphertext);
+
+      var key = await deriveBackupKey(pin, salt);
+      var plaintextBuffer = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: iv }, key, ciphertext)
+        .catch(function () { throw new Error('Falha ao descriptografar: PIN incorreto ou backup corrompido.'); });
+
+      var decoder = new TextDecoder();
+      var json = decoder.decode(plaintextBuffer);
+      var parsed;
+      try { parsed = JSON.parse(json); } catch (e) {
+        throw new Error('Falha ao descriptografar: PIN incorreto ou backup corrompido.');
+      }
+      // Verificar checksum do plaintext
+      if (backup.plaintextChecksum) {
+        var computed = await computeBackupChecksum(parsed);
+        if (computed !== backup.plaintextChecksum) {
+          throw new Error('Backup corrompido: checksum não confere após descriptografia.');
+        }
+      }
+      return importPlainBackup(parsed);
+    }
+
+    // --- Formato v1 PLANO (compatibilidade) ---
+    return importPlainBackup(backup);
+  }
+
+  /** Lógica comum de importação para backup plano (v1 ou v2 descriptografado). */
+  async function importPlainBackup(backup) {
     var tablesToRestore = BACKUP_TABLES.filter(function (t) { return Array.isArray(backup.data[t]); });
     if (tablesToRestore.length === 0) {
-      return Promise.reject(new Error('O ficheiro não contém dados reconhecíveis do Mini-PDV.'));
+      throw new Error('O ficheiro não contém dados reconhecíveis do Mini-PDV.');
     }
-    // v1.11 — Verificar checksum se presente no backup
-    var verifyPromise = Promise.resolve();
+    // Verificar checksum se presente (v1 com checksum ou v2 descriptografado)
     if (backup.checksum) {
-      verifyPromise = window.computeBackupChecksum({
+      var computed = await computeBackupChecksum({
         app: backup.app,
         backupFormatVersion: backup.backupFormatVersion,
         exportedAt: backup.exportedAt,
         data: backup.data
-      }).then(function (computed) {
-        if (computed !== backup.checksum) {
-          throw new Error('O ficheiro de backup está corrompido (checksum não confere). Utilize outro backup.');
-        }
       });
+      if (computed !== backup.checksum) {
+        throw new Error('O ficheiro de backup está corrompido (checksum não confere). Utilize outro backup.');
+      }
     }
-    return verifyPromise.then(function () {
-      return db.transaction('rw', tablesToRestore.map(function (t) { return db[t]; }), function () {
-        return tablesToRestore.reduce(function (chain, t) {
-          return chain.then(function () {
-            return db[t].clear().then(function () { return db[t].bulkAdd(backup.data[t]); });
-          });
-        }, Promise.resolve());
-      });
+    return db.transaction('rw', tablesToRestore.map(function (t) { return db[t]; }), function () {
+      return tablesToRestore.reduce(function (chain, t) {
+        return chain.then(function () { return db[t].clear().then(function () { return db[t].bulkAdd(backup.data[t]); }); });
+      }, Promise.resolve());
     });
-  };
+  }
+
+  /** v1.11 — Cria backup completo com checksum para uso em pre-import e exportacao melhorada. */
+  async function exportBackupWithChecksum() {
+    var backup = await exportBackupData();
+    var checksum = await computeBackupChecksum(backup);
+    backup.checksum = checksum;
+    return backup;
+  }
+
+  // ---------------------------------------------------------------------
+  // Database ready promise — resolves when DB is opened and migrations done
+  // ---------------------------------------------------------------------
+  window.dbReady = db.open().then(function () {
+    console.log('[db] Banco de dados aberto com sucesso');
+    // Run upgrades to ensure default data exists (idempotent)
+    return DbUpgrades.ensureSettingsRow(db)
+      .then(function () { return DbUpgrades.ensureAdminUser(db); })
+      .then(function () { return DbUpgrades.backfillMinStock(db); })
+      .then(function () { return DbUpgrades.patchMissingSettings(db); })
+      .then(function () { return DbUpgrades.ensureCategories(db); })
+      .then(function () { return DbUpgrades.ensureProducts(db); })
+      .then(function () { return DbUpgrades.migrateRolesStructured(db); });
+  }).catch(function (err) {
+    console.error('[db] Falha ao abrir base de dados:', err);
+    throw err;
+  });
+
+  // ---------------------------------------------------------------------
+  // Compatibilidade: manter globals window.X
+  // ---------------------------------------------------------------------
+  window.db = db;
+  window.generateReceiptNumber = generateReceiptNumber;
+  window.generateBarcode = generateBarcode;
+  window.generateUniqueBarcode = generateUniqueBarcode;
+  window.hashPin = hashPin;
+  window.DEFAULT_ADMIN_PIN = DEFAULT_ADMIN_PIN;
+  window.DbUpgrades = DbUpgrades;
+  window.mergeWithDefaults = mergeWithDefaults;
+  window.getSettings = getSettings;
+  window.exportBackupData = exportBackupData;
+  window.computeBackupChecksum = computeBackupChecksum;
+  window.exportEncryptedBackup = exportEncryptedBackup;
+  window.importBackupData = importBackupData;
+  window.exportBackupWithChecksum = exportBackupWithChecksum;
 
 })(window);
