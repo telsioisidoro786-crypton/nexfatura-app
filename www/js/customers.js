@@ -18,11 +18,13 @@
   var allBalances = {}; // v7 — mapa customerId → saldo, agregado sobre TODAS as creditTx
   var currentSearch = '';
   var selectedCustomer = null;
+  // Virtual list instance (replaces simple render)
+  var customersVirtualList = null;
 
   // -----------------------------------------------------------------------
   // Init
   // -----------------------------------------------------------------------
-Customers.init = function () {
+  Customers.init = function () {
     cacheEls();
     bindEvents();
     // Retornar promise do refresh para que boot() possa aguardar
@@ -32,7 +34,7 @@ Customers.init = function () {
     });
   };
 
-Customers.onShow = function () {
+  Customers.onShow = function () {
     console.log('[Customers] onShow() chamado');
     refresh().catch(function (err) {
       console.error('[Customers] ERRO no onShow():', err);
@@ -48,7 +50,7 @@ Customers.onShow = function () {
     els.emptyState = document.getElementById('customers-empty-state');
   }
 
-function bindEvents() {
+  function bindEvents() {
     if (els.searchInput) els.searchInput.addEventListener('input', function () {
       currentSearch = els.searchInput.value.trim().toLowerCase();
       renderList();
@@ -56,7 +58,7 @@ function bindEvents() {
     if (els.addBtn) els.addBtn.addEventListener('click', function () { openFormModal(null); });
   }
 
-// -----------------------------------------------------------------------
+  // -----------------------------------------------------------------------
   // Dados
   // -----------------------------------------------------------------------
   function refresh() {
@@ -122,7 +124,7 @@ function bindEvents() {
   // -----------------------------------------------------------------------
   var escapeHtml = window.App.escapeHtml; // centralizado em app.js
 
-function renderMetrics() {
+  function renderMetrics() {
     if (!els.totalCount || !els.debtTotal) {
       console.warn('[Customers] Elementos de métricas não encontrados no DOM');
       return;
@@ -158,32 +160,46 @@ function renderMetrics() {
     els.list.innerHTML = '';
     if (els.emptyState) els.emptyState.classList.toggle('hidden', filtered.length !== 0);
 
-    filtered.forEach(function (c) {
-      var bal = balanceFor(c.id);
-      var row = document.createElement('button');
-      row.type = 'button';
-      row.className = 'printer-row customer-row';
+    // Ensure list container has proper styles for virtual scrolling
+    if (!els.list.style.overflowY) {
+      els.list.style.overflowY = 'auto';
+      els.list.style.maxHeight = 'calc(100vh - 200px)'; // Adjust based on header/footer
+    }
 
-      var balanceHtml;
-      if (bal > 0) {
-        balanceHtml = '<span class="balance-badge balance-negative">Deve ' + App.formatKz(bal) + '</span>';
-      } else if (bal < 0) {
-        balanceHtml = '<span class="balance-badge balance-positive">Crédito ' + App.formatKz(-bal) + '</span>';
-      } else {
-        balanceHtml = '<span class="balance-badge balance-zero">Sem dívida</span>';
-      }
+    // Initialize or update virtual list
+    if (!customersVirtualList) {
+      customersVirtualList = window.App.createVirtualList(els.list, filtered, renderCustomerRow, { itemHeight: 72 });
+    } else {
+      customersVirtualList.update(filtered);
+    }
+  }
 
-      row.innerHTML =
-        '<div class="customer-row-main">' +
-        '<div class="customer-row-name">' + escapeHtml(c.name) + '</div>' +
-        '<div class="customer-row-meta">' + (c.phone ? escapeHtml(c.phone) : 'Sem telefone') + '</div>' +
-        '</div>' +
-        '<div class="customer-row-side">' + balanceHtml +
-        '<span class="device-pick-arrow">›</span></div>';
+  // Render function for virtual list items
+  function renderCustomerRow(customer) {
+    var bal = balanceFor(customer.id);
+    var row = document.createElement('button');
+    row.type = 'button';
+    row.className = 'printer-row customer-row';
 
-      row.addEventListener('click', function () { openStatementModal(c); });
-      els.list.appendChild(row);
-    });
+    var balanceHtml;
+    if (bal > 0) {
+      balanceHtml = '<span class="balance-badge balance-negative">Deve ' + App.formatKz(bal) + '</span>';
+    } else if (bal < 0) {
+      balanceHtml = '<span class="balance-badge balance-positive">Crédito ' + App.formatKz(-bal) + '</span>';
+    } else {
+      balanceHtml = '<span class="balance-badge balance-zero">Sem dívida</span>';
+    }
+
+    row.innerHTML =
+      '<div class="customer-row-main">' +
+      '<div class="customer-row-name">' + escapeHtml(customer.name) + '</div>' +
+      '<div class="customer-row-meta">' + (customer.phone ? escapeHtml(customer.phone) : 'Sem telefone') + '</div>' +
+      '</div>' +
+      '<div class="customer-row-side">' + balanceHtml +
+      '<span class="device-pick-arrow">›</span></div>';
+
+    row.addEventListener('click', function () { openStatementModal(customer); });
+    return row.outerHTML;
   }
 
   // -----------------------------------------------------------------------
