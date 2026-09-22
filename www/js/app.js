@@ -1,5 +1,5 @@
-/**
- * app.js — Mini-PDV Offline (NexFatura)
+﻿/**
+ * app.js ÔÇö Mini-PDV Offline (NexFatura)
  * Main SPA shell: routing between modules, global state, shared UI helpers
  * (currency formatting, toasts, confirm dialogs, splash screen handler).
  */
@@ -53,9 +53,9 @@ function initOnboarding() {
         });
 
         if (currentSlide === totalSlides) {
-            btnNext.textContent = 'Começar a Usar';
+            btnNext.textContent = 'Come├ºar a Usar';
         } else {
-            btnNext.textContent = 'Próximo';
+            btnNext.textContent = 'Pr├│ximo';
         }
     }
 
@@ -152,12 +152,12 @@ App.escapeHtml = function (str) {
 };
 
 // ================================================================
-// PERMISSÃO DE CÂMERA (Android)
+// PERMISS├âO DE C├éMERA (Android)
 // ================================================================
 
 App.checkCameraPermission = function(callbackSuccess, callbackError) {
     if (!window.cordova || !cordova.plugins || !cordova.plugins.permissions) {
-        console.log('🌐 Sem Cordova/permissões - executando callback diretamente');
+        console.log('­ƒîÉ Sem Cordova/permiss├Áes - executando callback diretamente');
         if (typeof callbackSuccess === 'function') callbackSuccess();
         return;
     }
@@ -166,27 +166,27 @@ App.checkCameraPermission = function(callbackSuccess, callbackError) {
 
     permissions.checkPermission(permissions.CAMERA, function(status) {
         if (status.hasPermission) {
-            console.log('✅ Permissão da câmara já concedida');
+            console.log('Ô£à Permiss├úo da c├ómara j├í concedida');
             if (typeof callbackSuccess === 'function') callbackSuccess();
         } else {
-            console.log('📱 Solicitando permissão da câmara...');
+            console.log('­ƒô▒ Solicitando permiss├úo da c├ómara...');
             permissions.requestPermission(permissions.CAMERA, function(status) {
                 if (status.hasPermission) {
-                    console.log('✅ Permissão da câmara concedida');
+                    console.log('Ô£à Permiss├úo da c├ómara concedida');
                     if (typeof callbackSuccess === 'function') callbackSuccess();
                 } else {
-                    console.warn('❌ Permissão da câmara negada');
+                    console.warn('ÔØî Permiss├úo da c├ómara negada');
                     App.toast(App.t('camera.permission_required'), 'error');
                     if (typeof callbackError === 'function') callbackError();
                 }
             }, function() {
-                console.error('❌ Erro ao solicitar permissão da câmara');
+                console.error('ÔØî Erro ao solicitar permiss├úo da c├ómara');
                 App.toast(App.t('camera.permission_error'), 'error');
                 if (typeof callbackError === 'function') callbackError();
             });
         }
     }, function() {
-        console.warn('⚠️ Erro ao verificar permissão - executando callback');
+        console.warn('ÔÜá´©Å Erro ao verificar permiss├úo - executando callback');
         if (typeof callbackSuccess === 'function') callbackSuccess();
     });
 };
@@ -207,7 +207,7 @@ App.startScannerWithPermission = function(scannerFunction, onError) {
 };
 
 // ================================================================
-// EXPORTAÇÃO DE FICHEIROS (backup .json, histórico .csv, etc.)
+// EXPORTA├ç├âO DE FICHEIROS (backup .json, hist├│rico .csv, etc.)
 // ================================================================
 function isCordovaApp() {
     return !!window.cordova;
@@ -224,10 +224,10 @@ function waitForDeviceReady() {
 
 function getAppStorageDirectoryEntry() {
     var dirUrl = window.cordova.file.externalDataDirectory || window.cordova.file.dataDirectory;
-    if (!dirUrl) return Promise.reject(new Error('Diretório de armazenamento indisponível neste dispositivo.'));
+    if (!dirUrl) return Promise.reject(new Error('Diret├│rio de armazenamento indispon├¡vel neste dispositivo.'));
     return new Promise(function (resolve, reject) {
         window.resolveLocalFileSystemURL(dirUrl, resolve, function () {
-            reject(new Error('Não foi possível aceder ao armazenamento do dispositivo.'));
+            reject(new Error('N├úo foi poss├¡vel aceder ao armazenamento do dispositivo.'));
         });
     });
 }
@@ -242,8 +242,8 @@ function writeFileToCordova(dirEntry, filename, contents, mimeType) {
                     writer.write(new Blob([contents], { type: mimeType }));
                 };
                 writer.truncate(0);
-            }, function () { reject(new Error('Não foi possível preparar o ficheiro para escrita.')); });
-        }, function () { reject(new Error('Não foi possível criar o ficheiro.')); });
+            }, function () { reject(new Error('N├úo foi poss├¡vel preparar o ficheiro para escrita.')); });
+        }, function () { reject(new Error('N├úo foi poss├¡vel criar o ficheiro.')); });
     });
 }
 
@@ -296,7 +296,7 @@ App.saveOrShareFile = function (filename, contents, mimeType, shareMessage) {
             .then(function (dirEntry) { return writeFileToCordova(dirEntry, filename, contents, mimeType); })
             .then(function (fileEntry) {
                 return shareOrOpenFile(fileEntry, mimeType, shareMessage).catch(function (err) {
-                    console.warn('Partilha indisponível; ficheiro gravado localmente.', err);
+                    console.warn('Partilha indispon├¡vel; ficheiro gravado localmente.', err);
                     App.toast(App.t('app.file_saved'), 'info');
                 });
             });
@@ -309,7 +309,7 @@ App.saveFileSilent = function (subfolder, filename, contents, mimeType) {
     if (!isCordovaApp() || !window.cordova.file) return Promise.resolve(false);
     return waitForDeviceReady().then(function () {
         var baseDirUrl = window.cordova.file.externalDataDirectory || window.cordova.file.dataDirectory;
-        if (!baseDirUrl) throw new Error('Armazenamento indisponível.');
+        if (!baseDirUrl) throw new Error('Armazenamento indispon├¡vel.');
         return new Promise(function (resolve, reject) {
             window.resolveLocalFileSystemURL(baseDirUrl, resolve, reject);
         }).then(function (baseDir) {
@@ -323,7 +323,7 @@ App.saveFileSilent = function (subfolder, filename, contents, mimeType) {
 };
 
 // ================================================================
-// ATUALIZAÇÕES PRIVADAS (APK hospedado no GitHub Pages)
+// ATUALIZA├ç├òES PRIVADAS (APK hospedado no GitHub Pages)
 // ================================================================
 function isSafeHttpsUrl(value) {
     try { return new URL(value).protocol === 'https:'; } catch (err) { return false; }
@@ -331,7 +331,7 @@ function isSafeHttpsUrl(value) {
 
 function sha256Hex(buffer) {
     if (!window.crypto || !window.crypto.subtle) {
-        return Promise.reject(new Error('A validação SHA-256 não é suportada neste dispositivo.'));
+        return Promise.reject(new Error('A valida├º├úo SHA-256 n├úo ├® suportada neste dispositivo.'));
     }
     return window.crypto.subtle.digest('SHA-256', buffer).then(function (hash) {
         return Array.prototype.map.call(new Uint8Array(hash), function (byte) {
@@ -359,7 +359,7 @@ function validUpdate(data) {
 function verifyOTASignature(manifest) {
     if (!manifest.signature) return Promise.reject(new Error('Manifesto sem assinatura.'));
     if (!window.crypto || !window.crypto.subtle) {
-        return Promise.reject(new Error('WebCrypto indisponível — não é possível verificar assinatura.'));
+        return Promise.reject(new Error('WebCrypto indispon├¡vel ÔÇö n├úo ├® poss├¡vel verificar assinatura.'));
     }
     var manifestCopy = Object.assign({}, manifest);
     delete manifestCopy.signature;
@@ -377,7 +377,7 @@ function verifyOTASignature(manifest) {
             return window.crypto.subtle.verify({ name: 'Ed25519' }, publicKey, sigBytes, data);
         })
         .then(function (valid) {
-            if (!valid) throw new Error('Assinatura Ed25519 inválida — manifesto pode ter sido alterado.');
+            if (!valid) throw new Error('Assinatura Ed25519 inv├ílida ÔÇö manifesto pode ter sido alterado.');
             return true;
         });
 }
@@ -392,30 +392,30 @@ App.setAutoUpdateCheck = function (enabled) {
 
 App.checkForUpdates = function (showFeedback) {
     if (!isSafeHttpsUrl(App.updateConfig.manifestUrl)) {
-        return Promise.reject(new Error('O endereço de atualização não é HTTPS.'));
+        return Promise.reject(new Error('O endere├ºo de atualiza├º├úo n├úo ├® HTTPS.'));
     }
-    updateStatus('A verificar atualizações…', 'checking');
+    updateStatus('A verificar atualiza├º├ÁesÔÇª', 'checking');
     return fetch(App.updateConfig.manifestUrl, { cache: 'no-store' })
         .then(function (response) {
             if (!response.ok) throw new Error('Servidor respondeu ' + response.status + '.');
             return response.json();
         })
         .then(function (update) {
-            if (!validUpdate(update)) throw new Error('O manifesto de atualização é inválido.');
+            if (!validUpdate(update)) throw new Error('O manifesto de atualiza├º├úo ├® inv├ílido.');
             return verifyOTASignature(update).then(function () {
                 if (update.versionCode <= App.updateConfig.versionCode) {
-                    updateStatus('A aplicação está atualizada.', 'success');
+                    updateStatus('A aplica├º├úo est├í atualizada.', 'success');
                     if (showFeedback) App.toast(App.t('updates.already_latest'), 'success');
                     return null;
                 }
-                updateStatus('Nova versão ' + update.version + ' disponível.', 'available');
+                updateStatus('Nova vers├úo ' + update.version + ' dispon├¡vel.', 'available');
                 App.showUpdateDialog(update);
                 return update;
             });
         })
         .catch(function (err) {
-            console.error('Falha ao verificar atualizações:', err);
-            updateStatus('Não foi possível verificar atualizações.', 'error');
+            console.error('Falha ao verificar atualiza├º├Áes:', err);
+            updateStatus('N├úo foi poss├¡vel verificar atualiza├º├Áes.', 'error');
             if (showFeedback) App.toast(App.t('updates.check_failed'), 'error');
             throw err;
         });
@@ -425,13 +425,13 @@ App.showUpdateDialog = function (update) {
     var overlay = document.createElement('div');
     overlay.className = 'modal-overlay';
     overlay.innerHTML = '<div class="modal-box update-dialog-box">' +
-        '<div class="modal-box-header"><h2>Atualização disponível</h2></div>' +
+        '<div class="modal-box-header"><h2>Atualiza├º├úo dispon├¡vel</h2></div>' +
         '<p class="update-dialog-version"></p><p class="update-dialog-notes"></p>' +
         '<div class="update-progress hidden"><div class="update-progress-bar"><span></span></div><p></p></div>' +
         '<div class="confirm-actions"><button type="button" class="btn btn-ghost" data-action="later">Mais tarde</button>' +
         '<button type="button" class="btn btn-primary" data-action="install">Baixar e instalar</button></div></div>';
-    overlay.querySelector('.update-dialog-version').textContent = 'Versão ' + update.version + (update.fileSize ? ' • ' + update.fileSize : '');
-    overlay.querySelector('.update-dialog-notes').textContent = Array.isArray(update.changelog) ? update.changelog.join('\n') : 'Uma nova versão está pronta para instalar.';
+    overlay.querySelector('.update-dialog-version').textContent = 'Vers├úo ' + update.version + (update.fileSize ? ' ÔÇó ' + update.fileSize : '');
+    overlay.querySelector('.update-dialog-notes').textContent = Array.isArray(update.changelog) ? update.changelog.join('\n') : 'Uma nova vers├úo est├í pronta para instalar.';
     document.body.appendChild(overlay);
     requestAnimationFrame(function () { overlay.classList.add('modal-visible'); });
     function close() { overlay.classList.remove('modal-visible'); setTimeout(function () { overlay.remove(); }, 200); }
@@ -445,36 +445,36 @@ App.downloadAndInstallUpdate = function (update, overlay) {
     var progressText = progress.querySelector('p');
     button.disabled = true;
     progress.classList.remove('hidden');
-    progressText.textContent = 'A transferir atualização…';
+    progressText.textContent = 'A transferir atualiza├º├úoÔÇª';
     fetch(update.downloadUrl, { cache: 'no-store' })
         .then(function (response) {
-            if (!response.ok) throw new Error('Não foi possível baixar o APK.');
+            if (!response.ok) throw new Error('N├úo foi poss├¡vel baixar o APK.');
             return response.arrayBuffer();
         })
         .then(function (buffer) {
-            progressText.textContent = 'A validar o ficheiro…';
+            progressText.textContent = 'A validar o ficheiroÔÇª';
             return sha256Hex(buffer).then(function (actualHash) {
-                if (actualHash.toLowerCase() !== update.sha256.toLowerCase()) throw new Error('A validação SHA-256 falhou.');
+                if (actualHash.toLowerCase() !== update.sha256.toLowerCase()) throw new Error('A valida├º├úo SHA-256 falhou.');
                 return buffer;
             });
         })
         .then(function (buffer) {
             if (!isCordovaApp() || !window.cordova.file || !window.cordova.plugins || !window.cordova.plugins.fileOpener2) {
-                throw new Error('O instalador nativo não está disponível nesta versão da aplicação.');
+                throw new Error('O instalador nativo n├úo est├í dispon├¡vel nesta vers├úo da aplica├º├úo.');
             }
             return getAppStorageDirectoryEntry().then(function (dirEntry) {
                 return writeFileToCordova(dirEntry, 'nexfatura-update.apk', buffer, 'application/vnd.android.package-archive');
             });
         })
         .then(function (fileEntry) {
-            progressText.textContent = 'A abrir o instalador Android…';
+            progressText.textContent = 'A abrir o instalador AndroidÔÇª';
             return new Promise(function (resolve, reject) {
                 window.cordova.plugins.fileOpener2.open(fileEntry.nativeURL || fileEntry.toURL(), 'application/vnd.android.package-archive', { success: resolve, error: reject });
             });
         })
         .then(function () { App.toast(App.t('updates.install_confirm'), 'success'); })
         .catch(function (err) {
-            console.error('Falha ao instalar atualização:', err);
+            console.error('Falha ao instalar atualiza├º├úo:', err);
             progress.classList.add('hidden');
             button.disabled = false;
             App.toast(err.message || App.t('updates.install_failed'), 'error');
@@ -482,7 +482,7 @@ App.downloadAndInstallUpdate = function (update, overlay) {
 };
 
 // ================================================================
-// LOG DE ERROS PERSISTENTE (anel em localStorage, máx. 50 entradas)
+// LOG DE ERROS PERSISTENTE (anel em localStorage, m├íx. 50 entradas)
 // ================================================================
 var ERROR_LOG_KEY = 'nexfatura_errorlog';
 var ERROR_LOG_MAX = 50;
@@ -514,7 +514,7 @@ function pushErrorLog(kind, message, detail) {
         }
         while (log.length > ERROR_LOG_MAX) log.shift();
         localStorage.setItem(ERROR_LOG_KEY, JSON.stringify(log));
-    } catch (e) { /* ignora — logging jamais pode falhar a app */ }
+    } catch (e) { /* ignora ÔÇö logging jamais pode falhar a app */ }
 }
 
 if (typeof window.addEventListener === 'function') {
@@ -622,7 +622,7 @@ App.prompt = function (message, opts) {
 };
 
 // ================================================================
-// MANAGER PIN (Autorização de gerente)
+// MANAGER PIN (Autoriza├º├úo de gerente)
 // ================================================================
 App.requestManagerPin = function (titleText) {
     return new Promise(function (resolveOuter) {
@@ -639,7 +639,7 @@ App.requestManagerPin = function (titleText) {
             '<button type="button" class="btn btn-ghost" data-action="cancel">Cancelar</button>' +
             '<button type="button" class="btn btn-primary" data-action="confirm">Autorizar</button>' +
             '</div></div>';
-        overlay.querySelector('.confirm-message strong').textContent = titleText || 'Autorização de Gerente';
+        overlay.querySelector('.confirm-message strong').textContent = titleText || 'Autoriza├º├úo de Gerente';
         document.body.appendChild(overlay);
         requestAnimationFrame(function () { overlay.classList.add('modal-visible'); });
 
@@ -685,7 +685,7 @@ App.requestManagerPin = function (titleText) {
                     tries += 1;
                     if (tries >= MAX_TRIES) {
                         close(null);
-                        App.toast('Autorização cancelada', 'error');
+                        App.toast('Autoriza├º├úo cancelada', 'error');
                         return;
                     }
                     hint.textContent = 'PIN incorreto (' + (MAX_TRIES - tries) + ' tentativa(s) restante(s)).';
@@ -738,8 +738,132 @@ App.createListPager = function (opts) {
     };
 };
 
+
+
 // ================================================================
-// TAB BAR — SUBMENU "MAIS"
+// VIRTUAL LIST (render windowed) - Sprint 2
+// ================================================================
+App.createVirtualList = function (container, items, renderItem, options) {
+    options = options || {};
+    var itemHeight = options.itemHeight || 72;
+    var buffer = options.buffer || 5;
+    var renderThrottle = options.renderThrottle || 0;
+
+    var startIdx = 0;
+    var visibleCount = 0;
+    var containerHeight = 0;
+    var isRendering = false;
+    var lastItemsLength = items.length;
+
+    function ensureContainerStyles() {
+        var style = window.getComputedStyle(container);
+        if (style.overflowY === 'visible' || style.overflowY === '') {
+            container.style.overflowY = 'auto';
+        }
+    }
+
+    function measure() {
+        ensureContainerStyles();
+        containerHeight = container.clientHeight;
+        if (containerHeight <= 0) {
+            containerHeight = window.innerHeight - container.getBoundingClientRect().top - 20;
+        }
+        visibleCount = Math.max(1, Math.ceil(containerHeight / itemHeight) + buffer * 2);
+    }
+
+    function calculateStartIndex(scrollTop) {
+        var idx = Math.floor(scrollTop / itemHeight) - buffer;
+        return Math.max(0, Math.min(idx, Math.max(0, items.length - visibleCount)));
+    }
+
+    function renderWindow() {
+        if (isRendering) return;
+        isRendering = true;
+
+        measure();
+        startIdx = calculateStartIndex(container.scrollTop);
+        var endIdx = Math.min(startIdx + visibleCount, items.length);
+
+        var fragment = document.createDocumentFragment();
+
+        var topSpacer = document.createElement('div');
+        topSpacer.className = 'virtual-spacer';
+        topSpacer.style.height = (startIdx * itemHeight) + 'px';
+        topSpacer.style.pointerEvents = 'none';
+        fragment.appendChild(topSpacer);
+
+        for (var i = startIdx; i < endIdx; i++) {
+            var item = items[i];
+            var div = document.createElement('div');
+            div.className = 'virtual-item';
+            div.style.position = 'absolute';
+            div.style.top = (i * itemHeight) + 'px';
+            div.style.height = itemHeight + 'px';
+            div.style.width = '100%';
+            div.style.boxSizing = 'border-box';
+            div.innerHTML = renderItem(item);
+            div.dataset.virtualIndex = i;
+            fragment.appendChild(div);
+        }
+
+        var bottomSpacer = document.createElement('div');
+        bottomSpacer.className = 'virtual-spacer';
+        bottomSpacer.style.height = ((items.length - endIdx) * itemHeight) + 'px';
+        bottomSpacer.style.pointerEvents = 'none';
+        fragment.appendChild(bottomSpacer);
+
+        container.innerHTML = '';
+        container.appendChild(fragment);
+
+        isRendering = false;
+    }
+
+    function scheduleRender() {
+        if (window.virtualListRafId) cancelAnimationFrame(window.virtualListRafId);
+        window.virtualListRafId = requestAnimationFrame(function () {
+            renderWindow();
+        });
+    }
+
+    function onScroll() {
+        if (window.virtualListThrottle) return;
+        window.virtualListThrottle = true;
+        setTimeout(function () { window.virtualListThrottle = false; }, 16);
+        scheduleRender();
+    }
+
+    function onResize() {
+        renderWindow();
+    }
+
+    function destroy() {
+        if (window.virtualListRafId) cancelAnimationFrame(window.virtualListRafId);
+        container.removeEventListener('scroll', onScroll, { passive: true });
+        window.removeEventListener('resize', onResize);
+        container.innerHTML = '';
+    }
+
+    measure();
+
+    container.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onResize);
+
+    renderWindow();
+
+    return {
+        update: function (newItems) {
+            items = newItems || [];
+            renderWindow();
+        },
+        destroy: destroy,
+        scrollToIndex: function (index) {
+            container.scrollTop = index * (options.itemHeight || 72);
+        }
+    };
+};
+
+// ================================================================
+// TAB BAR ÔÇö SUBMENU "MAIS"
 // ================================================================
 App.MORE_TAB_VIEWS = ['register', 'reports', 'purchases', 'settings'];
 
@@ -866,10 +990,10 @@ App.refreshStockAlert = function (withToast) {
 App.STOCK_MOVEMENT_LABELS = {
     sale: 'Venda',
     purchase: 'Compra',
-    return: 'Devolução',
+    return: 'Devolu├º├úo',
     storno: 'Cancelamento de venda',
-    adjust: 'Ajuste rápido',
-    edit: 'Edição de produto',
+    adjust: 'Ajuste r├ípido',
+    edit: 'Edi├º├úo de produto',
     initial: 'Entrada inicial'
 };
 
@@ -920,7 +1044,7 @@ export function boot() {
     console.log('[App] boot() iniciado');
     if (window.setLoadingStatus) window.setLoadingStatus('A iniciar base de dados...');
 
-    // Safety timeout: força esconder loading após 15s se algo travar
+    // Safety timeout: for├ºa esconder loading ap├│s 15s se algo travar
     // E mostra tela de login ou erro se boot falhou
     var safetyTimeout = setTimeout(function () {
         console.warn('[App] Safety timeout - boot demorou demais');
@@ -935,7 +1059,7 @@ export function boot() {
                 var loadingEl = document.getElementById('app-loading');
                 if (loadingEl) {
                     loadingEl.innerHTML = '<div style="color:#ff6b6b; text-align:center; padding:20px;">' +
-                        '<h3>Erro ao iniciar aplicação</h3>' +
+                        '<h3>Erro ao iniciar aplica├º├úo</h3>' +
                         '<p>O carregamento demorou mais que o esperado.</p>' +
                         '<button onclick="location.reload()" class="btn btn-primary" style="margin-top:16px;">Recarregar</button>' +
                         '</div>';
@@ -945,7 +1069,7 @@ export function boot() {
         }
     }, 15000);
 
-    // v1.12 — Crash reporter
+    // v1.12 ÔÇö Crash reporter
     if (window.CrashReporter && typeof window.CrashReporter.init === 'function') {
         window.CrashReporter.init({
             enabled: true,
@@ -961,16 +1085,16 @@ export function boot() {
     });
     initTabSubmenu();
 
-    // Verificação defensiva: Dexie e dbReady devem existir
+    // Verifica├º├úo defensiva: Dexie e dbReady devem existir
     if (typeof Dexie === 'undefined') {
-        var msg = 'Dexie (IndexedDB wrapper) não carregado. Verifique js/vendor/dexie.min.js';
+        var msg = 'Dexie (IndexedDB wrapper) n├úo carregado. Verifique js/vendor/dexie.min.js';
         console.error('[App] ' + msg);
         if (window.setLoadingStatus) window.setLoadingStatus('Erro: ' + msg);
         if (window.hideLoading) window.hideLoading();
         return Promise.reject(new Error(msg));
     }
     if (!window.dbReady) {
-        var msg2 = 'window.dbReady não definido - falha ao inicializar banco de dados';
+        var msg2 = 'window.dbReady n├úo definido - falha ao inicializar banco de dados';
         console.error('[App] ' + msg2);
         if (window.setLoadingStatus) window.setLoadingStatus('Erro: ' + msg2);
         if (window.hideLoading) window.hideLoading();
@@ -979,8 +1103,8 @@ export function boot() {
 
     return window.dbReady
         .then(function () {
-            console.log('[App] dbReady resolvido, a iniciar módulos...');
-            if (window.setLoadingStatus) window.setLoadingStatus('A aplicar configurações...');
+            console.log('[App] dbReady resolvido, a iniciar m├│dulos...');
+            if (window.setLoadingStatus) window.setLoadingStatus('A aplicar configura├º├Áes...');
 
             var chain = Promise.resolve();
 
@@ -1007,9 +1131,9 @@ export function boot() {
                 return App.refreshRegisterBadge();
             });
 
-            // Inicializar módulos (AGUARDAR cada init)
+            // Inicializar m├│dulos (AGUARDAR cada init)
             chain = chain.then(function () {
-                if (window.setLoadingStatus) window.setLoadingStatus('A iniciar módulos...');
+                if (window.setLoadingStatus) window.setLoadingStatus('A iniciar m├│dulos...');
 
                 var modules = [
                     { name: 'PDV', fn: window.PDV },
@@ -1024,21 +1148,21 @@ export function boot() {
                     { name: 'Auth', fn: window.Auth }
                 ];
 
-                // Executar init de cada módulo EM SEQUÊNCIA e aguardar
+                // Executar init de cada m├│dulo EM SEQU├èNCIA e aguardar
                 return modules.reduce(function (promiseChain, mod) {
                     return promiseChain.then(function () {
                         if (!mod.fn || typeof mod.fn.init !== 'function') {
-                            console.warn('[App] Módulo ' + mod.name + ' não tem init()');
+                            console.warn('[App] M├│dulo ' + mod.name + ' n├úo tem init()');
                             return;
                         }
-                        console.log('[App] Inicializando módulo:', mod.name);
+                        console.log('[App] Inicializando m├│dulo:', mod.name);
                         var result = mod.fn.init();
-                        // Se init retorna promise, aguardar; senão, continuar
+                        // Se init retorna promise, aguardar; sen├úo, continuar
                         return result && typeof result.then === 'function' ? result : Promise.resolve();
                     }).catch(function (err) {
                         console.error('[App] Erro ao inicializar ' + mod.name + ':', err);
                         if (window.setLoadingStatus) window.setLoadingStatus('Erro no ' + mod.name + ': ' + err.message);
-                        // Não travar o boot - continuar com outros módulos
+                        // N├úo travar o boot - continuar com outros m├│dulos
                         return Promise.resolve();
                     });
                 }, Promise.resolve());
@@ -1055,7 +1179,7 @@ export function boot() {
                     if (window.Login && typeof window.Login.showLoginScreen === 'function') {
                         window.Login.showLoginScreen();
                     } else {
-                        console.warn('[App] Login.showLoginScreen não disponível');
+                        console.warn('[App] Login.showLoginScreen n├úo dispon├¡vel');
                     }
                 } catch (err) { console.error('[App] Erro ao mostrar tela de login:', err); }
             });
@@ -1064,9 +1188,9 @@ export function boot() {
             chain = chain.then(function () {
                 if (window.setLoadingStatus) window.setLoadingStatus('Pronto!');
                 if (window.hideLoading) window.hideLoading();
-                clearTimeout(safetyTimeout); // Limpar timeout de segurança APÓS sucesso
+                clearTimeout(safetyTimeout); // Limpar timeout de seguran├ºa AP├ôS sucesso
 
-                // Verificar atualizações em background
+                // Verificar atualiza├º├Áes em background
                 var lastCheck = Number(localStorage.getItem('nexfatura_update_last_check') || 0);
                 if (App.getAutoUpdateCheck() && Date.now() - lastCheck >= App.updateConfig.checkIntervalMs) {
                     setTimeout(function () {
@@ -1082,7 +1206,7 @@ export function boot() {
                     }
                 }, 5000);
 
-                console.log('[App] Boot concluído com sucesso');
+                console.log('[App] Boot conclu├¡do com sucesso');
             });
 
             return chain;
@@ -1104,3 +1228,4 @@ if (typeof window !== 'undefined') {
 
 // Also export for bundle initialization
 export { App };
+
