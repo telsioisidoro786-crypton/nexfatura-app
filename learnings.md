@@ -1163,3 +1163,65 @@ enquanto os restantes módulos são IIFE. Ambos os loaders de teste rebentavam c
   mas ambas verificam com `Security.verifyPin`.
 - `escapeHtml` com replace auto-referente (`replace(/&/g,'&')`) apanho. Corrigido
   em app.js/login.js/printer.js — ver o commit 9e5826c.
+
+## 2026-11-08 [Lint] `eslint --fix` corrompeu 9 ficheiros; lint verde a 0 erros
+
+**Problema:** rodar `npm run lint:fix` (global) introduziu parse errors NOVOS em
+9 ficheiros `www/js/*.js` (auth, customers, deliveries, pdf, pdv, products,
+purchases, register, reports) que o baseline de 5.838 erros NÃO tinha:
+- `console.warn('...', missing` sem fechar o parêntese (auth.js) — bloco truncado.
+- Template literals partidos ao converter concatenação (rep. do `setInfo` do
+  gráfico em reports.js) — backticks/interpolação desequilibrados.
+
+Suspeita: escrita concorrente/incompleta no Windows durante o fix de ~4.6k
+erros; não reproduzível de forma determinística — tratar como risco de processo.
+
+**Regras de ouro adoptadas:**
+1. NUNCA rodar `lint:fix` global. Aplicar prettier/eslint `--fix` FICHEIRO a
+   FICHEIRO, com `node --check` imediatamente a seguir a cada um.
+2. Depois de qualquer fix em lote: `node --check` em todo `www/js` + suite de
+   testes antes do commit. Um parse error num módulo IIFE mata o boot inteiro
+   da app, não só o ficheiro.
+3. Prettier CLI (npx prettier --write) para formatação; ESLint para semântica.
+
+**Restauração:** `git checkout HEAD --` para os 8 (HEAD já continha todas as
+mudanças funcionais de commits anteriores) + prettier individual + node
+--check. reports.js por graft manual (ver entrada [Archaeology]). Suite verde
+(414/0) e bundle Rollup confirmaram a integridade final.
+
+**Bónus:** o lint com no-undef como erro expôs bugs latentes reais já
+presentes no c61e8f6. Config final: `eqeqeq: 'smart'` (só x == null),
+`no-empty` com allowEmptyCatch, `no-var: 'off'` em www/js (1.134 var legados
+em IIFEs — não auto-fixáveis; .mjs mantém 'error'); globals novos: screen,
+History, getComputedStyle, requestIdleCallback/cancelIdleCallback, File.
+
+## 2026-11-08 [Archaeology] Refactor virtual-list apagou ~700 linhas de reports.js
+
+**Problema:** o commit `023ea45` ("Sprint 2: Virtual List") reescreveu
+`renderList` e APAGOU a cauda do ficheiro (openSaleModal, closeSaleModal,
+onCancelSale, onReturnSale, renderPaymentBreakdown, renderAbc,
+renderDeliveryPerformance, exportações CSV/PDF, gráfico v5) — deixando um
+bloco de comentários "...rest of the file remains the same..." no lugar do
+código. As chamadas continuavam lá; qualquer acção nos relatórios estourava.
+Além disso, 2 typos `document.getElement_byId` rebentavam `cacheEls`.
+
+**Diagnóstico por git archaeology:**
+- `git log -S "nomeDaFuncao" -- ficheiro` → últimos commits que tocaram na string.
+- Script: `git grep -l "function renderDeliveryPerformance" <hash> --
+  www/js/reports.js` sobre TODOS os hashes do log → defs presentes até
+  `c61e8f6`, apagadas em `023ea45` (zero defs, só chamadas).
+
+**Recuperação:** graft das linhas 248-1277 de
+`git show c61e8f6:www/js/reports.js` antes de `window.Reports = Reports;` +
+correção dos typos. Ficheiro final: 1315 linhas, sintaxe OK. (Commit 9da1a7f.)
+
+**Bugs latentes que o lint expôs (já existiam no c61e8f6):**
+1. `onCancelSale` usava `userName` (não declarado no âmbito) no
+   `buildStockMovement` do storno — a função declara `cancelledBy`. Em strict
+   mode → `ReferenceError` ao cancelar venda → reposição de stock
+   interrompida a meio da transação. Corrigido para `cancelledBy`.
+2. `doExportPdf` usava `sales` sem declarar → `ReferenceError` ao exportar
+   PDF → `var sales = filteredSales()`.
+3. `settings.js` kiosk: `if (e) e.preventDefault()` dentro do override de
+   `History.prototype.pushState` (assinatura `(a, b, c)`) — `e` não existe,
+   estourava sempre que bloqueava navegação — removido (só `return`).
