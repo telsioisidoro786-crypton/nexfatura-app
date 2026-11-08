@@ -56,16 +56,17 @@ function makeLeafletMock() {
 }
 
 describe('OfflineMap.coverage — create (no Leaflet)', () => {
-  it('returns null when Leaflet absent', () => {
+  it('returns null when Leaflet absent', async () => {
     resetModuleGlobals();
     delete globalThis.L;
     loadModule('offline-map.js');
-    assert.equal(globalThis.OfflineMap.create(null), null);
+    // create(null) resolve null sem sequer tentar carregar Leaflet
+    assert.equal(await globalThis.OfflineMap.create(null), null);
   });
 });
 
 describe('OfflineMap.coverage — create (no element)', () => {
-  it('returns null when element is null', () => {
+  it('returns null when element is null', async () => {
     resetModuleGlobals();
     globalThis.L = {
       map: () => ({}),
@@ -76,19 +77,19 @@ describe('OfflineMap.coverage — create (no element)', () => {
       latLngBounds: () => ({ pad() { return this; } }),
     };
     loadModule('offline-map.js');
-    assert.equal(globalThis.OfflineMap.create(null), null);
+    assert.equal(await globalThis.OfflineMap.create(null), null);
   });
 });
 
 describe('OfflineMap.coverage — instance methods', () => {
   let inst;
   let mock;
-  beforeEach(() => {
+  beforeEach(async () => {
     resetModuleGlobals();
     mock = makeLeafletMock();
     globalThis.L = mock.L;
     loadModule('offline-map.js');
-    inst = globalThis.OfflineMap.create({});
+    inst = await globalThis.OfflineMap.create({});
   });
 
   it('addPin with valid coords', () => {
@@ -171,12 +172,12 @@ describe('OfflineMap.coverage — instance methods', () => {
 
 describe('OfflineMap.coverage — all pin statuses', () => {
   let inst;
-  beforeEach(() => {
+  beforeEach(async () => {
     resetModuleGlobals();
     const mock = makeLeafletMock();
     globalThis.L = mock.L;
     loadModule('offline-map.js');
-    inst = globalThis.OfflineMap.create({});
+    inst = await globalThis.OfflineMap.create({});
   });
 
   it('pending', () => { inst.addPin(-8.8, 13.2, 'pending', null, null); assert.equal(inst.pinCount, 1); });

@@ -8,6 +8,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import FDB from 'fake-indexeddb';
+import { stripEsmExports } from './esm-shim.mjs';
 
 const require = createRequire(import.meta.url);
 
@@ -174,11 +175,11 @@ export function createSandbox(extra = {}) {
     // App global para módulos que precisam de escapeHtml, formatKz, etc.
     App: {
       escapeHtml: (str) => String(str === null || str === undefined ? '' : str)
-        .replace(/&/g, '&')
-        .replace(/</g, '<')
-        .replace(/>/g, '>')
-        .replace(/"/g, '"')
-        .replace(/'/g, '&' + '#' + '39;')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;')
         .replace(/`/g, '&#96;'),
       parseCurrencyInput: (str) => {
         if (typeof str === 'number') return isFinite(str) ? str : 0;
@@ -247,7 +248,12 @@ export function createSandbox(extra = {}) {
 export function loadModule(sandbox, filename) {
   const file = path.join(JS_DIR, filename);
   const code = readFileSync(file, 'utf8');
-  vm.runInContext(code, sandbox, { filename });
+  vm.runInContext(stripEsmExports(code), sandbox, { filename });
+  // db.js expõe um `dbReady` que rejeita quando o stub Dexie intencionalmente
+  // falha o open() ou não tem todas as tabelas. Sem catch, o unhandled
+  // rejection falha o suite/processo inteiro do node --test.
+  const ready = sandbox.window.dbReady;
+  if (ready && typeof ready.catch === 'function') ready.catch(() => {});
   return sandbox.window;
 }
 

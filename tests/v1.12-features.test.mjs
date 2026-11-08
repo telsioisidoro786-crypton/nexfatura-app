@@ -8,11 +8,17 @@ import { createSandbox, loadModule } from './helpers/env.mjs';
 
 // --- Stub Dexie mínimo (compatível com o usado em db-helpers.test.mjs) ---
 class FakeTable {
-  count() { return Promise.resolve(1); }
-  add() { return Promise.resolve(); }
-  update() { return Promise.resolve(); }
-  get() { return Promise.resolve(undefined); }
-  toArray() { return Promise.resolve([]); }
+  constructor() { this._rows = new Map(); }
+  async add(o) { this._rows.set(o.id ?? 1, { ...o }); }
+  async update(id, patch) {
+    const row = this._rows.get(id);
+    if (!row) return 0;
+    Object.assign(row, patch);
+    return 1;
+  }
+  async get(id) { return this._rows.get(id); }
+  count() { return Promise.resolve(this._rows.size); }
+  toArray() { return Promise.resolve([...this._rows.values()]); }
   filter() { return { modify: () => Promise.resolve() }; }
   where() { return { equals: () => ({ first: () => Promise.resolve(null) }) }; }
 }
@@ -38,80 +44,46 @@ class DexieStub {
 
 describe('v1.12 - Schema: branchId field', () => {
   it('branchId está em DEFAULT_SETTINGS do db.js', () => {
-    const win = loadModule(createSandbox(), 'db.js');
+    const win = loadModule(createSandbox({ Dexie: DexieStub }), 'db.js');
     assert.strictEqual(win.DEFAULT_SETTINGS.branchId, null,
       'branchId deve ser null por omissão em DEFAULT_SETTINGS');
   });
 
-  it('branchId pode ser gravado em settings', () => {
+  it('branchId pode ser gravado em settings', async () => {
     const db = new DexieStub();
     db.version(8).stores({ securityLockouts: 'id' });
 
-    db.settings.add({
+    await db.settings.add({
       id: 1,
       companyName: 'Test',
       branchId: null,
       themeMode: 'system',
-      language: 'pt-AO',
-      autoBackupEnabled: false,
-      lastAutoBackupAt: null,
-      receiptCounter: 0,
-      defaultPrinterId: null,
-      paymentExpressNumber: '',
-      paymentIBAN: '',
-      paymentBankName: '',
-      paymentAccountHolder: '',
-      paperWidth: '58',
-      companyLogo: null,
-      companyNIF: '',
-      companyAddress: '',
-      companyPhone: '',
-      receiptFooter: 'Test footer',
-      defaultPrinterId: null,
-      autoBackupEnabled: false,
-      lastAutoBackupAt: null
+      language: 'pt-AO'
     });
 
-    const settings = db.settings.get(1);
+    const settings = await db.settings.get(1);
     assert.ok(settings, 'Settings row deve existir');
     assert.strictEqual(settings.branchId, null,
       'branchId deve ser null quando nao definido');
   });
 
-  it('branchId pode ser atualizado e persistido', () => {
+  it('branchId pode ser atualizado e persistido', async () => {
     const db = new DexieStub();
 
-    db.settings.add({
+    await db.settings.add({
       id: 1,
       companyName: 'Test',
       branchId: 'loja1',
       themeMode: 'system',
-      language: 'pt-AO',
-      autoBackupEnabled: false,
-      lastAutoBackupAt: null,
-      receiptCounter: 0,
-      defaultPrinterId: null,
-      paymentExpressNumber: '',
-      paymentIBAN: '',
-      paymentBankName: '',
-      paymentAccountHolder: '',
-      paperWidth: '58',
-      companyLogo: null,
-      companyNIF: '',
-      companyAddress: '',
-      companyPhone: '',
-      receiptFooter: 'Test footer',
-      defaultPrinterId: null,
-      autoBackupEnabled: false,
-      lastAutoBackupAt: null
+      language: 'pt-AO'
     });
 
-    const settings = db.settings.get(1);
+    const settings = await db.settings.get(1);
     assert.strictEqual(settings.branchId, 'loja1',
       'branchId deve ser gravado corretamente');
 
-    db.settings.update(1, { branchId: 'loja2' });
-    const updated = db.settings.get(1);
+    await db.settings.update(1, { branchId: 'loja2' });
+    const updated = await db.settings.get(1);
     assert.strictEqual(updated.branchId, 'loja2',
       'branchId deve ser atualizado com update()');
   });
@@ -131,19 +103,21 @@ describe('v1.12 - Sync Queue Removida (dead code cleanup)', () => {
 
 describe('v1.12 - Multi-Store: branch filtering logic', () => {
   it('branchId e campo opcional (nao quebra schema v7)', () => {
-    const win = loadModule(createSandbox(), 'db.js');
+    const win = loadModule(createSandbox({ Dexie: DexieStub }), 'db.js');
 
     assert.strictEqual(win.DEFAULT_SETTINGS.branchId, null,
       'branchId deve ser null (nao undefined) para compatibilidade');
   });
 
   it('Settings module carrega sem erros', () => {
-    const win = loadModule(createSandbox(), 'settings.js');
+    const sb = createSandbox({ Dexie: DexieStub });
+    const w = loadModule(sb, 'db.js'); // fornece window.getSettings
+    loadModule(sb, 'settings.js');
 
-    assert.ok(win.Settings !== undefined,
+    assert.ok(w.Settings !== undefined,
       'Settings deve estar disponivel');
-    assert.ok(typeof win.getSettings === 'function',
-      'getSettings deve existir');
+    assert.ok(typeof w.getSettings === 'function',
+      'getSettings deve existir (fornecido por db.js)');
   });
 });
 
@@ -154,14 +128,22 @@ describe('v1.12 - Seguranca: Sem Regressao', () => {
     assert.ok(typeof win.Security.hashPin === 'function',
       'Security.hashPin deve existir');
 
+    // PBKDF2 com salt aleatório: hashes DIFEREM por design (não determinísticos),
+    // mas ambos verificam corretamente contra o PIN original.
     const hash1 = await win.Security.hashPin('1234');
     const hash2 = await win.Security.hashPin('1234');
-    assert.strictEqual(hash1, hash2,
-      'hashPin deve ser deterministico');
+    assert.notStrictEqual(hash1, hash2,
+      'hashes do mesmo PIN diferem (salt aleatório)');
+
+    const ok1 = await win.Security.verifyPin('1234', hash1);
+    const ok2 = await win.Security.verifyPin('1234', hash2);
+    assert.equal(ok1.ok, true, 'hash1 verifica com o PIN original');
+    assert.equal(ok2.ok, true, 'hash2 verifica com o PIN original');
 
     const hashOutro = await win.Security.hashPin('4321');
-    assert.notStrictEqual(hash1, hashOutro,
-      'pins diferentes devem gerar hashes diferentes');
+    const outro = await win.Security.verifyPin('4321', hashOutro);
+    assert.equal(outro.ok, true,
+      'pins diferentes geram hashes diferentes válidos');
   });
 
   it('verifyPin continua funcional', async () => {

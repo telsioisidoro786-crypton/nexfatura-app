@@ -9,8 +9,11 @@
  */
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import os from 'node:os';
+import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import FDB from 'fake-indexeddb';
+import { stripEsmExports } from './esm-shim.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -175,17 +178,40 @@ const UMD_GLOBAL_MAP = {
   'vendor/dexie.min.js': 'Dexie',
 };
 
+// Pasta temporária para módulos ESM convertidos a CJS (app.js usa `export`).
+const esmTmpBase = path.join(os.tmpdir(), 'nexfatura-test-harness');
+let _esmTmpDir = null;
+
+function esmTmpDir() {
+  // process.pid no caminho: os workers do node --test correm em paralelo e
+  // escrever no mesmo ficheiro causaria SyntaxError (leitura durante escrita).
+  if (!_esmTmpDir) {
+    _esmTmpDir = path.join(esmTmpBase, 'nexfatura-esm-shim-cache-' + process.pid);
+    mkdirSync(_esmTmpDir, { recursive: true });
+  }
+  return _esmTmpDir;
+}
+
 export function loadModule(filename) {
   setupBrowserMocks();
   const file = path.join(JS_DIR, filename);
+  let requireTarget = file;
+  // O app.js foi migrado para ESM (`export ...`), que o require() CJS rejeita.
+  // Aplicamos o shim (export → window assignments) e gravamos como CJS num
+  // ficheiro temporário para continuar a ser instrumentado pelo V8 coverage.
+  const code = readFileSync(file, 'utf8');
+  if (/(^|\n)\s*export\s/.test(code)) {
+    requireTarget = path.join(esmTmpDir(), filename.replace(/[\\/]+/g, '__') + '.cjs');
+    writeFileSync(requireTarget, stripEsmExports(code), 'utf8');
+  }
   // Invalida cache para forçar re-execução do IIFE
-  try { delete _require.cache[file]; } catch {}
+  try { delete _require.cache[requireTarget]; } catch {}
   // Normalize path for Windows case-insensitive caches
   try {
-    const resolved = _require.resolve(file);
-    if (resolved !== file) delete _require.cache[resolved];
+    const resolved = _require.resolve(requireTarget);
+    if (resolved !== requireTarget) delete _require.cache[resolved];
   } catch {}
-  const result = _require(file);
+  const result = _require(requireTarget);
   // UMD: quando module.exports tem um valor, atribui ao globalName esperado
   if (result && UMD_GLOBAL_MAP[filename]) {
     globalThis[UMD_GLOBAL_MAP[filename]] = result;

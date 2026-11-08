@@ -89,8 +89,8 @@ describe('Sistema de Auth/Login Estruturado v1.12', () => {
 
   describe('Login.ACCESS_BY_ROLE (Matriz de Acesso RBAC)', () => {
     it('admin tem acesso a todas as 8 vistas', () => {
-      const { Login } = win;
-      const adminViews = Login.ACCESS_BY_ROLE.admin;
+      const { Auth } = win;
+      const adminViews = Auth.ACCESS_BY_ROLE.admin;
       assert.equal(adminViews.length, 8);
       assert.ok(adminViews.includes('pdv'));
       assert.ok(adminViews.includes('products'));
@@ -103,8 +103,8 @@ describe('Sistema de Auth/Login Estruturado v1.12', () => {
     });
 
     it('lojista tem acesso a 7 vistas (sem settings)', () => {
-      const { Login } = win;
-      const lojistaViews = Login.ACCESS_BY_ROLE.lojista;
+      const { Auth } = win;
+      const lojistaViews = Auth.ACCESS_BY_ROLE.lojista;
       assert.equal(lojistaViews.length, 7);
       assert.ok(lojistaViews.includes('pdv'));
       assert.ok(lojistaViews.includes('products'));
@@ -117,8 +117,8 @@ describe('Sistema de Auth/Login Estruturado v1.12', () => {
     });
 
     it('caixista tem acesso a 3 vistas (pdv, customers, deliveries)', () => {
-      const { Login } = win;
-      const caixistaViews = Login.ACCESS_BY_ROLE.caixista;
+      const { Auth } = win;
+      const caixistaViews = Auth.ACCESS_BY_ROLE.caixista;
       assert.equal(caixistaViews.length, 3);
       assert.ok(caixistaViews.includes('pdv'));
       assert.ok(caixistaViews.includes('customers'));
