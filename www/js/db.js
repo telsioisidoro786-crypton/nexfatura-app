@@ -516,6 +516,7 @@
   window.generateUniqueBarcode = generateUniqueBarcode;
   window.hashPin = hashPin;
   window.DEFAULT_ADMIN_PIN = DEFAULT_ADMIN_PIN;
+  window.DEFAULT_SETTINGS = DEFAULT_SETTINGS;
   window.DbUpgrades = DbUpgrades;
   window.mergeWithDefaults = mergeWithDefaults;
   window.getSettings = getSettings;

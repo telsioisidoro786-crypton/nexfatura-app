@@ -143,11 +143,11 @@ App.localDateStamp = function () {
 
 App.escapeHtml = function (str) {
     return String(str === null || str === undefined ? '' : str)
-        .replace(/&/g, '&')
-        .replace(/</g, '<')
-        .replace(/>/g, '>')
-        .replace(/"/g, '"')
-        .replace(/'/g, '\'')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;')
         .replace(/`/g, '&#96;');
 };
 

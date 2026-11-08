@@ -470,7 +470,7 @@
         '<html><head><title>Recibo</title><style>' +
         'body{font-family:ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;' +
         'font-size:12px;padding:12px;}</style></head><body>' +
-        text.replace(/&/g, '&').replace(/</g, '<').replace(/>/g, '>') +
+        text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') +
         '</body></html>'
       );
       win.document.close();
