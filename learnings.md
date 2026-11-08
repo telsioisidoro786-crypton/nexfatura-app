@@ -1129,3 +1129,37 @@ o par em CI sem browser.
 **Prevenção:** nunca ficheiro `.b64` de chave com nome de segredo versionável; segredos vão para
 GitHub Secrets (`OTA_PRIVATE_KEY`) e para fora da árvore do repo. A chave ANTIGA deixou de ser
 válida no momento da rotação — o purge é higiene, não depende para segurança.
+
+
+---
+
+## 2026-11-08 [Testes/Harness] Shim ESM partilhado; suite 414 pass / 0 fail
+
+**Problema:** app.js foi migrado a ESM (`export function boot()` / `export { App }`)
+enquanto os restantes módulos são IIFE. Ambos os loaders de teste rebentavam com
+`SyntaxError: Unexpected token 'export'`:
+- `tests/helpers/env.mjs` (sandbox vm)
+- `tests/helpers/coverage-loader.mjs` (pipeline CJS/require, para V8 coverage)
+
+**Solução:** `tests/helpers/esm-shim.mjs` exporta `stripEsmExports(code)`:
+1. Remove `export function/const/class` → declarações normais.
+2. `export { A, B as C }` → elimina a linha.
+3. Anexa `try { window['X'] = X; } catch (_) {}` para cada export.
+- No sandbox vm (env.mjs): corre o código transformado diretamente.
+- No coverage-loader (CJS): gravar o código transformado num ficheiro `.cjs`
+  em `os.tmpdir()/nexfatura-test-harness/` **com `process.pid` no caminho**.
+  Os workers do `node --test` correm em paralelo; escrever o MESMO ficheiro
+  a partir de 2 processos causa `SyntaxError: Unexpected end of input`
+  (leitura durante escrita) — flaky, difícil de diagnosticar.
+
+**Outras armadilhas apanhadas nesta passagem:**
+- `db.js` expõe `window.dbReady` que REJEITA quando um stub Dexie intencionalmente
+  falha o `open()` — unhandled rejection mata o suite inteiro no node --test;
+  o env.mjs agora anexa `.catch(() => {})` ao `dbReady` após carregar db.js.
+- Testes desatualizados vs API real: `OfflineMap.create()` é async (o header do
+  módulo documenta `await OfflineMap.create(el)`); a matriz RBAC vive em
+  `Auth.ACCESS_BY_ROLE`, não em `Login`; PBKDF2 com salt aleatório NÃO é
+  determinístico por design — teste correto: duas `hashPin` do mesmo PIN diferem
+  mas ambas verificam com `Security.verifyPin`.
+- `escapeHtml` com replace auto-referente (`replace(/&/g,'&')`) apanho. Corrigido
+  em app.js/login.js/printer.js — ver o commit 9e5826c.
