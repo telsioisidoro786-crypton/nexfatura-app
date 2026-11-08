@@ -1099,3 +1099,33 @@ function syncToIDB(state) {
 ---
 
 *Este documento deve crescer a cada sprint. Adicionar entradas seguindo o formato. Referenciar em code reviews: "Ver learnings.md item X".*
+---
+
+## 2026-11-08 [Segurança/OTA] Chave privada Ed25519 versionada no git — rotação + purge de histórico
+
+**Problema:** O manifesto OTA é assinado com Ed25519, mas a chave privada (`private-key.pkcs8.b64`)
+estava versionada no repo — e o remoto é GitHub. Qualquer pessoa com acesso de leitura poderia
+derivar a pública, confirmar o match com `App.updateConfig.otaPublicKey` (app.js:21) e forjar
+manifestos de atualização assinados = instalação de APK malicioso via OTA.
+
+**Solução (incident response executado):**
+1. **Rodar** — novo par Ed25519 gerado com `scripts/rotate-ota-keys.mjs <pasta-fora-do-repo>`
+   (a privada agora vive em `../keys-local/`, nunca no repo).
+2. **Publica nova fixada** — atualizar `App.updateConfig.otaPublicKey` em `www/js/app.js`.
+3. **Untrack + gitignore** — `git rm --cached` + `.gitignore`: `private-key*.b64`,
+   `public-key*.b64`, `keys-local/`, `auth_backup.js`, `*.bak`.
+4. **Purge de histórico** — mirror clone + `git filter-repo --force --invert-paths --path <ficheiros>`
+   e força-push das duas branches. Depois no repo vivo: fetch remotes, `git reflog expire
+   --expire=now --all`, `git gc --prune=now` (necessário repetir após atualizar `origin/*`,
+   senão os objetos antigos ficam acessíveis via refs remotas).
+5. **Ferramentas novas** — `scripts/ota-sign.mjs assinar|verificar <update.json> [chave]`
+   assina/verifica o manifesto com a canonicalização EXATA do app
+   (`JSON.stringify(copy, Object.keys(copy).sort())` — o array de chaves ordena a saída).
+
+**Code reutilizável:** importa notar que a verificação do app usa WebCrypto `importKey('spki')`
+sobre `SPKI header (12 bytes) + raw 32 bytes`; o `ota-verify-e2e.mjs` replica a lógica para testar
+o par em CI sem browser.
+
+**Prevenção:** nunca ficheiro `.b64` de chave com nome de segredo versionável; segredos vão para
+GitHub Secrets (`OTA_PRIVATE_KEY`) e para fora da árvore do repo. A chave ANTIGA deixou de ser
+válida no momento da rotação — o purge é higiene, não depende para segurança.
