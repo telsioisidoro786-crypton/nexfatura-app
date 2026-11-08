@@ -318,7 +318,7 @@ function executeScanner() {
 
   // A) Usa plugin nativo APENAS em dispositivo móvel COM plugin disponível
   if (isMobile && hasNativePlugin) {
-    console.log('📱 Usando scanner nativo');
+    console.log('Usando scanner nativo');
     cordova.plugins.barcodeScanner.scan(
       function (result) {
         if (!result.cancelled && result.text) {
@@ -347,7 +347,7 @@ function executeScanner() {
   }
 
   // B) Fallback: HTML5/QrCode
-  console.log('🌐 Usando scanner HTML5');
+  console.log('Usando scanner HTML5');
   startLiveScanner();
 }
 
@@ -665,7 +665,7 @@ function executeScanner() {
         '<button type="button" class="qty-btn" data-action="dec">−</button>' +
         '<span class="qty-value">' + item.qty + '</span>' +
         '<button type="button" class="qty-btn" data-action="inc">+</button>' +
-        '<button type="button" class="qty-remove" data-action="remove" aria-label="Remover">✕</button>' +
+        '<button type="button" class="qty-remove" data-action="remove" aria-label="Remover"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>' +
         '</div>';
       row.querySelector('[data-action="dec"]').addEventListener('click', function () { changeCartQty(item.productId, -1); });
       row.querySelector('[data-action="inc"]').addEventListener('click', function () { changeCartQty(item.productId, 1); });

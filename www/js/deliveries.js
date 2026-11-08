@@ -444,7 +444,7 @@
     var modal = buildOverlay(
       '<div class="modal-box modal-box-tall">' +
       '<div class="modal-box-header"><h2>' + (isNew ? 'Nova Entrega' : 'Editar Entrega') + '</h2>' +
-      '<button type="button" class="icon-btn" data-action="close" aria-label="Fechar">✕</button></div>' +
+      '<button type="button" class="icon-btn" data-action="close" aria-label="Fechar"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>' +
       '<form class="modal-form">' +
       (isNew
         ? '<label class="field-label" for="delivery-form-customer">Cliente registado (opcional)</label>' +
@@ -457,7 +457,7 @@
       '<label class="field-label" for="delivery-form-address">Endereço de entrega *</label>' +
       '<textarea id="delivery-form-address" class="input-field textarea-field" rows="2" maxlength="200" placeholder="Bairro, rua, casa/nº, ponto de referência…" required></textarea>' +
       '<div class="delivery-ref-row">' +
-      '<button type="button" id="delivery-form-ref-btn" class="btn btn-outline btn-sm">📍 Usar Localização Atual</button>' +
+      '<button type="button" id="delivery-form-ref-btn" class="btn btn-outline btn-sm"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:5px"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg> Usar Localização Atual</button>' +
       '<span id="delivery-form-ref-status" class="card-subtitle"></span>' +
       '</div>' +
       '<label class="field-label" for="delivery-form-items">Artigos a entregar *</label>' +
@@ -492,7 +492,7 @@
 
     function updateRefStatus() {
       if (refLat !== null && refLng !== null) {
-        refStatusEl.textContent = '📍 PIN guardado (' + formatCoords(refLat, refLng, 0) + ')';
+        refStatusEl.textContent = 'PIN guardado (' + formatCoords(refLat, refLng, 0) + ')';
       } else {
         refStatusEl.textContent = '';
       }
@@ -500,7 +500,7 @@
     updateRefStatus();
 
     modal.root.querySelector('#delivery-form-ref-btn').addEventListener('click', function () {
-      refStatusEl.textContent = '📍 A obter localização…';
+      refStatusEl.textContent = 'A obter localização…';
       getPosition().then(function (res) {
         if (res.ok) {
           refLat = res.lat; refLng = res.lng;
@@ -648,7 +648,7 @@
     var modal = buildOverlay(
       '<div class="modal-box">' +
       '<div class="modal-box-header"><h2>Motivo da falha</h2>' +
-      '<button type="button" class="icon-btn" data-action="close" aria-label="Fechar">✕</button></div>' +
+      '<button type="button" class="icon-btn" data-action="close" aria-label="Fechar"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>' +
       '<form class="modal-form">' +
       '<label class="field-label" for="delivery-fail-reason">Descreva o motivo (cliente ausente, endereço errado…)</label>' +
       '<textarea id="delivery-fail-reason" class="input-field textarea-field" rows="3" maxlength="300" required></textarea>' +
@@ -746,7 +746,7 @@
     ov.innerHTML =
       '<div class="map-fullscreen-header">' +
       '<h2>Entrega #' + d.id + ' — ' + escapeHtml(d.customerName || '') + '</h2>' +
-      '<button type="button" class="icon-btn map-fullscreen-close" data-action="close" aria-label="Fechar">✕</button>' +
+      '<button type="button" class="icon-btn map-fullscreen-close" data-action="close" aria-label="Fechar"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>' +
       '</div>' +
       '<div class="map-fullscreen-canvas"></div>' +
       '<p class="map-fullscreen-address">' + escapeHtml(d.address || '') + '</p>';
@@ -862,13 +862,13 @@
     var modal = buildOverlay(
       '<div class="modal-box modal-box-tall">' +
       '<div class="modal-box-header"><h2>Provas de Entrega #' + d.id + '</h2>' +
-      '<button type="button" class="icon-btn" data-action="close" aria-label="Fechar">✕</button></div>' +
+      '<button type="button" class="icon-btn" data-action="close" aria-label="Fechar"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>' +
       '<div class="modal-form">' +
 
       '<p class="card-subtitle"><strong>' + escapeHtml(d.customerName) + '</strong> · ' + escapeHtml(d.address) + '</p>' +
 
       '<div class="delivery-gps-box">' +
-      '<div class="delivery-gps-status" id="proof-gps-status">📍 A obter localização…</div>' +
+      '<div class="delivery-gps-status" id="proof-gps-status">A obter localização…</div>' +
       '<button type="button" id="proof-gps-refresh-btn" class="btn btn-outline btn-sm">Atualizar Localização</button>' +
       '</div>' +
 
@@ -891,13 +891,13 @@
     var warningEl = modal.root.querySelector('#proof-warning');
 
     function captureGps() {
-      gpsStatus.textContent = '📍 A obter localização…';
+      gpsStatus.textContent = 'A obter localização…';
       getPosition().then(function (res) {
         gpsResult = res;
         if (res.ok) {
-          gpsStatus.textContent = '✅ ' + formatCoords(res.lat, res.lng, res.acc);
+          gpsStatus.textContent = formatCoords(res.lat, res.lng, res.acc);
         } else {
-          gpsStatus.textContent = '⚠️ GPS indisponível — a entrega continua válida.';
+          gpsStatus.textContent = 'GPS indisponível — a entrega continua válida.';
           warningEl.textContent = 'Sem coordenadas: ' + res.error;
           warningEl.classList.remove('hidden');
         }
@@ -998,8 +998,8 @@
 
   /** v1.8 — etiqueta legível do estado do COD. */
   function codStatusLabel(status) {
-    if (status === 'collected') return 'Cobrado ✓';
-    if (status === 'unreconciled') return 'Por reconciliar ⚠';
+    if (status === 'collected') return 'Cobrado';
+    if (status === 'unreconciled') return 'Por reconciliar';
     return 'Por cobrar'; // pending | none | valor legacy
   }
 
@@ -1028,21 +1028,21 @@
     // v1.8 — COD: cobrança registada depois da entrega (cliente pagou tarde,
     // caixa estava fechado, ou «não recebeu» no momento da confirmação).
     if (Deliveries.codDecision(d).needsCollection) {
-      actionsHtml += '<button type="button" id="delivery-detail-cod-btn" class="btn btn-primary btn-block">💰 Registar Cobrança COD (' + App.formatKz(d.codAmount) + ')</button>';
+      actionsHtml += '<button type="button" id="delivery-detail-cod-btn" class="btn btn-primary btn-block"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px;margin-right:6px"><rect width="20" height="12" x="2" y="6" rx="2"/><circle cx="12" cy="12" r="2"/><path d="M6 12h.01M18 12h.01"/></svg> Registar Cobrança COD (' + App.formatKz(d.codAmount) + ')</button>';
     }
     if (d.status === 'pending' || d.status === 'enroute') {
       actionsHtml += '<button type="button" id="delivery-detail-fail-btn" class="btn btn-outline btn-block">Marcar Falha</button>';
     }
     // v5.4 — Avisar o cliente por WhatsApp (mensagem pronta conforme o estado)
     if (d.customerPhone) {
-      actionsHtml += '<button type="button" id="delivery-detail-wa-btn" class="btn btn-whatsapp btn-block">💬 Avisar Cliente no WhatsApp</button>';
+      actionsHtml += '<button type="button" id="delivery-detail-wa-btn" class="btn btn-whatsapp btn-block"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px;margin-right:6px"><path d="M21 11.5a8.38 8.38 0 0 1-8.4 8.5c-1.45 0-2.82-.36-4.02-1.01L3 20l1.05-5.45a8.36 8.36 0 0 1-1-4A8.38 8.38 0 0 1 11.4 2a8.38 8.38 0 0 1 9.6 9.5Z"/><path d="M8.5 8.5 10 10m5-1.5L13.5 10M8.5 15.5c2 1.5 5 1.5 7 0"/></svg> Avisar Cliente no WhatsApp</button>';
     }
     actionsHtml += '<button type="button" id="delivery-detail-edit-btn" class="btn btn-ghost btn-block">Editar Dados</button>';
 
     detailModal = buildOverlay(
       '<div class="modal-box modal-box-tall">' +
       '<div class="modal-box-header"><h2>Entrega #' + d.id + '</h2>' +
-      '<button type="button" class="icon-btn" data-action="close" aria-label="Fechar">✕</button></div>' +
+      '<button type="button" class="icon-btn" data-action="close" aria-label="Fechar"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>' +
       '<div class="modal-form">' +
       '<div class="kv-row kv-row-strong"><span>Estado</span>' +
       '<span class="balance-badge ' + meta.cls + '" id="delivery-detail-status">' + meta.label + '</span></div>' +

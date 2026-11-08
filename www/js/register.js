@@ -182,7 +182,7 @@
     box.id = 'register-cod-banner';
     box.style.cssText = 'background:#FFF7E6;border:1px solid #F59E0B;border-radius:8px;padding:10px;margin:0 0 12px;';
     box.innerHTML =
-      '<strong>⚠ COD por reconciliar: ' + App.formatKz(total) + '</strong>' +
+      '<strong>COD por reconciliar: ' + App.formatKz(total) + '</strong>' +
       '<div class="movement-row-reason">' + deliveries.length + ' entrega(s) com dinheiro recolhido fora do caixa. Some ao caixa para o fecho bater certo.</div>';
     var btn = document.createElement('button');
     btn.type = 'button';

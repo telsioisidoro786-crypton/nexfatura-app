@@ -20,17 +20,17 @@
 <body class="app-body">
 
 <!-- Global Error Display (development only) -->
-<div id="error-display" style="display:none; position:fixed; top:10px; left:10px; right:10px; max-height:50vh; overflow:auto; background:#1a1a2e; color:#ff6b6b; padding:15px; border-radius:8px; z-index:99999; font-family:monospace; font-size:12px; border:2px solid #ff6b6b; box-shadow:0 4px 20px rgba(0,0,0,0.5);">
+<div id="error-display" style="display:none; position:fixed; top:10px; left:10px; right:10px; max-height:50vh; overflow:auto; background:#09090B; color:#ff6b6b; padding:15px; border-radius:8px; z-index:99999; font-family:monospace; font-size:12px; border:2px solid #ff6b6b; box-shadow:0 4px 20px rgba(0,0,0,0.5);">
   <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-    <strong>⚠️ JavaScript Error</strong>
-    <button onclick="document.getElementById('error-display').style.display='none'" style="background:none; border:none; color:#ff6b6b; font-size:18px; cursor:pointer;">✕</button>
+    <strong>Erro de JavaScript</strong>
+    <button onclick="document.getElementById('error-display').style.display='none'" style="background:none; border:none; color:#ff6b6b; cursor:pointer; line-height:0;">&#10005;</button>
   </div>
   <pre id="error-content" style="margin:0; white-space:pre-wrap; word-break:break-all;"></pre>
 </div>
 
 <!-- Loading Indicator -->
-<div id="app-loading" style="position:fixed; top:0; left:0; width:100%; height:100%; background:#0f172a; display:flex; align-items:center; justify-content:center; z-index:99998; flex-direction:column; color:white; font-family:system-ui; gap:15px;">
-  <div style="width:50px; height:50px; border:3px solid rgba(123,47,247,0.3); border-top-color:#7B2FF7; border-radius:50%; animation:spin 1s linear infinite;"></div>
+<div id="app-loading" style="position:fixed; top:0; left:0; width:100%; height:100%; background:#09090B; display:flex; align-items:center; justify-content:center; z-index:99998; flex-direction:column; color:white; font-family:system-ui; gap:15px;">
+  <div style="width:50px; height:50px; border:3px solid rgba(114,114,120,0.18); border-top-color:#7C3AED; border-radius:50%; animation:spin 1s linear infinite;"></div>
   <div style="font-size:18px; font-weight:600;">NexFatura</div>
   <div style="font-size:13px; color:#94a3b8;" id="loading-status">A carregar...</div>
   <style>@keyframes spin { to { transform: rotate(360deg); } }</style>
@@ -592,17 +592,17 @@
         <div class="theme-toggle-row">
           <label class="theme-toggle-option">
             <input type="radio" name="settings-theme-mode" value="light">
-            <span class="theme-toggle-icon">☀️</span>
+            <span class="theme-toggle-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg></span>
             <span data-i18n="settings.theme.light">Claro</span>
           </label>
           <label class="theme-toggle-option">
             <input type="radio" name="settings-theme-mode" value="dark">
-            <span class="theme-toggle-icon">🌙</span>
+            <span class="theme-toggle-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg></span>
             <span data-i18n="settings.theme.dark">Escuro</span>
           </label>
           <label class="theme-toggle-option">
             <input type="radio" name="settings-theme-mode" value="system" checked>
-            <span class="theme-toggle-icon">💻</span>
+            <span class="theme-toggle-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/></svg></span>
             <span data-i18n="settings.theme.system">Sistema</span>
           </label>
         </div>
@@ -614,22 +614,22 @@
         <div class="theme-toggle-row">
           <label class="theme-toggle-option">
             <input type="radio" name="settings-language" value="pt-AO" checked>
-            <span class="theme-toggle-icon">🇦🇴</span>
+            <span class="lang-badge">PT</span>
             <span>Português</span>
           </label>
           <label class="theme-toggle-option">
             <input type="radio" name="settings-language" value="en">
-            <span class="theme-toggle-icon">🇬🇧</span>
+            <span class="lang-badge">EN</span>
             <span>English</span>
           </label>
           <label class="theme-toggle-option">
             <input type="radio" name="settings-language" value="fr">
-            <span class="theme-toggle-icon">🇫🇷</span>
+            <span class="lang-badge">FR</span>
             <span>Français</span>
           </label>
           <label class="theme-toggle-option">
             <input type="radio" name="settings-language" value="es">
-            <span class="theme-toggle-icon">🇪🇸</span>
+            <span class="lang-badge">ES</span>
             <span>Español</span>
           </label>
         </div>

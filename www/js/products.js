@@ -299,7 +299,7 @@ function executeProductScanner(onSuccessCallback) {
 
   // A) Usa plugin nativo APENAS em dispositivo móvel COM plugin disponível
   if (isMobile && hasNativePlugin) {
-    console.log('📱 Usando scanner nativo no formulário de produtos');
+    console.log('Usando scanner nativo no formulário de produtos');
     cordova.plugins.barcodeScanner.scan(
       function (result) {
         if (!result.cancelled && result.text) {
@@ -324,7 +324,7 @@ function executeProductScanner(onSuccessCallback) {
   }
 
   // B) Fallback: HTML5/QrCode ou ZXing
-  console.log('🌐 Usando scanner alternativo no formulário de produtos');
+  console.log('Usando scanner alternativo no formulário de produtos');
   startProductHtml5Scanner(onSuccessCallback);
 }
 
@@ -334,17 +334,17 @@ function executeProductScanner(onSuccessCallback) {
 
 function startProductHtml5Scanner(onSuccessCallback) {
   if (typeof window.Html5Qrcode !== 'undefined') {
-    console.log('✅ Html5Qrcode disponível');
+    console.log('Html5Qrcode disponível');
     startHtml5QrScanner(onSuccessCallback);
     return;
   }
 
-  console.warn('⚠️ Html5Qrcode não encontrado. Tentando carregar de js/...');
+  console.warn('Html5Qrcode não encontrado. Tentando carregar de js/...');
   
   var script = document.createElement('script');
   script.src = 'js/html5-qrcode.min.js';
   script.onload = function() {
-    console.log('✅ Html5Qrcode carregado dinamicamente de js/');
+    console.log('Html5Qrcode carregado dinamicamente de js/');
     if (typeof window.Html5Qrcode !== 'undefined') {
       startHtml5QrScanner(onSuccessCallback);
     } else {
@@ -352,18 +352,18 @@ function startProductHtml5Scanner(onSuccessCallback) {
     }
   };
   script.onerror = function() {
-    console.error('❌ Falha ao carregar Html5Qrcode de js/');
+    console.error('Falha ao carregar Html5Qrcode de js/');
     tryLoadHtml5QrFromVendor(onSuccessCallback);
   };
   document.head.appendChild(script);
 }
 
 function tryLoadHtml5QrFromVendor(onSuccessCallback) {
-  console.warn('⚠️ Tentando carregar de js/vendor/...');
+  console.warn('Tentando carregar de js/vendor/...');
   var script = document.createElement('script');
   script.src = 'js/vendor/html5-qrcode.min.js';
   script.onload = function() {
-    console.log('✅ Html5Qrcode carregado de js/vendor/');
+    console.log('Html5Qrcode carregado de js/vendor/');
     if (typeof window.Html5Qrcode !== 'undefined') {
       startHtml5QrScanner(onSuccessCallback);
     } else {
@@ -371,7 +371,7 @@ function tryLoadHtml5QrFromVendor(onSuccessCallback) {
     }
   };
   script.onerror = function() {
-    console.error('❌ Falha ao carregar Html5Qrcode de ambos os caminhos');
+    console.error('Falha ao carregar Html5Qrcode de ambos os caminhos');
     fallbackToZxing(onSuccessCallback);
   };
   document.head.appendChild(script);
@@ -383,7 +383,7 @@ function tryLoadHtml5QrFromVendor(onSuccessCallback) {
 
 function fallbackToZxing(onSuccessCallback) {
   if (typeof window.ZXing !== 'undefined') {
-    console.log('✅ Usando ZXing como fallback');
+    console.log('Usando ZXing como fallback');
     App.toast(App.t('products.scanner.select_photo'), 'info');
     if (els.scannerFile) {
       els.scannerFile.click();
@@ -533,14 +533,14 @@ function startHtml5QrScanner(onSuccessCallback) {
         F.RSS_14,      // GS1 DataBar (produtos frescos)
         F.RSS_EXPANDED // GS1 DataBar Expanded
       ];
-      console.log('📋 Formatos suportados (Angola):', config.formatsToSupport.length);
+      console.log('Formatos suportados (Angola):', config.formatsToSupport.length);
     }
 
     html5QrCode.start(
       { facingMode: 'environment' },
       config,
       function (decodedText) {
-        console.log('🔍 CÓDIGO LIDO COM SUCESSO:', decodedText);
+        console.log('CÓDIGO LIDO COM SUCESSO:', decodedText);
         
         try { if (navigator.vibrate) navigator.vibrate(50); } catch(e) {}
         
@@ -568,21 +568,21 @@ function startHtml5QrScanner(onSuccessCallback) {
         });
       },
       function (errorMessage) {
-        console.debug('📷 Frame error (ignorado):', errorMessage);
+        console.debug('Frame error (ignorado):', errorMessage);
       }
     ).then(function () {
-      console.log('✅ Scanner HTML5 iniciado com sucesso.');
+      console.log('Scanner HTML5 iniciado com sucesso.');
       scannerFlashOn = false;
       updateFlashButton();
-      App.toast(App.t('products.scanner.aim_barcode'), 'info');
+      App.toast(App.t('products.scanner.aim_barcode'), 'info');;
     }).catch(function (err) {
-      console.warn('❌ Câmara ao vivo indisponível:', err);
+      console.warn('Câmara ao vivo indisponível:', err);
       closeProductScanner();
-      App.toast(App.t('products.scanner.camera_unavailable'), 'error');
+      App.toast(App.t('products.scanner.camera_unavailable'), 'error');;
       if (els.scannerFile) els.scannerFile.click();
     });
   } catch (err) {
-    console.error('❌ Erro ao iniciar scanner:', err);
+    console.error('Erro ao iniciar scanner:', err);
     closeProductScanner();
     App.toast(App.t('products.scanner.start_error'), 'error');
     if (els.scannerFile) els.scannerFile.click();
@@ -819,7 +819,7 @@ function openLabelQtyModal(product) {
     App.toast(App.t('products.barcode.library_unavailable'), 'error');
     return;
   }
-  var overlay = document.createElement('div');
+  var overlay = document.createElement('div');;
   overlay.className = 'modal-overlay';
   overlay.innerHTML =
     '<div class="modal-box">' +

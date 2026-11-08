@@ -216,7 +216,7 @@ var allPayables = []; // v1.9 (F1) — contas por pagar (open/partial)
     box.id = 'purchases-payables-banner';
     box.style.cssText = 'background:#FFF7E6;border:1px solid #F59E0B;border-radius:8px;padding:10px;margin:0 0 12px;';
     box.innerHTML =
-      '<strong>💳 Contas por pagar: ' + App.formatKz(debtTotal) + '</strong>' +
+      '<strong>Contas por pagar: ' + App.formatKz(debtTotal) + '</strong>' +
       '<div class="movement-row-reason">' + pending.length + ' compra(s) a prazo com dívida ativa. Liquidar regista a SAÍDA de dinheiro no caixa.</div>';
 
     var listEl = document.createElement('div');
@@ -431,7 +431,7 @@ var allPayables = []; // v1.9 (F1) — contas por pagar (open/partial)
       (!purchase.paidCash ? '<div class="sale-detail-item"><span>Dívida</span><span>' +
         (debtOf(purchase) > 0
           ? '<strong>' + App.formatKz(debtOf(purchase)) + '</strong> em aberto'
-          : 'Liquidada ✓') + '</span></div>'
+          : 'Liquidada') + '</span></div>'
         : '') +
       (purchase.userName ? '<div class="sale-detail-item"><span>Registada por</span><span>' + escapeHtml(purchase.userName) + '</span></div>' : '') +
       '</div>' +
@@ -459,7 +459,7 @@ var allPayables = []; // v1.9 (F1) — contas por pagar (open/partial)
         '<div class="product-row-meta">' + escapeHtml(s.phone || '—') +
         (s.notes ? ' · ' + escapeHtml(s.notes) : '') + '</div>' +
         '</div>' +
-        '<button type="button" class="qty-remove" data-action="delete" aria-label="Eliminar">✕</button>' +
+        '<button type="button" class="qty-remove" data-action="delete" aria-label="Eliminar"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>' +
         '</div>';
     }).join('');
 
@@ -660,7 +660,7 @@ var allPayables = []; // v1.9 (F1) — contas por pagar (open/partial)
           '<div class="cart-item-name">' + escapeHtml(i.name) + '</div>' +
           '<div class="cart-item-price">' + i.qty + ' × ' + App.formatKz(i.costPrice) + '</div>' +
           '</div><div class="cart-item-controls">' +
-          '<button type="button" class="qty-remove" data-remove="' + idx + '" aria-label="Remover">✕</button>' +
+          '<button type="button" class="qty-remove" data-remove="' + idx + '" aria-label="Remover"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>' +
           '</div></div>';
       }).join('');
       container.querySelectorAll('[data-remove]').forEach(function (btn) {

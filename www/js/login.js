@@ -25,24 +25,29 @@
   var MAX_LOGIN_ATTEMPTS = 5;
 
   // Textos por papel para UI
+  // Ícones Lucide inline (SVG) — substituem emojis
+  var ICON_SHIELD = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg>';
+  var ICON_STORE = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m2 7 4.16-4.16a2 2 0 0 1 1.42-.59h8.84a2 2 0 0 1 1.42.59L22 7"/><path d="M4 7v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7"/><path d="M9 12a3 3 0 1 0 6 0"/></svg>';
+  var ICON_BANKNOTE = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="12" x="2" y="6" rx="2"/><circle cx="12" cy="12" r="2"/><path d="M6 12h.01M18 12h.01"/></svg>';
+
   var ROLE_META = {
     admin: {
       label: 'Administrador',
-      icon: '🔐',
+      icon: ICON_SHIELD,
       description: 'Acesso total: configurações, usuários, backup, multi-loja, auditoria',
       color: 'var(--color-admin, #7B2FF7)',
       dashboardView: 'settings' // Admin cai direto em Settings
     },
     lojista: {
       label: 'Lojista / Gerente',
-      icon: '🏪',
+      icon: ICON_STORE,
       description: 'Gestão da loja: produtos, caixa, clientes, compras, relatórios, entregas',
       color: 'var(--color-lojista, #059669)',
       dashboardView: 'products' // Lojista cai em Produtos
     },
     caixista: {
       label: 'Caixista / Operador',
-      icon: '💰',
+      icon: ICON_BANKNOTE,
       description: 'Frente de caixa: vendas, clientes, entregas',
       color: 'var(--color-caixista, #1E40AF)',
       dashboardView: 'pdv' // Caixista cai no PDV
@@ -207,7 +212,7 @@
         '<p class="role-card-desc">' + meta.description + '</p>' +
         '<span class="role-card-count">' + users.length + ' usuário(s) ativo(s)</span>' +
         '</div>' +
-        (hasUsers ? '<span class="role-card-arrow">›</span>' : '<span class="role-card-lock">🔒</span>');
+        (hasUsers ? '<span class="role-card-arrow">›</span>' : '<span class="role-card-lock"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>');
 
       if (hasUsers) {
         card.addEventListener('click', function () { selectRole(roleKey); });
@@ -233,7 +238,7 @@
     var meta = ROLE_META[role];
 
     // Atualiza UI
-    els.roleTitle.textContent = meta.icon + ' ' + meta.label;
+    els.roleTitle.textContent = meta.label;
     els.roleSubtitle.textContent = 'Selecione seu usuário';
 
     // Popula lista de usuários

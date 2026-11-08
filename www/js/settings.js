@@ -537,7 +537,7 @@
         '<div class="printer-row-actions">' +
         '<button type="button" class="btn btn-outline btn-sm" data-action="test">Testar</button>' +
         (p.isDefault ? '' : '<button type="button" class="btn btn-ghost btn-sm" data-action="default">Padrão</button>') +
-        '<button type="button" class="qty-remove" data-action="remove" aria-label="Remover">✕</button>' +
+        '<button type="button" class="qty-remove" data-action="remove" aria-label="Remover"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>' +
         '</div>';
 
       row.querySelector('[data-action="test"]').addEventListener('click', function () { testPrint(p); });
@@ -894,7 +894,7 @@
     overlay.innerHTML =
       '<div class="modal-box modal-box-tall">' +
       '<div class="modal-box-header"><h2>Recuperação de PIN</h2>' +
-      '<button type="button" class="icon-btn" data-action="close" aria-label="Fechar">✕</button></div>' +
+      '<button type="button" class="icon-btn" data-action="close" aria-label="Fechar"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>' +
       '<p class="card-subtitle">O PIN de fábrica é "1234". Para segurança, ' +
       'apenas administradores podem redefinir o PIN.</p>' +
       '<p class="card-subtitle">Redefinindo PIN de: <strong>' + escapeHtml(currentUser.username) + '</strong></p>' +

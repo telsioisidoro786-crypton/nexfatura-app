@@ -231,7 +231,7 @@
     var modal = buildOverlay(
       '<div class="modal-box">' +
       '<div class="modal-box-header"><h2>' + (isNew ? 'Novo Cliente' : 'Editar Cliente') + '</h2>' +
-      '<button type="button" class="icon-btn" data-action="close" aria-label="Fechar">✕</button></div>' +
+      '<button type="button" class="icon-btn" data-action="close" aria-label="Fechar"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>' +
       '<form class="modal-form">' +
       '<label class="field-label" for="customer-form-name">Nome</label>' +
       '<input id="customer-form-name" type="text" class="input-field" maxlength="60" required>' +
@@ -331,7 +331,7 @@
           var modal = buildOverlay(
             '<div class="modal-box">' +
             '<div class="modal-box-header"><h2>' + escapeHtml(customer.name) + '</h2>' +
-            '<button type="button" class="icon-btn" data-action="close" aria-label="Fechar">✕</button></div>' +
+            '<button type="button" class="icon-btn" data-action="close" aria-label="Fechar"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>' +
             '<div class="modal-form">' +
             '<div class="kv-row kv-row-strong"><span>Saldo Devedor</span><span id="customer-statement-balance">' + App.formatKz(Math.max(0, balance)) + '</span></div>' +
             '<h3 class="section-heading">Extrato da Conta</h3>' +
@@ -400,7 +400,7 @@
       var modal = buildOverlay(
         '<div class="modal-box">' +
         '<div class="modal-box-header"><h2>Receber Pagamento</h2>' +
-        '<button type="button" class="icon-btn" data-action="close" aria-label="Fechar">✕</button></div>' +
+        '<button type="button" class="icon-btn" data-action="close" aria-label="Fechar"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>' +
         '<form class="modal-form">' +
         '<p class="card-subtitle">' + escapeHtml(customer.name) + ' — deve ' + App.formatKz(due) + '.</p>' +
         '<label class="field-label" for="receive-amount-input">Valor Recebido (Kz)</label>' +
@@ -531,11 +531,11 @@
 
       window.db.customers.orderBy('name').toArray().then(function (customers) {
         var search = '';
-        // Cancelar (✕, fundo) resolve null para o PDV seguir sem cliente.
+        // Botão fechar (X, fundo) resolve null para o PDV seguir sem cliente.
         var modal = buildOverlay(
           '<div class="modal-box pick-customer-box">' +
           '<div class="modal-box-header"><h2>Venda Fiado — Escolher Cliente</h2>' +
-          '<button type="button" class="icon-btn" data-action="close" aria-label="Cancelar">✕</button></div>' +
+          '<button type="button" class="icon-btn" data-action="close" aria-label="Cancelar"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>' +
           '<div class="modal-form">' +
           '<input id="pick-customer-search" type="text" class="input-field" placeholder="Pesquisar por nome ou telefone…" autocomplete="off">' +
           '<div id="pick-customer-list" class="devices-list"></div>' +
