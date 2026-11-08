@@ -1,5 +1,5 @@
 <?xml version='1.0' encoding='utf-8'?>
-<widget id="com.minipdv.app" version="1.11.0" xmlns="http://www.w3.org/ns/widgets" xmlns:android="http://schemas.android.com/apk/res/android" xmlns:cdv="http://cordova.apache.org/ns/1.0" xmlns:tools="http://schemas.android.com/tools">
+<widget id="com.minipdv.app" version="1.12.0" xmlns="http://www.w3.org/ns/widgets" xmlns:android="http://schemas.android.com/apk/res/android" xmlns:cdv="http://cordova.apache.org/ns/1.0" xmlns:tools="http://schemas.android.com/tools">
     <name>NexFatura</name>
     <description>Sistema NexFatura — Ponto de Venda Offline.</description>
     <author email="dev@nexfatura.com" href="https://nexfatura.com">NexFatura Team</author>
@@ -56,7 +56,7 @@
             
             allprojects {
                 tasks.withType(JavaCompile) {
-                    options.compilerArgs &lt;&lt; "-Xlint:-deprecation"
+                    options.compilerArgs << "-Xlint:-deprecation"
                 }
             }
             
@@ -80,11 +80,15 @@
         <config-file parent="NSPhotoLibraryAddUsageDescription" target="*-Info.plist">
             <string>Precisamos aceder à galeria para guardar recibos</string>
         </config-file>
+        <config-file parent="NSBluetoothPeripheralUsageDescription" target="*-Info.plist">
+            <string>Precisamos do Bluetooth para conectar a impressoras térmicas (BLE)</string>
+        </config-file>
     </platform>
     <plugin name="cordova-plugin-android-permissions" spec="^1.1.5" />
     <plugin name="cordova-plugin-camera" spec="^7.0.0" />
     <plugin name="cordova-plugin-inappbrowser" spec="^5.0.0" />
     <plugin name="cordova-plugin-bluetooth-serial" spec="^0.4.7" />
+    <plugin name="cordova-plugin-bluetoothle" spec="^3.0.0" />
     <plugin name="cordova-plugin-file" spec="^8.1.3" />
     <plugin name="cordova-plugin-splashscreen" spec="^6.0.1" />
     <plugin name="cordova-plugin-x-socialsharing" spec="^6.0.4" />
