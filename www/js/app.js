@@ -18,7 +18,7 @@ var App = {
         version: '1.12.0',
         versionCode: 11200,
         checkIntervalMs: 24 * 60 * 60 * 1000,
-        otaPublicKey: 'IZ/gllPSU6Rn2WZ4rxiKJcAdT5TqUGTPU9BFm0Y91EU='
+        otaPublicKey: 'TtSRisrkhtzYJnW35pnvZXjcz0AuDp/f9EZoe8vj2h4='
     }
 };
 

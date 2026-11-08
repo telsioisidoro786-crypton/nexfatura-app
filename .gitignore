@@ -28,6 +28,14 @@ node_modules/
 build.json
 *.keystore
 keystore/
+# Chaves Ed25519 de assinatura OTA (privada fora do repo: ../keys-local/)
+private-key*.b64
+public-key*.b64
+keys-local/
+# Backups manuais historicamente commitados por engano
+auth_backup.js
+*.bak
+*_original.js
 
 # ---- Registos e residuos de compilacao ----
 *.log
