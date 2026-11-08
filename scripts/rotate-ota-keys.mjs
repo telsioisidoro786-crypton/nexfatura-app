@@ -16,7 +16,9 @@ const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
 
 // SPKI DER: header de 12 bytes + raw 32 bytes
 const spkiDer = publicKey.export({ type: 'spki', format: 'der' });
-const spkiHeader = Buffer.from([0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00]);
+const spkiHeader = Buffer.from([
+  0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00,
+]);
 if (!spkiDer.subarray(0, spkiHeader.length).equals(spkiHeader)) {
   throw new Error('Header SPKI Ed25519 inesperado.');
 }

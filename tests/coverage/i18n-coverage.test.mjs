@@ -40,10 +40,11 @@ describe('i18n.coverage — setLanguage', () => {
   it('changes language', async () => {
     // Mock fetch to return translations
     const originalFetch = globalThis.fetch;
-    globalThis.fetch = (url) => Promise.resolve({
-      ok: true,
-      json: () => Promise.resolve({ hello: 'World' }),
-    });
+    globalThis.fetch = (url) =>
+      Promise.resolve({
+        ok: true,
+        json: () => Promise.resolve({ hello: 'World' }),
+      });
     await i18n.setLanguage('en');
     assert.equal(i18n.getLanguage(), 'en');
     globalThis.fetch = originalFetch;
@@ -59,10 +60,11 @@ describe('i18n.coverage — t', () => {
 
   it('returns translation when loaded', async () => {
     const originalFetch = globalThis.fetch;
-    globalThis.fetch = (url) => Promise.resolve({
-      ok: true,
-      json: () => Promise.resolve({ greeting: 'Olá' }),
-    });
+    globalThis.fetch = (url) =>
+      Promise.resolve({
+        ok: true,
+        json: () => Promise.resolve({ greeting: 'Olá' }),
+      });
     await i18n.setLanguage('pt-AO');
     assert.equal(i18n.t('greeting'), 'Olá');
     globalThis.fetch = originalFetch;
@@ -70,10 +72,11 @@ describe('i18n.coverage — t', () => {
 
   it('missing key returns key itself', async () => {
     const originalFetch = globalThis.fetch;
-    globalThis.fetch = (url) => Promise.resolve({
-      ok: true,
-      json: () => Promise.resolve({}),
-    });
+    globalThis.fetch = (url) =>
+      Promise.resolve({
+        ok: true,
+        json: () => Promise.resolve({}),
+      });
     await i18n.setLanguage('pt-AO');
     assert.equal(i18n.t('missing_key'), 'missing_key');
     globalThis.fetch = originalFetch;
@@ -85,10 +88,11 @@ describe('i18n.coverage — tf', () => {
 
   it('replaces placeholder {0}', async () => {
     const originalFetch = globalThis.fetch;
-    globalThis.fetch = (url) => Promise.resolve({
-      ok: true,
-      json: () => Promise.resolve({ msg: 'Hello {0}!' }),
-    });
+    globalThis.fetch = (url) =>
+      Promise.resolve({
+        ok: true,
+        json: () => Promise.resolve({ msg: 'Hello {0}!' }),
+      });
     await i18n.setLanguage('en');
     assert.equal(i18n.tf('msg', 'World'), 'Hello World!');
     globalThis.fetch = originalFetch;
@@ -96,10 +100,11 @@ describe('i18n.coverage — tf', () => {
 
   it('replaces multiple placeholders', async () => {
     const originalFetch = globalThis.fetch;
-    globalThis.fetch = (url) => Promise.resolve({
-      ok: true,
-      json: () => Promise.resolve({ msg: '{0} + {1} = {2}' }),
-    });
+    globalThis.fetch = (url) =>
+      Promise.resolve({
+        ok: true,
+        json: () => Promise.resolve({ msg: '{0} + {1} = {2}' }),
+      });
     await i18n.setLanguage('en');
     assert.equal(i18n.tf('msg', '1', '2', '3'), '1 + 2 = 3');
     globalThis.fetch = originalFetch;
@@ -107,10 +112,11 @@ describe('i18n.coverage — tf', () => {
 
   it('null arg treated as empty', async () => {
     const originalFetch = globalThis.fetch;
-    globalThis.fetch = (url) => Promise.resolve({
-      ok: true,
-      json: () => Promise.resolve({ msg: 'Hello {0}' }),
-    });
+    globalThis.fetch = (url) =>
+      Promise.resolve({
+        ok: true,
+        json: () => Promise.resolve({ msg: 'Hello {0}' }),
+      });
     await i18n.setLanguage('en');
     assert.equal(i18n.tf('msg', null), 'Hello ');
     globalThis.fetch = originalFetch;
@@ -127,22 +133,22 @@ describe('i18n.coverage — availableLanguages', () => {
 
   it('includes pt-AO', () => {
     const langs = i18n.availableLanguages();
-    assert.ok(langs.some(l => l.code === 'pt-AO'));
+    assert.ok(langs.some((l) => l.code === 'pt-AO'));
   });
 
   it('includes en', () => {
     const langs = i18n.availableLanguages();
-    assert.ok(langs.some(l => l.code === 'en'));
+    assert.ok(langs.some((l) => l.code === 'en'));
   });
 
   it('includes fr', () => {
     const langs = i18n.availableLanguages();
-    assert.ok(langs.some(l => l.code === 'fr'));
+    assert.ok(langs.some((l) => l.code === 'fr'));
   });
 
   it('includes es', () => {
     const langs = i18n.availableLanguages();
-    assert.ok(langs.some(l => l.code === 'es'));
+    assert.ok(langs.some((l) => l.code === 'es'));
   });
 
   it('returns a copy (not the original)', () => {
@@ -202,19 +208,35 @@ describe('i18n.coverage — translatePage', () => {
       querySelector: () => null,
       querySelectorAll: (sel) => {
         if (sel === '[data-i18n]') {
-          return elements.map(el => ({
+          return elements.map((el) => ({
             getAttribute: (a) => el[a],
-            set textContent(v) { el.text = v; },
-            get textContent() { return el.text; },
+            set textContent(v) {
+              el.text = v;
+            },
+            get textContent() {
+              return el.text;
+            },
           }));
         }
         return [];
       },
       createElement: () => ({
-        style: {}, setAttribute() {}, getAttribute() { return null; },
-        appendChild() {}, removeChild() {},
-        addEventListener() {}, removeEventListener() {},
-        classList: { add() {}, remove() {}, contains() { return false; } },
+        style: {},
+        setAttribute() {},
+        getAttribute() {
+          return null;
+        },
+        appendChild() {},
+        removeChild() {},
+        addEventListener() {},
+        removeEventListener() {},
+        classList: {
+          add() {},
+          remove() {},
+          contains() {
+            return false;
+          },
+        },
         getContext: () => null,
       }),
       body: { appendChild() {}, removeChild() {} },

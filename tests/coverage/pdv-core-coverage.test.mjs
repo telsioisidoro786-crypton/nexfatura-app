@@ -88,27 +88,47 @@ describe('PdvCore.coverage — buildDeliveryFromSale', () => {
 
   it('links delivery to sale with customer', () => {
     const sale = { id: 's1', customerId: 'c1', items: [{ name: 'A', qty: 2 }] };
-    const d = PdvCore.buildDeliveryFromSale(sale, {}, { username: 'admin' }, '2024-01-01T00:00:00Z');
+    const d = PdvCore.buildDeliveryFromSale(
+      sale,
+      {},
+      { username: 'admin' },
+      '2024-01-01T00:00:00Z'
+    );
     assert.equal(d.saleId, 's1');
     assert.equal(d.customerId, 'c1');
   });
 
   it('sale without customerId creates standalone', () => {
     const sale = { id: 's2', items: [] };
-    const d = PdvCore.buildDeliveryFromSale(sale, {}, { username: 'admin' }, '2024-01-01T00:00:00Z');
+    const d = PdvCore.buildDeliveryFromSale(
+      sale,
+      {},
+      { username: 'admin' },
+      '2024-01-01T00:00:00Z'
+    );
     assert.equal(d.saleId, 's2');
     assert.equal(d.customerId, null);
   });
 
   it('invalid delivery fee falls back to 0', () => {
     const sale = { id: 's3', items: [] };
-    const d = PdvCore.buildDeliveryFromSale(sale, { deliveryFee: 'abc' }, { username: 'admin' }, '2024-01-01T00:00:00Z');
+    const d = PdvCore.buildDeliveryFromSale(
+      sale,
+      { deliveryFee: 'abc' },
+      { username: 'admin' },
+      '2024-01-01T00:00:00Z'
+    );
     assert.equal(d.fee, 0);
   });
 
   it('valid delivery fee', () => {
     const sale = { id: 's4', items: [] };
-    const d = PdvCore.buildDeliveryFromSale(sale, { fee: 500 }, { username: 'admin' }, '2024-01-01T00:00:00Z');
+    const d = PdvCore.buildDeliveryFromSale(
+      sale,
+      { fee: 500 },
+      { username: 'admin' },
+      '2024-01-01T00:00:00Z'
+    );
     assert.equal(d.fee, 500);
   });
 });

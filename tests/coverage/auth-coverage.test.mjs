@@ -1,12 +1,16 @@
 /**
  * auth-coverage.test.mjs — Cobertura abrangente de auth.js
- * 
+ *
  * Testa: canAccess (já existente), init, applyRoleUI, tryLogin branches,
  * toggleActive, openUserForm, renderUsersCard, logout, showLock, updateHint
  */
 import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadModule, resetModuleGlobals, registerMockElement } from '../helpers/coverage-loader.mjs';
+import {
+  loadModule,
+  resetModuleGlobals,
+  registerMockElement,
+} from '../helpers/coverage-loader.mjs';
 
 // -----------------------------------------------------------------------
 // Setup mocks para auth.js
@@ -16,7 +20,7 @@ function setupAuthMocks() {
   Object.defineProperty(globalThis, 'navigator', {
     value: { userAgent: 'nexfatura-coverage' },
     writable: true,
-    configurable: true
+    configurable: true,
   });
   globalThis.location = { href: 'http://localhost/' };
   globalThis.alert = () => {};
@@ -34,21 +38,32 @@ function setupAuthMocks() {
 function resetAuthMocks() {
   resetModuleGlobals();
   setupAuthMocks();
-  
+
   // Registra elementos DOM que auth.js espera
   const requiredElements = [
-    'auth-lock', 'lock-user-select', 'lock-pin-input', 'lock-login-btn',
-    'lock-error', 'lock-hint', 'header-user-chip', 'btn-lock',
-    'settings-users-card', 'settings-users-list', 'settings-add-user-btn',
-    'tab-more-wrap'
+    'auth-lock',
+    'lock-user-select',
+    'lock-pin-input',
+    'lock-login-btn',
+    'lock-error',
+    'lock-hint',
+    'header-user-chip',
+    'btn-lock',
+    'settings-users-card',
+    'settings-users-list',
+    'settings-add-user-btn',
+    'tab-more-wrap',
   ];
-  
-  requiredElements.forEach(id => registerMockElement(id));
+
+  requiredElements.forEach((id) => registerMockElement(id));
 }
 
 // -----------------------------------------------------------------------
 describe('Auth.coverage — canAccess', () => {
-  beforeEach(() => { resetAuthMocks(); setupAuthMocks(); });
+  beforeEach(() => {
+    resetAuthMocks();
+    setupAuthMocks();
+  });
 
   it('no user → false', () => {
     loadModule('app.js');
@@ -92,7 +107,10 @@ describe('Auth.coverage — canAccess', () => {
 
 // -----------------------------------------------------------------------
 describe('Auth.coverage — init', () => {
-  beforeEach(() => { resetAuthMocks(); setupAuthMocks(); });
+  beforeEach(() => {
+    resetAuthMocks();
+    setupAuthMocks();
+  });
 
   it('initializes and shows lock screen', () => {
     loadModule('app.js');
@@ -114,7 +132,10 @@ describe('Auth.coverage — init', () => {
 
 // -----------------------------------------------------------------------
 describe('Auth.coverage — applyRoleUI', () => {
-  beforeEach(() => { resetAuthMocks(); setupAuthMocks(); });
+  beforeEach(() => {
+    resetAuthMocks();
+    setupAuthMocks();
+  });
 
   it('null user: tabs hidden, no redirect', () => {
     loadModule('app.js');
@@ -147,7 +168,10 @@ describe('Auth.coverage — applyRoleUI', () => {
 
 // -----------------------------------------------------------------------
 describe('Auth.coverage — renderHeaderChip', () => {
-  beforeEach(() => { resetAuthMocks(); setupAuthMocks(); });
+  beforeEach(() => {
+    resetAuthMocks();
+    setupAuthMocks();
+  });
 
   it('called via init flow', () => {
     loadModule('app.js');
@@ -159,26 +183,36 @@ describe('Auth.coverage — renderHeaderChip', () => {
 
 // -----------------------------------------------------------------------
 describe('Auth.coverage — tryLogin', () => {
-  beforeEach(() => { resetAuthMocks(); setupAuthMocks(); });
+  beforeEach(() => {
+    resetAuthMocks();
+    setupAuthMocks();
+  });
 
   it('PIN too short → error', () => {
     loadModule('app.js');
     loadModule('security.js');
     loadModule('auth.js');
-    
+
     const pinInput = registerMockElement('lock-pin-input');
     pinInput.value = '123'; // muito curto
     registerMockElement('lock-user-select').value = '1';
     registerMockElement('lock-login-btn');
     registerMockElement('lock-error');
-    
+
     // Mock user
-    globalThis.db = { users: { get: () => Promise.resolve({ id: 1, username: 'test', pinHash: 'hash', active: 1 }) } };
-    globalThis.Security = { checkLockout: () => ({ locked: false }), verifyPin: () => Promise.resolve({ ok: false }) };
-    
+    globalThis.db = {
+      users: {
+        get: () => Promise.resolve({ id: 1, username: 'test', pinHash: 'hash', active: 1 }),
+      },
+    };
+    globalThis.Security = {
+      checkLockout: () => ({ locked: false }),
+      verifyPin: () => Promise.resolve({ ok: false }),
+    };
+
     globalThis.Auth.init();
     globalThis.Auth.showLock();
-    
+
     // Não deve lançar erro, apenas mostrar erro
     assert.doesNotThrow(() => globalThis.Auth.tryLogin?.() || globalThis.Auth.init());
   });
@@ -211,7 +245,10 @@ describe('Auth.coverage — tryLogin', () => {
 
 // -----------------------------------------------------------------------
 describe('Auth.coverage — logout', () => {
-  beforeEach(() => { resetAuthMocks(); setupAuthMocks(); });
+  beforeEach(() => {
+    resetAuthMocks();
+    setupAuthMocks();
+  });
 
   it('logout clears session and shows lock', () => {
     loadModule('app.js');
@@ -225,7 +262,10 @@ describe('Auth.coverage — logout', () => {
 
 // -----------------------------------------------------------------------
 describe('Auth.coverage — toggleActive (via renderUsersCard)', () => {
-  beforeEach(() => { resetAuthMocks(); setupAuthMocks(); });
+  beforeEach(() => {
+    resetAuthMocks();
+    setupAuthMocks();
+  });
 
   it('renderUsersCard: non-admin → early return', () => {
     loadModule('app.js');
@@ -244,7 +284,10 @@ describe('Auth.coverage — toggleActive (via renderUsersCard)', () => {
 
 // -----------------------------------------------------------------------
 describe('Auth.coverage — updateHint', () => {
-  beforeEach(() => { resetAuthMocks(); setupAuthMocks(); });
+  beforeEach(() => {
+    resetAuthMocks();
+    setupAuthMocks();
+  });
 
   it('select change triggers updateHint', () => {
     loadModule('app.js');
@@ -257,7 +300,10 @@ describe('Auth.coverage — updateHint', () => {
 
 // -----------------------------------------------------------------------
 describe('Auth.coverage — refreshStockAlert branch', () => {
-  beforeEach(() => { resetAuthMocks(); setupAuthMocks(); });
+  beforeEach(() => {
+    resetAuthMocks();
+    setupAuthMocks();
+  });
 
   it('with refreshStockAlert defined', () => {
     loadModule('app.js');

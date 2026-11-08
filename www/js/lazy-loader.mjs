@@ -1,6 +1,6 @@
 /**
  * lazy-loader.mjs — Carregamento sob demanda de bibliotecas pesadas
- * 
+ *
  * Reduz bundle inicial em ~200 KB (Leaflet) + ~50 KB (PDF.js)
  * Carrega apenas quando a funcionalidade é realmente usada.
  */
@@ -83,7 +83,7 @@ export async function loadLeaflet() {
 }
 
 /**
- * Lazy-load PDF.js (~50 KB) 
+ * Lazy-load PDF.js (~50 KB)
  * Usado por: Relatórios (exportação PDF)
  */
 export async function loadPdfLib() {

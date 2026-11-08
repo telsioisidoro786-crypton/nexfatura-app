@@ -100,7 +100,7 @@ test.describe('Configurações (Settings)', () => {
   });
 
   test('9. Salvar e verificar persistência de NIF', async ({ page }) => {
-    const testNIF = '5417' + Date.now().toString().slice(-6);
+    const testNIF = `5417${Date.now().toString().slice(-6)}`;
     await page.locator('#settings-company-nif').fill(testNIF);
     await page.locator('#settings-save-btn').click();
     await page.waitForTimeout(1000);

@@ -14,8 +14,12 @@ const Deliveries = sandbox.window.Deliveries;
 
 describe('codDecision — quando o COD se aplica', () => {
   const base = {
-    id: 7, customerName: 'João', saleId: null,
-    status: 'delivered', codAmount: 5000, codStatus: 'pending'
+    id: 7,
+    customerName: 'João',
+    saleId: null,
+    status: 'delivered',
+    codAmount: 5000,
+    codStatus: 'pending',
   };
 
   it('encomenda entregue com COD pendente → cobrável', () => {
@@ -71,9 +75,7 @@ describe('buildCodMovement — rasto do dinheiro no caixa', () => {
   const d = { id: 7, customerName: 'Maria <b>', codAmount: '3500' };
 
   it('com sessão aberta → movimento type «cod» positivo e ligado à sessão', () => {
-    const m = Deliveries.buildCodMovement(
-      d, { id: 3 }, 'Ana', '2026-08-24T10:00:00Z'
-    );
+    const m = Deliveries.buildCodMovement(d, { id: 3 }, 'Ana', '2026-08-24T10:00:00Z');
     assert.equal(m.sessionId, 3);
     assert.equal(m.type, 'cod');
     assert.equal(m.amount, 3500); // string numérica convertida para número
@@ -106,8 +108,12 @@ describe('codStatusAfterCollect — estado pós-cobrança honesto', () => {
 // (duplo toque, dois fluxos sobrepostos), a tx recusa via esta guarda.
 describe('canCollectCod — trava anti-dupla-entrada de dinheiro', () => {
   const base = {
-    id: 7, customerName: 'João', saleId: null,
-    status: 'delivered', codAmount: 5000, codStatus: 'pending'
+    id: 7,
+    customerName: 'João',
+    saleId: null,
+    status: 'delivered',
+    codAmount: 5000,
+    codStatus: 'pending',
   };
 
   it('entregue + COD pendente → pode cobrar (caso feliz)', () => {

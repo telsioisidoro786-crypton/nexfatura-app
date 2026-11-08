@@ -25,9 +25,11 @@
 
   /** "2x Arroz 5kg, 1x Óleo 1L" a partir das linhas do carrinho. */
   function itemsToText(items) {
-    return (items || []).map(function (i) {
-      return i.qty + 'x ' + i.name;
-    }).join(', ');
+    return (items || [])
+      .map(function (i) {
+        return `${i.qty}x ${i.name}`;
+      })
+      .join(', ');
   }
 
   /**
@@ -62,7 +64,7 @@
       saleDiscount: saleDiscount,
       discount: discount,
       total: round2(subtotal - discount),
-      clampedPercent: clampedPercent
+      clampedPercent: clampedPercent,
     };
   }
 
@@ -90,7 +92,7 @@
       lng: null,
       createdBy: userName || null,
       createdAt: nowIso,
-      updatedAt: nowIso
+      updatedAt: nowIso,
     };
   }
 
@@ -100,12 +102,13 @@
    */
   function buildReminderMessage(customerName, balance, companyName) {
     var lines = [];
-    lines.push('Olá ' + (customerName || '') + '!');
+    lines.push(`Olá ${customerName || ''}!`);
     // Clamp defensivo: quem tem crédito a favor nunca deve receber mensagem
     // de «saldo em aberto» negativo (a UI só mostra o botão com saldo > 0).
     var due = Math.max(0, Number(balance) || 0);
-    lines.push('Passando para lembrar que existe um saldo em aberto de ' +
-      due.toFixed(2) + ' Kz na sua conta.');
+    lines.push(
+      `Passando para lembrar que existe um saldo em aberto de ${due.toFixed(2)} Kz na sua conta.`
+    );
     lines.push('Quando lhe for conveniente, passe pela loja ou combine connosco o pagamento.');
     lines.push('Obrigado!');
     return lines.join('\n');
@@ -122,7 +125,7 @@
     // Já indicou o código de país (ex.: 244923000000 ou +244…)
     if (digits.length > 9) return digits;
     // Número local angolano de 9 dígitos (ex.: 923000000)
-    if (digits.length === 9 && digits.charAt(0) === '9') return '244' + digits;
+    if (digits.length === 9 && digits.charAt(0) === '9') return `244${digits}`;
     return digits; // outro formato/país — usa como estiver
   }
 
@@ -132,6 +135,6 @@
     computeTotals: computeTotals,
     buildDeliveryFromSale: buildDeliveryFromSale,
     buildReminderMessage: buildReminderMessage,
-    phoneForWhatsApp: phoneForWhatsApp
+    phoneForWhatsApp: phoneForWhatsApp,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

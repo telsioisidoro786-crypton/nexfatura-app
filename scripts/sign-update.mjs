@@ -82,7 +82,13 @@ async function signManifest(manifestPath, privateKeyPath, outputPath) {
   // Usamos a chave pública SPKI salva separadamente
   const publicKeySpkiB64 = readFileSync(resolve('public-key-spki.b64'), 'utf-8').trim();
   const publicKeySpki = b64ToBytes(publicKeySpkiB64);
-  const publicKey = await subtle.importKey('spki', publicKeySpki.buffer, { name: 'Ed25519' }, false, ['verify']);
+  const publicKey = await subtle.importKey(
+    'spki',
+    publicKeySpki.buffer,
+    { name: 'Ed25519' },
+    false,
+    ['verify']
+  );
   const valid = await subtle.verify({ name: 'Ed25519' }, publicKey, b64ToBytes(signatureB64), data);
   console.log('[Sign Update] Auto-verificação:', valid ? '✅ VÁLIDA' : '❌ INVÁLIDA');
 
@@ -94,7 +100,9 @@ async function signManifest(manifestPath, privateKeyPath, outputPath) {
 // CLI
 const [, , manifestPath, privateKeyPath, outputPath] = process.argv;
 if (!manifestPath || !privateKeyPath) {
-  console.error('Uso: node scripts/sign-update.mjs <manifest.json> <private-key.pkcs8.b64> [output.json]');
+  console.error(
+    'Uso: node scripts/sign-update.mjs <manifest.json> <private-key.pkcs8.b64> [output.json]'
+  );
   process.exit(1);
 }
 

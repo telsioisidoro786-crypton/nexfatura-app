@@ -22,7 +22,7 @@
     categories: '++id, &name',
     sales: '++id, &receiptNumber, registerSessionId, createdAt, status',
     registerSessions: '++id, status, openedAt',
-    registerMovements: '++id, sessionId, type, createdAt'
+    registerMovements: '++id, sessionId, type, createdAt',
   });
 
   // v2 — Definições: dados da empresa (nome/logótipo no recibo) e impressoras
@@ -30,7 +30,7 @@
   // intactos; apenas as duas novas tabelas são adicionadas.
   db.version(2).stores({
     settings: '++id',
-    printers: '++id, type, isDefault'
+    printers: '++id, type, isDefault',
   });
 
   // v3 — Utilizadores com PIN (perfis admin/caixista), Clientes e a respetiva
@@ -39,7 +39,7 @@
   db.version(3).stores({
     users: '++id, &username, role, active',
     customers: '++id, name, phone',
-    creditTx: '++id, customerId, saleId, type, createdAt'
+    creditTx: '++id, customerId, saleId, type, createdAt',
   });
 
   // v4 — Compras a fornecedores (entrada de mercadoria), Fornecedores e
@@ -48,7 +48,7 @@
   db.version(4).stores({
     suppliers: '++id, name, phone',
     purchases: '++id, supplierId, createdAt',
-    returns: '++id, saleId, createdAt'
+    returns: '++id, saleId, createdAt',
   });
 
   // v5 — Entregas (domicílio): encomendas registadas manualmente ou ligadas a
@@ -56,13 +56,13 @@
   // Campos lat/lng ficam reservados para a etapa de GPS. Tabela puramente
   // aditiva; nada existente é alterado.
   db.version(5).stores({
-    deliveries: '++id, customerId, saleId, status, createdAt'
+    deliveries: '++id, customerId, saleId, status, createdAt',
   });
 
   // v1.9 (Sprint 6/F1) — contas a pagar: a dívida "a prazo" deixa de ser
   // cosmética e passa a ter registo próprio, liquidável com saída no caixa.
   db.version(6).stores({
-    payables: '++id, purchaseId, supplierId, status, createdAt'
+    payables: '++id, purchaseId, supplierId, status, createdAt',
   });
 
   // v1.10 (Sprint 7/F2) — trilha de inventário: CADA mutação de stock deixa
@@ -70,18 +70,18 @@
   // `resultingStock` é o saldo APÓS o movimento — permite mostrar histórico
   // coerente sem backfill mentiroso: a trilha começa honesta na instalação.
   db.version(7).stores({
-    stockMovements: '++id, productId, type, createdAt'
+    stockMovements: '++id, productId, type, createdAt',
   });
 
   // v1.11 — lockout de segurança persistente em IndexedDB (backup do localStorage)
   db.version(8).stores({
-    securityLockouts: 'id'
+    securityLockouts: 'id',
   });
 
   // v1.12 — Roles estruturados: admin, lojista, caixista + branchId para multi-loja
   // Adiciona índices para role e branchId; mantém compatibilidade com dados existentes
   db.version(9).stores({
-    users: '++id, &username, role, active, branchId'
+    users: '++id, &username, role, active, branchId',
   });
 
   // ---------------------------------------------------------------------
@@ -94,14 +94,14 @@
     var y = now.getFullYear();
     var m = String(now.getMonth() + 1).padStart(2, '0');
     var d = String(now.getDate()).padStart(2, '0');
-    return 'MPD-' + y + m + d + '-' + String(seq).padStart(4, '0');
+    return `MPD-${y}${m}${d}-${String(seq).padStart(4, '0')}`;
   }
 
   /** Generates a simple numeric barcode (EAN-13-like, not check-digit verified). */
   function generateBarcode() {
     var ts = Date.now().toString().slice(-10);
     var rand = Math.floor(Math.random() * 900 + 100);
-    return '2' + ts + rand; // starts with 2 = internal use prefix, common retail convention
+    return `2${ts}${rand}`; // starts with 2 = internal use prefix, common retail convention
   }
 
   /**
@@ -128,14 +128,15 @@
    * para funcionar em qualquer contexto (WebView, file://, browser).
    */
   function hashPin(pin) {
-    var salted = 'nexfatura$pin$' + String(pin);
-    var a = 5381, b = 52711;
+    var salted = `nexfatura$pin$${String(pin)}`;
+    var a = 5381,
+      b = 52711;
     for (var i = 0; i < salted.length; i++) {
       var c = salted.charCodeAt(i);
-      a = (((a << 5) + a) ^ c) >>> 0;          // djb2 xor
-      b = ((b ^ c) * 16777619) >>> 0;          // FNV-1a 32-bit
+      a = (((a << 5) + a) ^ c) >>> 0; // djb2 xor
+      b = ((b ^ c) * 16777619) >>> 0; // FNV-1a 32-bit
     }
-    return ('00000000' + a.toString(16)).slice(-8) + ('00000000' + b.toString(16)).slice(-8);
+    return `00000000${a.toString(16)}`.slice(-8) + `00000000${b.toString(16)}`.slice(-8);
   }
 
   /** PIN por omissão do utilizador administrador criado automaticamente. */
@@ -147,18 +148,84 @@
   var DEFAULT_CATEGORIES = ['Frutas', 'Bebidas', 'Mercearia', 'Padaria', 'Limpeza'];
 
   var DEFAULT_PRODUCTS = [
-    { name: 'Banana (dúzia)', category: 'Frutas', price: 800, stockQuantity: 40, minStockThreshold: 10 },
+    {
+      name: 'Banana (dúzia)',
+      category: 'Frutas',
+      price: 800,
+      stockQuantity: 40,
+      minStockThreshold: 10,
+    },
     { name: 'Maçã (kg)', category: 'Frutas', price: 1200, stockQuantity: 25, minStockThreshold: 8 },
-    { name: 'Laranja (kg)', category: 'Frutas', price: 900, stockQuantity: 30, minStockThreshold: 8 },
-    { name: 'Água Mineral 1.5L', category: 'Bebidas', price: 500, stockQuantity: 60, minStockThreshold: 15 },
-    { name: 'Coca-Cola 500ml', category: 'Bebidas', price: 650, stockQuantity: 48, minStockThreshold: 12 },
-    { name: 'Sumo Pastoso 1L', category: 'Bebidas', price: 1100, stockQuantity: 20, minStockThreshold: 6 },
-    { name: 'Arroz 5kg', category: 'Mercearia', price: 4500, stockQuantity: 15, minStockThreshold: 5 },
-    { name: 'Óleo Alimentar 1L', category: 'Mercearia', price: 2200, stockQuantity: 18, minStockThreshold: 5 },
-    { name: 'Açúcar 1kg', category: 'Mercearia', price: 950, stockQuantity: 22, minStockThreshold: 6 },
-    { name: 'Pão (unidade)', category: 'Padaria', price: 100, stockQuantity: 80, minStockThreshold: 20 },
-    { name: 'Bolo de Milho (fatia)', category: 'Padaria', price: 350, stockQuantity: 12, minStockThreshold: 4 },
-    { name: 'Detergente 500ml', category: 'Limpeza', price: 1300, stockQuantity: 14, minStockThreshold: 4 }
+    {
+      name: 'Laranja (kg)',
+      category: 'Frutas',
+      price: 900,
+      stockQuantity: 30,
+      minStockThreshold: 8,
+    },
+    {
+      name: 'Água Mineral 1.5L',
+      category: 'Bebidas',
+      price: 500,
+      stockQuantity: 60,
+      minStockThreshold: 15,
+    },
+    {
+      name: 'Coca-Cola 500ml',
+      category: 'Bebidas',
+      price: 650,
+      stockQuantity: 48,
+      minStockThreshold: 12,
+    },
+    {
+      name: 'Sumo Pastoso 1L',
+      category: 'Bebidas',
+      price: 1100,
+      stockQuantity: 20,
+      minStockThreshold: 6,
+    },
+    {
+      name: 'Arroz 5kg',
+      category: 'Mercearia',
+      price: 4500,
+      stockQuantity: 15,
+      minStockThreshold: 5,
+    },
+    {
+      name: 'Óleo Alimentar 1L',
+      category: 'Mercearia',
+      price: 2200,
+      stockQuantity: 18,
+      minStockThreshold: 5,
+    },
+    {
+      name: 'Açúcar 1kg',
+      category: 'Mercearia',
+      price: 950,
+      stockQuantity: 22,
+      minStockThreshold: 6,
+    },
+    {
+      name: 'Pão (unidade)',
+      category: 'Padaria',
+      price: 100,
+      stockQuantity: 80,
+      minStockThreshold: 20,
+    },
+    {
+      name: 'Bolo de Milho (fatia)',
+      category: 'Padaria',
+      price: 350,
+      stockQuantity: 12,
+      minStockThreshold: 4,
+    },
+    {
+      name: 'Detergente 500ml',
+      category: 'Limpeza',
+      price: 1300,
+      stockQuantity: 14,
+      minStockThreshold: 4,
+    },
   ];
 
   var DEFAULT_SETTINGS = {
@@ -175,12 +242,12 @@
     paymentBankName: '',
     paymentAccountHolder: '',
     defaultPrinterId: null,
-    autoBackupEnabled: false,   // v3 — backup automático diário
-    lastAutoBackupAt: null,     // v3 — data ISO do último backup automático
-    receiptCounter: 0,          // v7 — último nº sequencial usado nos recibos
-    themeMode: 'system',        // v1.11 — 'light', 'dark' ou 'system'
-    language: 'pt-AO',           // v1.11 — lingua da interface ('pt-AO', 'en')
-    branchId: null               // v1.12 — identificador da loja/filial
+    autoBackupEnabled: false, // v3 — backup automático diário
+    lastAutoBackupAt: null, // v3 — data ISO do último backup automático
+    receiptCounter: 0, // v7 — último nº sequencial usado nos recibos
+    themeMode: 'system', // v1.11 — 'light', 'dark' ou 'system'
+    language: 'pt-AO', // v1.11 — lingua da interface ('pt-AO', 'en')
+    branchId: null, // v1.12 — identificador da loja/filial
   };
 
   var DEFAULT_ADMIN_USER = {
@@ -188,7 +255,7 @@
     pinHash: hashPin('1234'), // PIN inicial: 1234 — deve ser alterado em Definições → Utilizadores
     role: 'admin',
     active: 1, // 1/0 em vez de boolean: o IndexedDB não indexa valores booleanos
-    createdAt: new Date().toISOString()
+    createdAt: new Date().toISOString(),
   };
 
   db.on('populate', function () {
@@ -207,7 +274,7 @@
         stockQuantity: p.stockQuantity,
         minStockThreshold: p.minStockThreshold,
         createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString()
+        updatedAt: new Date().toISOString(),
       });
     });
     db.settings.add(DEFAULT_SETTINGS);
@@ -233,7 +300,11 @@
     },
     /** v4 — produtos muito antigos podem não ter limiar de stock mínimo. */
     async backfillMinStock(db) {
-      return db.products.filter(function (p) { return p.minStockThreshold === undefined; }).modify({ minStockThreshold: 0 });
+      return db.products
+        .filter(function (p) {
+          return p.minStockThreshold === undefined;
+        })
+        .modify({ minStockThreshold: 0 });
     },
     /** Preenche APENAS os campos de definições em falta — nunca toca no que
      *  o utilizador já configurou (NIF, logótipo, papel, etc.). */
@@ -272,7 +343,7 @@
             stockQuantity: p.stockQuantity,
             minStockThreshold: p.minStockThreshold,
             createdAt: new Date().toISOString(),
-            updatedAt: new Date().toISOString()
+            updatedAt: new Date().toISOString(),
           });
         });
       }
@@ -285,11 +356,17 @@
       var users = await db.users.toArray();
       for (var i = 0; i < users.length; i++) {
         var u = users[i];
-        var currentRole = String(u.role || '').toLowerCase().trim();
+        var currentRole = String(u.role || '')
+          .toLowerCase()
+          .trim();
         var newRole;
         if (currentRole === 'admin' || currentRole === 'administrador') {
           newRole = 'admin';
-        } else if (currentRole === 'lojista' || currentRole === 'gestor' || currentRole === 'gerente') {
+        } else if (
+          currentRole === 'lojista' ||
+          currentRole === 'gestor' ||
+          currentRole === 'gerente'
+        ) {
           newRole = 'lojista';
         } else {
           newRole = 'caixista';
@@ -298,7 +375,7 @@
           await db.users.update(u.id, { role: newRole, branchId: u.branchId || null });
         }
       }
-    }
+    },
   };
 
   /** Fusão pura (síncrona) de uma linha de definições com os valores por omissão. */
@@ -325,21 +402,41 @@
   // v1.10 — stockMovements ENTROU na lista (regra: tabela nova → backup no
   // mesmo commit do schema; import já tolera backups antigos sem a tabela).
   var BACKUP_TABLES = [
-    'products', 'categories', 'sales', 'registerSessions', 'registerMovements',
-    'settings', 'printers', 'users', 'customers', 'creditTx', 'suppliers',
-    'purchases', 'payables', 'returns', 'deliveries', 'stockMovements', 'securityLockouts'
+    'products',
+    'categories',
+    'sales',
+    'registerSessions',
+    'registerMovements',
+    'settings',
+    'printers',
+    'users',
+    'customers',
+    'creditTx',
+    'suppliers',
+    'purchases',
+    'payables',
+    'returns',
+    'deliveries',
+    'stockMovements',
+    'securityLockouts',
   ];
 
   /** Recolhe todas as tabelas e devolve um objeto pronto a ser convertido em JSON. */
   async function exportBackupData() {
-    var results = await Promise.all(BACKUP_TABLES.map(function (t) { return db[t].toArray(); }));
+    var results = await Promise.all(
+      BACKUP_TABLES.map(function (t) {
+        return db[t].toArray();
+      })
+    );
     var data = {};
-    BACKUP_TABLES.forEach(function (t, i) { data[t] = results[i]; });
+    BACKUP_TABLES.forEach(function (t, i) {
+      data[t] = results[i];
+    });
     return {
       app: 'Mini-PDV Offline',
       backupFormatVersion: 1,
       exportedAt: new Date().toISOString(),
-      data: data
+      data: data,
     };
   }
 
@@ -350,7 +447,11 @@
     var data = encoder.encode(json);
     var hashBuffer = await crypto.subtle.digest('SHA-256', data);
     var hashArray = Array.from(new Uint8Array(hashBuffer));
-    return hashArray.map(function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+    return hashArray
+      .map(function (b) {
+        return b.toString(16).padStart(2, '0');
+      })
+      .join('');
   }
 
   // ---------------------------------------------------------------------
@@ -364,10 +465,13 @@
   async function deriveBackupKey(pin, salt) {
     var enc = new TextEncoder();
     var keyMaterial = enc.encode(String(pin));
-    var baseKey = await crypto.subtle.importKey('raw', keyMaterial, 'PBKDF2', false, ['deriveBits']);
+    var baseKey = await crypto.subtle.importKey('raw', keyMaterial, 'PBKDF2', false, [
+      'deriveBits',
+    ]);
     var bits = await crypto.subtle.deriveBits(
       { name: 'PBKDF2', hash: 'SHA-256', salt: salt, iterations: BACKUP_ENCRYPT_ITERATIONS },
-      baseKey, 256
+      baseKey,
+      256
     );
     return crypto.subtle.importKey('raw', bits, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
   }
@@ -407,7 +511,7 @@
       salt: toB64(salt),
       iv: toB64(iv),
       ciphertext: toB64(ciphertextBuffer),
-      plaintextChecksum: plaintextChecksum
+      plaintextChecksum: plaintextChecksum,
     };
   }
 
@@ -420,7 +524,9 @@
     // --- Formato v2 CRIPTOGRAFADO ---
     if (backup.encrypted === true && backup.backupFormatVersion >= 2) {
       if (!pin || !pin.trim()) {
-        throw new Error('Este backup está criptografado. Forneça o PIN do administrador para importar.');
+        throw new Error(
+          'Este backup está criptografado. Forneça o PIN do administrador para importar.'
+        );
       }
       function fromB64(b64) {
         var s = atob(b64);
@@ -433,13 +539,18 @@
       var ciphertext = fromB64(backup.ciphertext);
 
       var key = await deriveBackupKey(pin, salt);
-      var plaintextBuffer = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: iv }, key, ciphertext)
-        .catch(function () { throw new Error('Falha ao descriptografar: PIN incorreto ou backup corrompido.'); });
+      var plaintextBuffer = await crypto.subtle
+        .decrypt({ name: 'AES-GCM', iv: iv }, key, ciphertext)
+        .catch(function () {
+          throw new Error('Falha ao descriptografar: PIN incorreto ou backup corrompido.');
+        });
 
       var decoder = new TextDecoder();
       var json = decoder.decode(plaintextBuffer);
       var parsed;
-      try { parsed = JSON.parse(json); } catch (e) {
+      try {
+        parsed = JSON.parse(json);
+      } catch (e) {
         throw new Error('Falha ao descriptografar: PIN incorreto ou backup corrompido.');
       }
       // Verificar checksum do plaintext
@@ -458,7 +569,9 @@
 
   /** Lógica comum de importação para backup plano (v1 ou v2 descriptografado). */
   async function importPlainBackup(backup) {
-    var tablesToRestore = BACKUP_TABLES.filter(function (t) { return Array.isArray(backup.data[t]); });
+    var tablesToRestore = BACKUP_TABLES.filter(function (t) {
+      return Array.isArray(backup.data[t]);
+    });
     if (tablesToRestore.length === 0) {
       throw new Error('O ficheiro não contém dados reconhecíveis do Mini-PDV.');
     }
@@ -468,17 +581,29 @@
         app: backup.app,
         backupFormatVersion: backup.backupFormatVersion,
         exportedAt: backup.exportedAt,
-        data: backup.data
+        data: backup.data,
       });
       if (computed !== backup.checksum) {
-        throw new Error('O ficheiro de backup está corrompido (checksum não confere). Utilize outro backup.');
+        throw new Error(
+          'O ficheiro de backup está corrompido (checksum não confere). Utilize outro backup.'
+        );
       }
     }
-    return db.transaction('rw', tablesToRestore.map(function (t) { return db[t]; }), function () {
-      return tablesToRestore.reduce(function (chain, t) {
-        return chain.then(function () { return db[t].clear().then(function () { return db[t].bulkAdd(backup.data[t]); }); });
-      }, Promise.resolve());
-    });
+    return db.transaction(
+      'rw',
+      tablesToRestore.map(function (t) {
+        return db[t];
+      }),
+      function () {
+        return tablesToRestore.reduce(function (chain, t) {
+          return chain.then(function () {
+            return db[t].clear().then(function () {
+              return db[t].bulkAdd(backup.data[t]);
+            });
+          });
+        }, Promise.resolve());
+      }
+    );
   }
 
   /** v1.11 — Cria backup completo com checksum para uso em pre-import e exportacao melhorada. */
@@ -492,20 +617,35 @@
   // ---------------------------------------------------------------------
   // Database ready promise — resolves when DB is opened and migrations done
   // ---------------------------------------------------------------------
-  window.dbReady = db.open().then(function () {
-    console.log('[db] Banco de dados aberto com sucesso');
-    // Run upgrades to ensure default data exists (idempotent)
-    return DbUpgrades.ensureSettingsRow(db)
-      .then(function () { return DbUpgrades.ensureAdminUser(db); })
-      .then(function () { return DbUpgrades.backfillMinStock(db); })
-      .then(function () { return DbUpgrades.patchMissingSettings(db); })
-      .then(function () { return DbUpgrades.ensureCategories(db); })
-      .then(function () { return DbUpgrades.ensureProducts(db); })
-      .then(function () { return DbUpgrades.migrateRolesStructured(db); });
-  }).catch(function (err) {
-    console.error('[db] Falha ao abrir base de dados:', err);
-    throw err;
-  });
+  window.dbReady = db
+    .open()
+    .then(function () {
+      console.log('[db] Banco de dados aberto com sucesso');
+      // Run upgrades to ensure default data exists (idempotent)
+      return DbUpgrades.ensureSettingsRow(db)
+        .then(function () {
+          return DbUpgrades.ensureAdminUser(db);
+        })
+        .then(function () {
+          return DbUpgrades.backfillMinStock(db);
+        })
+        .then(function () {
+          return DbUpgrades.patchMissingSettings(db);
+        })
+        .then(function () {
+          return DbUpgrades.ensureCategories(db);
+        })
+        .then(function () {
+          return DbUpgrades.ensureProducts(db);
+        })
+        .then(function () {
+          return DbUpgrades.migrateRolesStructured(db);
+        });
+    })
+    .catch(function (err) {
+      console.error('[db] Falha ao abrir base de dados:', err);
+      throw err;
+    });
 
   // ---------------------------------------------------------------------
   // Compatibilidade: manter globals window.X
@@ -525,5 +665,4 @@
   window.exportEncryptedBackup = exportEncryptedBackup;
   window.importBackupData = importBackupData;
   window.exportBackupWithChecksum = exportBackupWithChecksum;
-
 })(window);

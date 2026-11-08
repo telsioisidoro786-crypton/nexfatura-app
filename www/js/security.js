@@ -42,7 +42,12 @@
     if (entry.lockedUntil && entry.lockedUntil > now) {
       return { locked: true, remainingMs: entry.lockedUntil - now, attemptsLeft: 0, state: state };
     }
-    return { locked: false, remainingMs: 0, attemptsLeft: Math.max(0, MAX_ATTEMPTS - (entry.fails || 0)), state: state };
+    return {
+      locked: false,
+      remainingMs: 0,
+      attemptsLeft: Math.max(0, MAX_ATTEMPTS - (entry.fails || 0)),
+      state: state,
+    };
   }
 
   // -----------------------------------------------------------------------
@@ -91,46 +96,48 @@
    * foi limpo mas o IndexedDB sobreviveu.
    */
   Security.syncLockoutState = function () {
-    return readFromIDB().then(function (idbState) {
-      var lsState = readState();
-      var lsHasData = Object.keys(lsState).length > 0;
-      var idbHasData = idbState && Object.keys(idbState).length > 0;
+    return readFromIDB()
+      .then(function (idbState) {
+        var lsState = readState();
+        var lsHasData = Object.keys(lsState).length > 0;
+        var idbHasData = idbState && Object.keys(idbState).length > 0;
 
-      if (idbHasData && !lsHasData) {
-        // localStorage vazio, IndexedDB tem dados → restaurar
-        writeState(idbState); // restaura no localStorage
-        return true;
-      }
-      if (lsHasData && idbHasData) {
-        // Ambos têm dados → usar o mais recente (por username)
-        var merged = {};
-        var now = Date.now();
-        // União: cada username usa o estado mais recente
-        Object.keys(lsState).forEach(function (u) {
-          merged[u] = lsState[u];
-        });
-        Object.keys(idbState).forEach(function (u) {
-          if (!merged[u] || (idbState[u].lockedUntil || 0) > (merged[u].lockedUntil || 0)) {
-            merged[u] = idbState[u];
-          }
-        });
-        // Limpar entradas expiradas
-        Object.keys(merged).forEach(function (u) {
-          var e = merged[u];
-          if (e.lockedUntil && e.lockedUntil <= now && e.fails === 0) {
-            delete merged[u];
-          }
-        });
-        writeState(merged);
-      }
-      if (lsHasData && !idbHasData) {
-        // Apenas localStorage → sincronizar para IDB
-        syncToIDB(lsState);
-      }
-      return false; // não restaurou (não precisou)
-    }).catch(function () {
-      return false;
-    });
+        if (idbHasData && !lsHasData) {
+          // localStorage vazio, IndexedDB tem dados → restaurar
+          writeState(idbState); // restaura no localStorage
+          return true;
+        }
+        if (lsHasData && idbHasData) {
+          // Ambos têm dados → usar o mais recente (por username)
+          var merged = {};
+          var now = Date.now();
+          // União: cada username usa o estado mais recente
+          Object.keys(lsState).forEach(function (u) {
+            merged[u] = lsState[u];
+          });
+          Object.keys(idbState).forEach(function (u) {
+            if (!merged[u] || (idbState[u].lockedUntil || 0) > (merged[u].lockedUntil || 0)) {
+              merged[u] = idbState[u];
+            }
+          });
+          // Limpar entradas expiradas
+          Object.keys(merged).forEach(function (u) {
+            var e = merged[u];
+            if (e.lockedUntil && e.lockedUntil <= now && e.fails === 0) {
+              delete merged[u];
+            }
+          });
+          writeState(merged);
+        }
+        if (lsHasData && !idbHasData) {
+          // Apenas localStorage → sincronizar para IDB
+          syncToIDB(lsState);
+        }
+        return false; // não restaurou (não precisou)
+      })
+      .catch(function () {
+        return false;
+      });
   };
 
   Security.LOCKOUT_POLICY = { maxAttempts: MAX_ATTEMPTS, lockMinutes: LOCK_MS / 60000 };
@@ -141,7 +148,7 @@
     return {
       locked: r.locked,
       remainingMin: r.locked ? Math.ceil(r.remainingMs / 60000) : 0,
-      attemptsLeft: r.attemptsLeft
+      attemptsLeft: r.attemptsLeft,
     };
   };
 
@@ -174,7 +181,7 @@
   // PBKDF2 via WebCrypto
   // -----------------------------------------------------------------------
   function subtle() {
-    var c = (window.crypto || (typeof crypto !== 'undefined' ? crypto : null));
+    var c = window.crypto || (typeof crypto !== 'undefined' ? crypto : null);
     if (!c || !c.subtle) throw new Error('WebCrypto indisponível neste dispositivo.');
     return c.subtle;
   }
@@ -193,11 +200,13 @@
   }
 
   function deriveBits(passwordBytes, saltBytes, iterations) {
-    return subtle().importKey('raw', passwordBytes, 'PBKDF2', false, ['deriveBits'])
+    return subtle()
+      .importKey('raw', passwordBytes, 'PBKDF2', false, ['deriveBits'])
       .then(function (key) {
         return subtle().deriveBits(
           { name: 'PBKDF2', hash: 'SHA-256', salt: saltBytes, iterations: iterations },
-          key, 256
+          key,
+          256
         );
       });
   }
@@ -209,11 +218,9 @@
     var salt = new Uint8Array(SALT_BYTES);
     (window.crypto || crypto).getRandomValues(salt);
     var enc = new TextEncoder();
-    return deriveBits(enc.encode(String(pin)), salt, DEFAULT_ITERATIONS)
-      .then(function (bits) {
-        return 'pbkdf2$' + DEFAULT_ITERATIONS + '$' + bytesToB64(salt) + '$' +
-          bytesToB64(new Uint8Array(bits));
-      });
+    return deriveBits(enc.encode(String(pin)), salt, DEFAULT_ITERATIONS).then(function (bits) {
+      return `pbkdf2$${DEFAULT_ITERATIONS}$${bytesToB64(salt)}$${bytesToB64(new Uint8Array(bits))}`;
+    });
   };
 
   /**
@@ -236,17 +243,19 @@
         return Promise.resolve({ ok: false, needsUpgrade: false });
       }
       var enc = new TextEncoder();
-      return deriveBits(enc.encode(p), salt, iterations).then(function (bits) {
-        var got = new Uint8Array(bits);
-        // comparação em tempo constante (evita leak por early-return)
-        var diff = got.length ^ expected.length;
-        for (var i = 0; i < got.length && i < expected.length; i++) {
-          diff |= got[i] ^ expected[i];
-        }
-        return { ok: diff === 0, needsUpgrade: false };
-      }).catch(function () {
-        return { ok: false, needsUpgrade: false };
-      });
+      return deriveBits(enc.encode(p), salt, iterations)
+        .then(function (bits) {
+          var got = new Uint8Array(bits);
+          // comparação em tempo constante (evita leak por early-return)
+          var diff = got.length ^ expected.length;
+          for (var i = 0; i < got.length && i < expected.length; i++) {
+            diff |= got[i] ^ expected[i];
+          }
+          return { ok: diff === 0, needsUpgrade: false };
+        })
+        .catch(function () {
+          return { ok: false, needsUpgrade: false };
+        });
     }
     // Formato legado (djb2+FNV síncrono de db.js)
     var legacyOk = typeof window.hashPin === 'function' && window.hashPin(p) === s;
@@ -260,10 +269,13 @@
   Security.isDefaultPinHash = function (stored) {
     var s = String(stored || '');
     if (s.indexOf('pbkdf2$') === 0) {
-      return Security.verifyPin(window.DEFAULT_ADMIN_PIN, s).then(function (r) { return r.ok; });
+      return Security.verifyPin(window.DEFAULT_ADMIN_PIN, s).then(function (r) {
+        return r.ok;
+      });
     }
-    return Promise.resolve(typeof window.hashPin === 'function' &&
-      window.hashPin(window.DEFAULT_ADMIN_PIN) === s);
+    return Promise.resolve(
+      typeof window.hashPin === 'function' && window.hashPin(window.DEFAULT_ADMIN_PIN) === s
+    );
   };
 
   window.Security = Security;

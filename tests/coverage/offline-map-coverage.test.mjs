@@ -11,8 +11,12 @@ function makeLeafletMock() {
   const markerInstances = [];
 
   const mapInstance = {
-    setView() { return this; },
-    addLayer() { return this; },
+    setView() {
+      return this;
+    },
+    addLayer() {
+      return this;
+    },
     removeLayer() {},
     invalidateSize() {},
     fitBounds() {},
@@ -23,7 +27,11 @@ function makeLeafletMock() {
   TileLayerObj.extend = function () {
     // When used with `new`, returning an object overrides the instance
     return function FakeTileLayerCtor() {
-      return { addTo() { return this; } };
+      return {
+        addTo() {
+          return this;
+        },
+      };
     };
   };
 
@@ -31,24 +39,44 @@ function makeLeafletMock() {
     L: {
       map: () => mapInstance,
       tileLayer: {
-        extend() { return function () { return {}; }; },
-        offline: function () { return { addTo() { return this; } }; },
+        extend() {
+          return function () {
+            return {};
+          };
+        },
+        offline: function () {
+          return {
+            addTo() {
+              return this;
+            },
+          };
+        },
       },
       TileLayer: TileLayerObj,
       marker: (latlng, opts) => {
         const m = {
           _latlng: latlng,
-          getLatLng() { return { lat: latlng[0], lng: latlng[1] }; },
-          bindTooltip() { return m; },
-          on() { return m; },
-          addTo() { return m; },
+          getLatLng() {
+            return { lat: latlng[0], lng: latlng[1] };
+          },
+          bindTooltip() {
+            return m;
+          },
+          on() {
+            return m;
+          },
+          addTo() {
+            return m;
+          },
         };
         markerInstances.push(m);
         return m;
       },
       divIcon: () => ({}),
       latLngBounds: (arr) => ({
-        pad() { return this; },
+        pad() {
+          return this;
+        },
       }),
     },
     markerInstances,
@@ -70,11 +98,44 @@ describe('OfflineMap.coverage — create (no element)', () => {
     resetModuleGlobals();
     globalThis.L = {
       map: () => ({}),
-      tileLayer: { extend() { return () => ({}); }, offline: () => ({ addTo() { return this; } }) },
-      TileLayer: { extend() { return function FakeCtor() { return { addTo() { return this; } }; }; } },
-      marker: () => ({ addTo() { return this; }, bindTooltip() { return this; }, on() { return this; } }),
+      tileLayer: {
+        extend() {
+          return () => ({});
+        },
+        offline: () => ({
+          addTo() {
+            return this;
+          },
+        }),
+      },
+      TileLayer: {
+        extend() {
+          return function FakeCtor() {
+            return {
+              addTo() {
+                return this;
+              },
+            };
+          };
+        },
+      },
+      marker: () => ({
+        addTo() {
+          return this;
+        },
+        bindTooltip() {
+          return this;
+        },
+        on() {
+          return this;
+        },
+      }),
       divIcon: () => ({}),
-      latLngBounds: () => ({ pad() { return this; } }),
+      latLngBounds: () => ({
+        pad() {
+          return this;
+        },
+      }),
     };
     loadModule('offline-map.js');
     assert.equal(await globalThis.OfflineMap.create(null), null);
@@ -109,7 +170,9 @@ describe('OfflineMap.coverage — instance methods', () => {
 
   it('addPin with label and onTap', () => {
     let tapped = false;
-    inst.addPin(-8.8, 13.2, 'delivered', 'Label', () => { tapped = true; });
+    inst.addPin(-8.8, 13.2, 'delivered', 'Label', () => {
+      tapped = true;
+    });
     assert.equal(inst.pinCount, 1);
   });
 
@@ -180,9 +243,24 @@ describe('OfflineMap.coverage — all pin statuses', () => {
     inst = await globalThis.OfflineMap.create({});
   });
 
-  it('pending', () => { inst.addPin(-8.8, 13.2, 'pending', null, null); assert.equal(inst.pinCount, 1); });
-  it('enroute', () => { inst.addPin(-8.8, 13.2, 'enroute', null, null); assert.equal(inst.pinCount, 1); });
-  it('delivered', () => { inst.addPin(-8.8, 13.2, 'delivered', null, null); assert.equal(inst.pinCount, 1); });
-  it('failed', () => { inst.addPin(-8.8, 13.2, 'failed', null, null); assert.equal(inst.pinCount, 1); });
-  it('unknown status falls back to pending', () => { inst.addPin(-8.8, 13.2, 'unknown', null, null); assert.equal(inst.pinCount, 1); });
+  it('pending', () => {
+    inst.addPin(-8.8, 13.2, 'pending', null, null);
+    assert.equal(inst.pinCount, 1);
+  });
+  it('enroute', () => {
+    inst.addPin(-8.8, 13.2, 'enroute', null, null);
+    assert.equal(inst.pinCount, 1);
+  });
+  it('delivered', () => {
+    inst.addPin(-8.8, 13.2, 'delivered', null, null);
+    assert.equal(inst.pinCount, 1);
+  });
+  it('failed', () => {
+    inst.addPin(-8.8, 13.2, 'failed', null, null);
+    assert.equal(inst.pinCount, 1);
+  });
+  it('unknown status falls back to pending', () => {
+    inst.addPin(-8.8, 13.2, 'unknown', null, null);
+    assert.equal(inst.pinCount, 1);
+  });
 });

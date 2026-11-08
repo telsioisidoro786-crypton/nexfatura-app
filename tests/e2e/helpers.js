@@ -36,23 +36,30 @@ async function setupCleanState(page) {
  */
 async function waitForApp(page) {
   // Espera o splash screen desaparecer
-  await page.waitForFunction(
-    () => {
-      const splash = document.getElementById('app-splash-screen');
-      return !splash || splash.classList.contains('fade-out') || !splash.parentNode;
-    },
-    { timeout: DB_TIMEOUT }
-  ).catch(() => {}); // splash pode já ter desaparecido
+  await page
+    .waitForFunction(
+      () => {
+        const splash = document.getElementById('app-splash-screen');
+        return !splash || splash.classList.contains('fade-out') || !splash.parentNode;
+      },
+      { timeout: DB_TIMEOUT }
+    )
+    .catch(() => {}); // splash pode já ter desaparecido
 
   // Espera o overlay de login aparecer
-  await page.waitForSelector('#auth-lock', { state: 'visible', timeout: DB_TIMEOUT }).catch(async () => {
-    // Se o lock não apareceu, pode ser que o app já tenha inicializado
-    // sem lock (IndexedDB com sessão válida). Tenta garantir que o onboarding não bloqueia.
-    await dismissOverlays(page);
-  });
+  await page
+    .waitForSelector('#auth-lock', { state: 'visible', timeout: DB_TIMEOUT })
+    .catch(async () => {
+      // Se o lock não apareceu, pode ser que o app já tenha inicializado
+      // sem lock (IndexedDB com sessão válida). Tenta garantir que o onboarding não bloqueia.
+      await dismissOverlays(page);
+    });
 
   // Espera o select de usuários estar populado (se o lock estiver visível)
-  const lockVisible = await page.locator('#auth-lock').isVisible().catch(() => false);
+  const lockVisible = await page
+    .locator('#auth-lock')
+    .isVisible()
+    .catch(() => false);
   if (lockVisible) {
     await page.waitForFunction(
       () => {
@@ -117,7 +124,11 @@ async function login(page, pin = '1234', newPin = '5678') {
     }
 
     // Submete o modal
-    const confirmBtn = forceModal.locator('button[type="submit"], button.btn-primary, button:has-text("Confirmar"), button:has-text("Guardar")').first();
+    const confirmBtn = forceModal
+      .locator(
+        'button[type="submit"], button.btn-primary, button:has-text("Confirmar"), button:has-text("Guardar")'
+      )
+      .first();
     if (await confirmBtn.isVisible().catch(() => false)) {
       await confirmBtn.click();
     } else {
@@ -131,7 +142,9 @@ async function login(page, pin = '1234', newPin = '5678') {
   await page.waitForFunction(
     () => {
       const lock = document.getElementById('auth-lock');
-      return !lock || lock.classList.contains('hidden') || getComputedStyle(lock).display === 'none';
+      return (
+        !lock || lock.classList.contains('hidden') || getComputedStyle(lock).display === 'none'
+      );
     },
     { timeout: DB_TIMEOUT }
   );
@@ -212,7 +225,10 @@ async function openRegister(page, floatValue = 10000) {
   await navigateTo(page, 'register');
 
   // Verifica se já está aberta
-  const isOpen = await page.locator('#register-open-view').isVisible().catch(() => false);
+  const isOpen = await page
+    .locator('#register-open-view')
+    .isVisible()
+    .catch(() => false);
   if (isOpen) return;
 
   const closedView = page.locator('#register-closed-view');
@@ -244,7 +260,7 @@ async function createTestProduct(page, name = 'Produto Teste E2E', price = 500, 
 
   const barcodeValue = await page.locator('#product-field-barcode').inputValue();
   if (!barcodeValue) {
-    await page.locator('#product-field-barcode').fill('E2E' + Date.now());
+    await page.locator('#product-field-barcode').fill(`E2E${Date.now()}`);
   }
 
   // Categoria

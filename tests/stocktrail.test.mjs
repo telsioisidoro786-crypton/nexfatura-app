@@ -14,7 +14,11 @@ const App = sandbox.window.App;
 
 describe('buildStockMovement — registo de trilha', () => {
   it('saída de stock (venda) com saldo resultante', () => {
-    const m = App.buildStockMovement(1, 'sale', -5, 45, { refType: 'sale', userName: 'Ana', note: 'MPD-20260825-001' });
+    const m = App.buildStockMovement(1, 'sale', -5, 45, {
+      refType: 'sale',
+      userName: 'Ana',
+      note: 'MPD-20260825-001',
+    });
     assert.equal(m.productId, 1);
     assert.equal(m.type, 'sale');
     assert.equal(m.delta, -5);

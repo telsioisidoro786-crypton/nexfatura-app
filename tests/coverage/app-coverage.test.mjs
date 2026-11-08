@@ -94,9 +94,11 @@ describe('App.coverage — buildStockMovement', () => {
     assert.equal(m.resultingStock, 8);
     assert.ok(m.createdAt);
   });
-  it('null productId → null', () => assert.equal(App.buildStockMovement(null, 'sale', -1, 5), null));
+  it('null productId → null', () =>
+    assert.equal(App.buildStockMovement(null, 'sale', -1, 5), null));
   it('delta zero → null', () => assert.equal(App.buildStockMovement('p1', 'sale', 0, 5), null));
-  it('invalid type → null', () => assert.equal(App.buildStockMovement('p1', 'invalid', -1, 5), null));
+  it('invalid type → null', () =>
+    assert.equal(App.buildStockMovement('p1', 'invalid', -1, 5), null));
   it('valid purchase movement', () => {
     const m = App.buildStockMovement('p1', 'purchase', 10, 10);
     assert.equal(m.delta, 10);
@@ -127,7 +129,13 @@ describe('App.coverage — createListPager', () => {
       querySelector: () => null,
       appendChild: () => {},
     };
-    p.paginate([1, 2, 3, 4, 5], (slice) => { rendered.push(...slice); }, container);
+    p.paginate(
+      [1, 2, 3, 4, 5],
+      (slice) => {
+        rendered.push(...slice);
+      },
+      container
+    );
     assert.deepEqual(rendered, [1, 2, 3]);
   });
 
@@ -137,7 +145,13 @@ describe('App.coverage — createListPager', () => {
     p.paginate([1, 2, 3, 4, 5], () => {}, container);
     p.reset();
     const rendered = [];
-    p.paginate([1, 2, 3, 4, 5], (slice) => { rendered.push(...slice); }, container);
+    p.paginate(
+      [1, 2, 3, 4, 5],
+      (slice) => {
+        rendered.push(...slice);
+      },
+      container
+    );
     assert.deepEqual(rendered, [1, 2, 3]); // back to page 1
   });
 
@@ -146,7 +160,9 @@ describe('App.coverage — createListPager', () => {
     let appended = false;
     const container = {
       querySelector: () => null,
-      appendChild: () => { appended = true; },
+      appendChild: () => {
+        appended = true;
+      },
     };
     p.paginate([1, 2, 3, 4, 5], () => {}, container);
     assert.ok(appended); // "show more" button added
@@ -157,7 +173,9 @@ describe('App.coverage — createListPager', () => {
     let appended = false;
     const container = {
       querySelector: () => null,
-      appendChild: () => { appended = true; },
+      appendChild: () => {
+        appended = true;
+      },
     };
     p.paginate([1, 2, 3], () => {}, container);
     assert.ok(!appended); // no "show more" button
@@ -166,9 +184,13 @@ describe('App.coverage — createListPager', () => {
   it('removes old load-more button', () => {
     const p = App.createListPager({ pageSize: 2 });
     let removed = false;
-    const fakeBtn = { remove: () => { removed = true; } };
+    const fakeBtn = {
+      remove: () => {
+        removed = true;
+      },
+    };
     const container = {
-      querySelector: (sel) => sel === '.list-load-more' ? fakeBtn : null,
+      querySelector: (sel) => (sel === '.list-load-more' ? fakeBtn : null),
       appendChild: () => {},
     };
     p.paginate([1, 2, 3, 4, 5], () => {}, container);
@@ -215,7 +237,7 @@ describe('App.coverage — getErrorLog / pushErrorLog / clearErrorLog', () => {
   it('max 50 entries', () => {
     App.clearErrorLog();
     for (let i = 0; i < 55; i++) {
-      App.pushErrorLog({ message: 'err' + i, level: 'error' });
+      App.pushErrorLog({ message: `err${i}`, level: 'error' });
     }
     assert.ok(App.getErrorLog().length <= 50);
   });

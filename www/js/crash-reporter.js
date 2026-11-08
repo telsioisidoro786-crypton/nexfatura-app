@@ -79,8 +79,12 @@
         var tx = db.transaction(STORE_NAME, 'readwrite');
         var store = tx.objectStore(STORE_NAME);
         var request = store.add(entry);
-        request.onsuccess = function () { resolve(request.result); };
-        request.onerror = function () { reject(request.error); };
+        request.onsuccess = function () {
+          resolve(request.result);
+        };
+        request.onerror = function () {
+          reject(request.error);
+        };
       });
     });
   }
@@ -91,8 +95,12 @@
         var tx = db.transaction(STORE_NAME, 'readonly');
         var store = tx.objectStore(STORE_NAME);
         var request = store.getAll();
-        request.onsuccess = function () { resolve(request.result || []); };
-        request.onerror = function () { reject(request.error); };
+        request.onsuccess = function () {
+          resolve(request.result || []);
+        };
+        request.onerror = function () {
+          reject(request.error);
+        };
       });
     });
   }
@@ -103,8 +111,12 @@
         var tx = db.transaction(STORE_NAME, 'readwrite');
         var store = tx.objectStore(STORE_NAME);
         var request = store.delete(id);
-        request.onsuccess = function () { resolve(); };
-        request.onerror = function () { reject(request.error); };
+        request.onsuccess = function () {
+          resolve();
+        };
+        request.onerror = function () {
+          reject(request.error);
+        };
       });
     });
   }
@@ -115,8 +127,12 @@
         var tx = db.transaction(STORE_NAME, 'readwrite');
         var store = tx.objectStore(STORE_NAME);
         var request = store.clear();
-        request.onsuccess = function () { resolve(); };
-        request.onerror = function () { reject(request.error); };
+        request.onsuccess = function () {
+          resolve();
+        };
+        request.onerror = function () {
+          reject(request.error);
+        };
       });
     });
   }
@@ -127,8 +143,12 @@
         var tx = db.transaction(STORE_NAME, 'readonly');
         var store = tx.objectStore(STORE_NAME);
         var request = store.count();
-        request.onsuccess = function () { resolve(request.result); };
-        request.onerror = function () { reject(request.error); };
+        request.onsuccess = function () {
+          resolve(request.result);
+        };
+        request.onerror = function () {
+          reject(request.error);
+        };
       });
     });
   }
@@ -152,7 +172,7 @@
     try {
       ctx.language = navigator.language || navigator.userLanguage || 'unknown';
       ctx.timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'unknown';
-      ctx.screen = screen.width + 'x' + screen.height + '@' + (screen.pixelRatio || 1) + 'x';
+      ctx.screen = `${screen.width}x${screen.height}@${screen.pixelRatio || 1}x`;
       ctx.userAgent = (navigator.userAgent || '').slice(0, 200);
 
       // Cordova device info
@@ -170,9 +190,12 @@
 
       // Connection type
       if (navigator.connection) {
-        ctx.connectionType = navigator.connection.type || navigator.connection.effectiveType || 'unknown';
+        ctx.connectionType =
+          navigator.connection.type || navigator.connection.effectiveType || 'unknown';
       }
-    } catch (e) { /* ignora */ }
+    } catch (e) {
+      /* ignora */
+    }
 
     return ctx;
   }
@@ -192,8 +215,10 @@
       message: String(message == null ? '' : message).slice(0, 500),
       detail: detail ? String(detail).slice(0, 2000) : '',
       view: window.App && window.App.state ? window.App.state.currentView : 'unknown',
-      user: window.App && window.App.state && window.App.state.currentUser
-        ? window.App.state.currentUser.username : null,
+      user:
+        window.App && window.App.state && window.App.state.currentUser
+          ? window.App.state.currentUser.username
+          : null,
       sent: false,
       retries: 0,
       device: getDeviceContext(),
@@ -204,40 +229,51 @@
       entry.extra = extra;
     }
 
-    return dbAdd(entry).then(function () {
-      // Tentar enviar imediatamente se online
-      if (navigator.onLine && _config.endpoint) {
-        scheduleFlush(1000);
-      }
-      // Manter limite de armazenamento
-      trimOldEntries();
-    }).catch(function () {
-      // IndexedDB pode falhar em contextos de teste
-    });
+    return dbAdd(entry)
+      .then(function () {
+        // Tentar enviar imediatamente se online
+        if (navigator.onLine && _config.endpoint) {
+          scheduleFlush(1000);
+        }
+        // Manter limite de armazenamento
+        trimOldEntries();
+      })
+      .catch(function () {
+        // IndexedDB pode falhar em contextos de teste
+      });
   }
 
   function trimOldEntries() {
-    dbCount().then(function (count) {
-      if (count <= MAX_STORED) return;
-      var toRemove = count - MAX_STORED;
-      return openDB().then(function (db) {
-        return new Promise(function (resolve) {
-          var tx = db.transaction(STORE_NAME, 'readwrite');
-          var store = tx.objectStore(STORE_NAME);
-          var index = store.index('createdAt');
-          var cursor = index.openCursor();
-          var deleted = 0;
-          cursor.onsuccess = function (event) {
-            var c = event.target.result;
-            if (!c || deleted >= toRemove) { resolve(); return; }
-            c.delete();
-            deleted++;
-            c.continue();
-          };
-          cursor.onerror = function () { resolve(); };
+    dbCount()
+      .then(function (count) {
+        if (count <= MAX_STORED) return;
+        var toRemove = count - MAX_STORED;
+        return openDB().then(function (db) {
+          return new Promise(function (resolve) {
+            var tx = db.transaction(STORE_NAME, 'readwrite');
+            var store = tx.objectStore(STORE_NAME);
+            var index = store.index('createdAt');
+            var cursor = index.openCursor();
+            var deleted = 0;
+            cursor.onsuccess = function (event) {
+              var c = event.target.result;
+              if (!c || deleted >= toRemove) {
+                resolve();
+                return;
+              }
+              c.delete();
+              deleted++;
+              c.continue();
+            };
+            cursor.onerror = function () {
+              resolve();
+            };
+          });
         });
+      })
+      .catch(function () {
+        /* ignora */
       });
-    }).catch(function () { /* ignora */ });
   }
 
   // -----------------------------------------------------------------------
@@ -248,7 +284,9 @@
     if (!_config.endpoint || !navigator.onLine) return Promise.resolve();
 
     return dbGetAll().then(function (entries) {
-      var unsent = entries.filter(function (e) { return !e.sent && e.retries < 5; });
+      var unsent = entries.filter(function (e) {
+        return !e.sent && e.retries < 5;
+      });
       if (unsent.length === 0) return;
 
       var batch = unsent.slice(0, BATCH_SIZE);
@@ -258,51 +296,61 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ errors: batch }),
         keepalive: true,
-      }).then(function (response) {
-        if (response.ok) {
-          // Marcar como enviados
-          return Promise.all(batch.map(function (e) {
-            return openDB().then(function (db) {
-              return new Promise(function (resolve) {
-                var tx = db.transaction(STORE_NAME, 'readwrite');
-                var store = tx.objectStore(STORE_NAME);
-                var getReq = store.get(e.id);
-                getReq.onsuccess = function () {
-                  var record = getReq.result;
-                  if (record) {
-                    record.sent = true;
-                    store.put(record);
-                  }
-                  resolve();
-                };
-                getReq.onerror = function () { resolve(); };
-              });
-            });
-          }));
-        } else {
-          // Incrementar retries
-          return Promise.all(batch.map(function (e) {
-            return openDB().then(function (db) {
-              return new Promise(function (resolve) {
-                var tx = db.transaction(STORE_NAME, 'readwrite');
-                var store = tx.objectStore(STORE_NAME);
-                var getReq = store.get(e.id);
-                getReq.onsuccess = function () {
-                  var record = getReq.result;
-                  if (record) {
-                    record.retries = (record.retries || 0) + 1;
-                    store.put(record);
-                  }
-                  resolve();
-                };
-                getReq.onerror = function () { resolve(); };
-              });
-            });
-          }));
-        }
-      }).catch(function (e) {
-        // Network error — não fazer nada, tentar no próximo flush
-      });
+      })
+        .then(function (response) {
+          if (response.ok) {
+            // Marcar como enviados
+            return Promise.all(
+              batch.map(function (e) {
+                return openDB().then(function (db) {
+                  return new Promise(function (resolve) {
+                    var tx = db.transaction(STORE_NAME, 'readwrite');
+                    var store = tx.objectStore(STORE_NAME);
+                    var getReq = store.get(e.id);
+                    getReq.onsuccess = function () {
+                      var record = getReq.result;
+                      if (record) {
+                        record.sent = true;
+                        store.put(record);
+                      }
+                      resolve();
+                    };
+                    getReq.onerror = function () {
+                      resolve();
+                    };
+                  });
+                });
+              })
+            );
+          } else {
+            // Incrementar retries
+            return Promise.all(
+              batch.map(function (e) {
+                return openDB().then(function (db) {
+                  return new Promise(function (resolve) {
+                    var tx = db.transaction(STORE_NAME, 'readwrite');
+                    var store = tx.objectStore(STORE_NAME);
+                    var getReq = store.get(e.id);
+                    getReq.onsuccess = function () {
+                      var record = getReq.result;
+                      if (record) {
+                        record.retries = (record.retries || 0) + 1;
+                        store.put(record);
+                      }
+                      resolve();
+                    };
+                    getReq.onerror = function () {
+                      resolve();
+                    };
+                  });
+                });
+              })
+            );
+          }
+        })
+        .catch(function (e) {
+          // Network error — não fazer nada, tentar no próximo flush
+        });
     });
   }
 
@@ -327,7 +375,7 @@
       if (event.error) {
         detail = (event.error.stack || String(event.error)).slice(0, 2000);
       } else if (event.filename) {
-        detail = event.filename + ':' + event.lineno + ':' + event.colno;
+        detail = `${event.filename}:${event.lineno}:${event.colno}`;
       }
       captureError('error', msg, detail);
     });
@@ -386,20 +434,35 @@
 
   var CrashReporter = {
     init: init,
-    capture: function (message, context) { return captureError('manual', message, null, context); },
-    captureError: function (kind, message, detail, extra) { return captureError(kind, message, detail, extra); },
+    capture: function (message, context) {
+      return captureError('manual', message, null, context);
+    },
+    captureError: function (kind, message, detail, extra) {
+      return captureError(kind, message, detail, extra);
+    },
     flush: flushErrors,
-    getPending: function () { return dbGetAll().then(function (entries) { return entries.filter(function (e) { return !e.sent; }); }); },
+    getPending: function () {
+      return dbGetAll().then(function (entries) {
+        return entries.filter(function (e) {
+          return !e.sent;
+        });
+      });
+    },
     getAll: dbGetAll,
     clearPending: dbClear,
-    setEnabled: function (enabled) { _config.enabled = enabled; },
-    setEndpoint: function (endpoint) { _config.endpoint = endpoint; },
-    get config() { return Object.assign({}, _config); },
+    setEnabled: function (enabled) {
+      _config.enabled = enabled;
+    },
+    setEndpoint: function (endpoint) {
+      _config.endpoint = endpoint;
+    },
+    get config() {
+      return Object.assign({}, _config);
+    },
   };
 
   // Compatibilidade: manter global window.CrashReporter
   if (typeof window !== 'undefined') {
     window.CrashReporter = CrashReporter;
   }
-
 })(window);

@@ -21,19 +21,19 @@ describe('Pdf.create + build (gerador próprio)', () => {
     const doc = Pdf.create({
       company: 'Mercado Kimbo',
       meta: 'Relatório de Testes\n2026-08-23',
-      title: 'Vendas'
+      title: 'Vendas',
     });
     doc.note('Linha simples de texto');
     doc.table({
       cols: [
         { label: 'Produto', w: 3 },
         { label: 'Qtd', w: 1, align: 'right' },
-        { label: 'Total', w: 2, align: 'right' }
+        { label: 'Total', w: 2, align: 'right' },
       ],
       rows: [
         ['Arroz 5kg', '2', '9.000,00 Kz'],
-        ['Óleo 1L', '1', '2.200,00 Kz']
-      ]
+        ['Óleo 1L', '1', '2.200,00 Kz'],
+      ],
     });
     const blob = await doc.build();
 
@@ -65,15 +65,19 @@ describe('Pdf.create + build (gerador próprio)', () => {
   it('muitas linhas forçam múltiplas páginas sem erro', async () => {
     const doc = Pdf.create({ company: 'Stress' });
     const rows = [];
-    for (let i = 1; i <= 120; i++) rows.push(['Produto ' + i, String(i), String(i * 10)]);
+    for (let i = 1; i <= 120; i++) rows.push([`Produto ${i}`, String(i), String(i * 10)]);
     doc.table({
-      cols: [{ label: 'Nome', w: 3 }, { label: 'N', w: 1 }, { label: 'Soma', w: 1 }],
-      rows
+      cols: [
+        { label: 'Nome', w: 3 },
+        { label: 'N', w: 1 },
+        { label: 'Soma', w: 1 },
+      ],
+      rows,
     });
     const blob = await doc.build();
     const text = Buffer.from(await bytesOf(blob)).toString('latin1');
     const pages = text.match(/\/Type \/Page[^s]/g) || [];
-    assert.ok(pages.length >= 2, 'esperadas 2+ páginas, saíram ' + pages.length);
+    assert.ok(pages.length >= 2, `esperadas 2+ páginas, saíram ${pages.length}`);
     assert.ok(text.trimEnd().endsWith('%%EOF'));
   });
 });

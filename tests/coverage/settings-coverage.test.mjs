@@ -20,18 +20,36 @@ function loadSettings() {
     querySelector: () => null,
     querySelectorAll: () => [],
     createElement: () => ({
-      style: {}, setAttribute() {}, getAttribute() { return null; },
-      appendChild() {}, removeChild() {},
-      addEventListener() {}, removeEventListener() {},
-      classList: { add() {}, remove() {}, contains() { return false; } },
+      style: {},
+      setAttribute() {},
+      getAttribute() {
+        return null;
+      },
+      appendChild() {},
+      removeChild() {},
+      addEventListener() {},
+      removeEventListener() {},
+      classList: {
+        add() {},
+        remove() {},
+        contains() {
+          return false;
+        },
+      },
       getContext: () => null,
     }),
     body: { appendChild() {}, removeChild() {} },
     documentElement: {
       style: {},
-      setAttribute(k, v) { attrs[k] = v; },
-      getAttribute(k) { return attrs[k] || null; },
-      removeAttribute(k) { delete attrs[k]; },
+      setAttribute(k, v) {
+        attrs[k] = v;
+      },
+      getAttribute(k) {
+        return attrs[k] || null;
+      },
+      removeAttribute(k) {
+        delete attrs[k];
+      },
     },
   };
   globalThis.document._attrs = attrs;

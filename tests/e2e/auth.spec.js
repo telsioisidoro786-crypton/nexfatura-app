@@ -89,9 +89,14 @@ test.describe('Autenticação (Auth)', () => {
     // Após Enter, ou o lock desaparece ou o force-modal aparece
     const isLockHidden = await page.evaluate(() => {
       const lock = document.getElementById('auth-lock');
-      return !lock || lock.classList.contains('hidden') || getComputedStyle(lock).display === 'none';
+      return (
+        !lock || lock.classList.contains('hidden') || getComputedStyle(lock).display === 'none'
+      );
     });
-    const isForceVisible = await page.locator('#force-pin-modal').isVisible().catch(() => false);
+    const isForceVisible = await page
+      .locator('#force-pin-modal')
+      .isVisible()
+      .catch(() => false);
     expect(isLockHidden || isForceVisible).toBeTruthy();
   });
 });

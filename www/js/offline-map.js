@@ -5,7 +5,7 @@
  *  - Cada tile visto com internet fica guardado na base NexFaturaTilesDB;
  *  - Sem internet, os tiles já visitados são servidos da cache;
  *  - Tiles nunca vistos mostram um padrão neutro (sem quebrar o mapa).
- * 
+ *
  * v1.13 — Lazy-loading do Leaflet: biblioteca carregada sob demanda
  * API pública:
  *   await OfflineMap.load() // Carrega Leaflet sob demanda
@@ -48,15 +48,22 @@
     persistRequested = true;
     try {
       if (navigator.storage && typeof navigator.storage.persist === 'function') {
-        navigator.storage.persist().catch(function () { /* best-effort */ });
+        navigator.storage.persist().catch(function () {
+          /* best-effort */
+        });
       }
-    } catch (e) { /* ambientes sem storage API */ }
+    } catch (e) {
+      /* ambientes sem storage API */
+    }
   }
 
   function openCache() {
     if (cacheDb) return Promise.resolve(cacheDb);
     return new Promise(function (resolve) {
-      if (!window.indexedDB) { resolve(null); return; }
+      if (!window.indexedDB) {
+        resolve(null);
+        return;
+      }
       try {
         var req = window.indexedDB.open(DB_NAME, DB_VERSION);
         req.onupgradeneeded = function (e) {
@@ -74,8 +81,12 @@
           requestPersistentStorage();
           resolve(cacheDb);
         };
-        req.onerror = function () { resolve(null); };
-      } catch (e) { resolve(null); }
+        req.onerror = function () {
+          resolve(null);
+        };
+      } catch (e) {
+        resolve(null);
+      }
     });
   }
 
@@ -90,8 +101,12 @@
             var rec = req.result;
             resolve(rec ? rec.blob : null);
           };
-          req.onerror = function () { resolve(null); };
-        } catch (e) { resolve(null); }
+          req.onerror = function () {
+            resolve(null);
+          };
+        } catch (e) {
+          resolve(null);
+        }
       });
     });
   }
@@ -102,7 +117,9 @@
       try {
         var tx = db.transaction(STORE, 'readwrite');
         tx.objectStore(STORE).put({ key: key, at: Date.now(), blob: blob });
-      } catch (e) { /* cache é best-effort */ }
+      } catch (e) {
+        /* cache é best-effort */
+      }
       // Eviction fire-and-forget: nunca bloqueia nem rebenta a renderização.
       evictIfNeeded(db);
     });
@@ -218,14 +235,16 @@
           if (blob) {
             // Cache hit — funciona 100% offline (objectURL revogado no load).
             setTileImage(tile, blob, function (err) {
-              setTimeout(function () { done(err, tile); }, 0);
+              setTimeout(function () {
+                done(err, tile);
+              }, 0);
             });
             return;
           }
           // Cache miss — tenta rede; se conseguir, guarda para a próxima.
           fetch(layer.getTileUrl(coords))
             .then(function (resp) {
-              if (!resp.ok) throw new Error('tile http ' + resp.status);
+              if (!resp.ok) throw new Error(`tile http ${resp.status}`);
               return resp.blob();
             })
             .then(function (b) {
@@ -234,13 +253,14 @@
             })
             .catch(function () {
               // Offline e sem cache — tile transparente; o CSS mostra padrão de grelha.
-              tile.src = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+              tile.src =
+                'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
               done(new Error('tile indisponível'), tile);
             });
         });
 
         return tile;
-      }
+      },
     });
 
     window.L.tileLayer.offline = function (url, opts) {
@@ -257,16 +277,16 @@
     pending: 'delivery-pin-pending',
     enroute: 'delivery-pin-enroute',
     delivered: 'delivery-pin-delivered',
-    failed: 'delivery-pin-failed'
+    failed: 'delivery-pin-failed',
   };
 
   function makePinIcon(status) {
     var cls = PIN_CLASS_BY_STATUS[status] || PIN_CLASS_BY_STATUS.pending;
     return window.L.divIcon({
       className: '',
-      html: '<span class="delivery-pin ' + cls + '"></span>',
+      html: `<span class="delivery-pin ${cls}"></span>`,
       iconSize: [22, 22],
-      iconAnchor: [11, 11]
+      iconAnchor: [11, 11],
     });
   }
 
@@ -281,68 +301,92 @@
     }
 
     // Carregar Leaflet sob demanda
-    return OfflineMap.load().then(function () {
-      registerOfflineTileLayer();
+    return OfflineMap.load()
+      .then(function () {
+        registerOfflineTileLayer();
 
-      var map = window.L.map(el, {
-        zoomControl: true,
-        attributionControl: true,
-        tap: true
-      }).setView(FALLBACK_VIEW, FALLBACK_ZOOM);
+        var map = window.L.map(el, {
+          zoomControl: true,
+          attributionControl: true,
+          tap: true,
+        }).setView(FALLBACK_VIEW, FALLBACK_ZOOM);
 
-      window.L.tileLayer.offline(TILE_URL, {
-        maxZoom: 18,
-        attribution: '&copy; OpenStreetMap'
-      }).addTo(map);
+        window.L.tileLayer
+          .offline(TILE_URL, {
+            maxZoom: 18,
+            attribution: '&copy; OpenStreetMap',
+          })
+          .addTo(map);
 
-      var pins = [];
-      var inst = {
-        map: map,
+        var pins = [];
+        var inst = {
+          map: map,
 
-        addPin: function (lat, lng, status, label, onTap) {
-          if (typeof lat !== 'number' || typeof lng !== 'number') return;
-          var marker = window.L.marker([lat, lng], { icon: makePinIcon(status) }).addTo(map);
-          if (label) marker.bindTooltip(label, { direction: 'top', offset: [0, -10] });
-          if (onTap) marker.on('click', function () { onTap(); });
-          pins.push(marker);
-        },
+          addPin: function (lat, lng, status, label, onTap) {
+            if (typeof lat !== 'number' || typeof lng !== 'number') return;
+            var marker = window.L.marker([lat, lng], { icon: makePinIcon(status) }).addTo(map);
+            if (label) marker.bindTooltip(label, { direction: 'top', offset: [0, -10] });
+            if (onTap)
+              marker.on('click', function () {
+                onTap();
+              });
+            pins.push(marker);
+          },
 
-        clearPins: function () {
-          pins.forEach(function (m) { map.removeLayer(m); });
-          pins = [];
-        },
+          clearPins: function () {
+            pins.forEach(function (m) {
+              map.removeLayer(m);
+            });
+            pins = [];
+          },
 
-        fitToPins: function () {
-          if (pins.length === 0) { map.setView(FALLBACK_VIEW, FALLBACK_ZOOM); return; }
-          if (pins.length === 1) {
-            map.setView(pins[0].getLatLng(), 15);
-            return;
-          }
-          map.fitBounds(window.L.latLngBounds(pins.map(function (m) { return m.getLatLng(); })).pad(0.3));
-        },
+          fitToPins: function () {
+            if (pins.length === 0) {
+              map.setView(FALLBACK_VIEW, FALLBACK_ZOOM);
+              return;
+            }
+            if (pins.length === 1) {
+              map.setView(pins[0].getLatLng(), 15);
+              return;
+            }
+            map.fitBounds(
+              window.L.latLngBounds(
+                pins.map(function (m) {
+                  return m.getLatLng();
+                })
+              ).pad(0.3)
+            );
+          },
 
-        focus: function (lat, lng, zoom) {
-          map.setView([lat, lng], zoom || 16);
-        },
+          focus: function (lat, lng, zoom) {
+            map.setView([lat, lng], zoom || 16);
+          },
 
-        invalidateSize: function () {
-          setTimeout(function () { map.invalidateSize(); }, 60);
-        },
+          invalidateSize: function () {
+            setTimeout(function () {
+              map.invalidateSize();
+            }, 60);
+          },
 
-        get pinCount() { return pins.length; },
-        countPins: function () { return pins.length; },
+          get pinCount() {
+            return pins.length;
+          },
+          countPins: function () {
+            return pins.length;
+          },
 
-        destroy: function () {
-          pins = [];
-          map.remove();
-        }
-      };
+          destroy: function () {
+            pins = [];
+            map.remove();
+          },
+        };
 
-      return inst;
-    }).catch(function (err) {
-      console.error('Falha ao criar mapa:', err);
-      return null;
-    });
+        return inst;
+      })
+      .catch(function (err) {
+        console.error('Falha ao criar mapa:', err);
+        return null;
+      });
   };
 
   window.OfflineMap = OfflineMap;

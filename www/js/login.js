@@ -26,9 +26,12 @@
 
   // Textos por papel para UI
   // Ícones Lucide inline (SVG) — substituem emojis
-  var ICON_SHIELD = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg>';
-  var ICON_STORE = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m2 7 4.16-4.16a2 2 0 0 1 1.42-.59h8.84a2 2 0 0 1 1.42.59L22 7"/><path d="M4 7v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7"/><path d="M9 12a3 3 0 1 0 6 0"/></svg>';
-  var ICON_BANKNOTE = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="12" x="2" y="6" rx="2"/><circle cx="12" cy="12" r="2"/><path d="M6 12h.01M18 12h.01"/></svg>';
+  var ICON_SHIELD =
+    '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg>';
+  var ICON_STORE =
+    '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m2 7 4.16-4.16a2 2 0 0 1 1.42-.59h8.84a2 2 0 0 1 1.42.59L22 7"/><path d="M4 7v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7"/><path d="M9 12a3 3 0 1 0 6 0"/></svg>';
+  var ICON_BANKNOTE =
+    '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="12" x="2" y="6" rx="2"/><circle cx="12" cy="12" r="2"/><path d="M6 12h.01M18 12h.01"/></svg>';
 
   var ROLE_META = {
     admin: {
@@ -36,22 +39,22 @@
       icon: ICON_SHIELD,
       description: 'Acesso total: configurações, usuários, backup, multi-loja, auditoria',
       color: 'var(--color-admin, #7B2FF7)',
-      dashboardView: 'settings' // Admin cai direto em Settings
+      dashboardView: 'settings', // Admin cai direto em Settings
     },
     lojista: {
       label: 'Lojista / Gerente',
       icon: ICON_STORE,
       description: 'Gestão da loja: produtos, caixa, clientes, compras, relatórios, entregas',
       color: 'var(--color-lojista, #059669)',
-      dashboardView: 'products' // Lojista cai em Produtos
+      dashboardView: 'products', // Lojista cai em Produtos
     },
     caixista: {
       label: 'Caixista / Operador',
       icon: ICON_BANKNOTE,
       description: 'Frente de caixa: vendas, clientes, entregas',
       color: 'var(--color-caixista, #1E40AF)',
-      dashboardView: 'pdv' // Caixista cai no PDV
-    }
+      dashboardView: 'pdv', // Caixista cai no PDV
+    },
   };
 
   // -----------------------------------------------------------------------
@@ -76,10 +79,12 @@
     hidePinSection();
     hideUserSection();
     // Recarregar usuários caso tenham mudado (ex.: admin adicionou/removeu)
-    loadUsersByRole().then(renderRoleCards).catch(function (err) {
-      console.error('[Login] Erro ao recarregar usuários no onShow:', err);
-      renderRoleCards(); // Fallback para cache
-    });
+    loadUsersByRole()
+      .then(renderRoleCards)
+      .catch(function (err) {
+        console.error('[Login] Erro ao recarregar usuários no onShow:', err);
+        renderRoleCards(); // Fallback para cache
+      });
     // Foca no primeiro card se houver
     var firstCard = els.roleCards.querySelector('.role-card');
     if (firstCard) firstCard.focus();
@@ -156,7 +161,10 @@
   // Carregar usuários por papel
   // -----------------------------------------------------------------------
   function loadUsersByRole() {
-    return window.db.users.where('active').equals(1).toArray()
+    return window.db.users
+      .where('active')
+      .equals(1)
+      .toArray()
       .then(function (users) {
         usersByRole = { admin: [], lojista: [], caixista: [] };
         users.forEach(function (u) {
@@ -179,7 +187,9 @@
   }
 
   function normalizeRole(role) {
-    var r = String(role || '').toLowerCase().trim();
+    var r = String(role || '')
+      .toLowerCase()
+      .trim();
     if (r === 'admin' || r === 'administrador') return 'admin';
     if (r === 'lojista' || r === 'gestor' || r === 'gerente') return 'lojista';
     return 'caixista';
@@ -202,22 +212,30 @@
 
       var card = document.createElement('button');
       card.type = 'button';
-      card.className = 'role-card' + (hasUsers ? '' : ' role-card-disabled');
+      card.className = `role-card${hasUsers ? '' : ' role-card-disabled'}`;
       card.setAttribute('data-role', roleKey);
       card.setAttribute('tabindex', '0');
       card.innerHTML =
-        '<div class="role-card-icon" style="background: ' + meta.color + ';">' + meta.icon + '</div>' +
-        '<div class="role-card-info">' +
-        '<h3 class="role-card-label">' + meta.label + '</h3>' +
-        '<p class="role-card-desc">' + meta.description + '</p>' +
-        '<span class="role-card-count">' + users.length + ' usuário(s) ativo(s)</span>' +
-        '</div>' +
-        (hasUsers ? '<span class="role-card-arrow">›</span>' : '<span class="role-card-lock"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>');
+        `<div class="role-card-icon" style="background: ${meta.color};">${meta.icon}</div>` +
+        `<div class="role-card-info">` +
+        `<h3 class="role-card-label">${meta.label}</h3>` +
+        `<p class="role-card-desc">${meta.description}</p>` +
+        `<span class="role-card-count">${users.length} usuário(s) ativo(s)</span>` +
+        `</div>${
+          hasUsers
+            ? '<span class="role-card-arrow">›</span>'
+            : '<span class="role-card-lock"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>'
+        }`;
 
       if (hasUsers) {
-        card.addEventListener('click', function () { selectRole(roleKey); });
+        card.addEventListener('click', function () {
+          selectRole(roleKey);
+        });
         card.addEventListener('keydown', function (e) {
-          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectRole(roleKey); }
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            selectRole(roleKey);
+          }
         });
       } else {
         card.addEventListener('click', function () {
@@ -251,15 +269,20 @@
       item.setAttribute('data-user-id', u.id);
       item.setAttribute('tabindex', '0');
       item.innerHTML =
-        '<div class="user-list-avatar">' + (u.username || 'U')[0].toUpperCase() + '</div>' +
-        '<div class="user-list-info">' +
-        '<span class="user-list-name">' + escapeHtml(u.username) + '</span>' +
-        '<span class="user-list-role">' + meta.label + '</span>' +
-        '</div>' +
-        '<span class="user-list-arrow">›</span>';
-      item.addEventListener('click', function () { selectUser(u); });
+        `<div class="user-list-avatar">${(u.username || 'U')[0].toUpperCase()}</div>` +
+        `<div class="user-list-info">` +
+        `<span class="user-list-name">${escapeHtml(u.username)}</span>` +
+        `<span class="user-list-role">${meta.label}</span>` +
+        `</div>` +
+        `<span class="user-list-arrow">›</span>`;
+      item.addEventListener('click', function () {
+        selectUser(u);
+      });
       item.addEventListener('keydown', function (e) {
-        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectUser(u); }
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          selectUser(u);
+        }
       });
       els.userList.appendChild(item);
 
@@ -299,7 +322,7 @@
       els.pinRoleBadge.className = 'pin-role-badge';
 
       if (isDefault) {
-        els.pinHint.textContent = 'Primeiro acesso: use PIN padrão "' + window.DEFAULT_ADMIN_PIN + '" e defina um novo';
+        els.pinHint.textContent = `Primeiro acesso: use PIN padrão "${window.DEFAULT_ADMIN_PIN}" e defina um novo`;
         els.pinHint.classList.remove('hidden');
         els.pinHint.classList.add('pin-hint-warning');
       } else {
@@ -313,7 +336,9 @@
 
       // Foca no input PIN
       showPinSection();
-      setTimeout(function () { els.pinInput.focus(); }, 300);
+      setTimeout(function () {
+        els.pinInput.focus();
+      }, 300);
     });
   }
 
@@ -344,10 +369,15 @@
   // Helpers
   // -----------------------------------------------------------------------
   function checkDefaultPin(userId) {
-    return window.db.users.get(userId).then(function (u) {
-      if (!u) return false;
-      return window.Security.isDefaultPinHash(u.pinHash);
-    }).catch(function () { return false; });
+    return window.db.users
+      .get(userId)
+      .then(function (u) {
+        if (!u) return false;
+        return window.Security.isDefaultPinHash(u.pinHash);
+      })
+      .catch(function () {
+        return false;
+      });
   }
 
   function showPinError(msg) {
@@ -396,63 +426,73 @@
     setLoading(true, 'Verificando credenciais...');
     hidePinError();
 
-    window.db.users.get(userId).then(function (user) {
-      if (!user || !user.active) {
-        setLoading(false);
-        showPinError('Usuário não encontrado ou inativo');
-        return;
-      }
-
-      // Verifica lockout
-      var lock = window.Security.checkLockout(user.username);
-      if (lock.locked) {
-        setLoading(false);
-        showPinError('Conta bloqueada por ' + lock.remainingMin + ' min. Tente novamente mais tarde.');
-        return;
-      }
-
-      // Verifica PIN
-      return window.Security.verifyPin(pin, user.pinHash).then(function (result) {
-        if (!result.ok) {
-          var after = window.Security.recordFailure(user.username);
+    window.db.users
+      .get(userId)
+      .then(function (user) {
+        if (!user || !user.active) {
           setLoading(false);
-          showPinError(after.locked
-            ? 'Conta bloqueada por ' + after.remainingMin + ' min.'
-            : 'PIN incorreto (' + after.attemptsLeft + ' tentativa(s) restante(s))');
-          els.pinInput.value = '';
+          showPinError('Usuário não encontrado ou inativo');
           return;
         }
 
-        // Sucesso! Limpa falhas
-        window.Security.clearFailures(user.username);
-
-        // Migração legado → PBKDF2 se necessário
-        var proceed = function () { completeLogin(user, role); };
-        if (result.needsUpgrade) {
-          window.Security.hashPin(pin).then(function (hash) {
-            return window.db.users.update(user.id, { pinHash: hash });
-          }).then(proceed).catch(function (err) {
-            console.error('Migration failed:', err);
-            proceed(); // Continua mesmo se migração falhar
-          });
+        // Verifica lockout
+        var lock = window.Security.checkLockout(user.username);
+        if (lock.locked) {
+          setLoading(false);
+          showPinError(`Conta bloqueada por ${lock.remainingMin} min. Tente novamente mais tarde.`);
           return;
         }
 
-        // Força troca se PIN padrão
-        return window.Security.isDefaultPinHash(user.pinHash).then(function (isDefault) {
-          if (isDefault) {
+        // Verifica PIN
+        return window.Security.verifyPin(pin, user.pinHash).then(function (result) {
+          if (!result.ok) {
+            var after = window.Security.recordFailure(user.username);
             setLoading(false);
-            showPinChangeModal(user, proceed);
-          } else {
-            proceed();
+            showPinError(
+              after.locked
+                ? `Conta bloqueada por ${after.remainingMin} min.`
+                : `PIN incorreto (${after.attemptsLeft} tentativa(s) restante(s))`
+            );
+            els.pinInput.value = '';
+            return;
           }
+
+          // Sucesso! Limpa falhas
+          window.Security.clearFailures(user.username);
+
+          // Migração legado → PBKDF2 se necessário
+          var proceed = function () {
+            completeLogin(user, role);
+          };
+          if (result.needsUpgrade) {
+            window.Security.hashPin(pin)
+              .then(function (hash) {
+                return window.db.users.update(user.id, { pinHash: hash });
+              })
+              .then(proceed)
+              .catch(function (err) {
+                console.error('Migration failed:', err);
+                proceed(); // Continua mesmo se migração falhar
+              });
+            return;
+          }
+
+          // Força troca se PIN padrão
+          return window.Security.isDefaultPinHash(user.pinHash).then(function (isDefault) {
+            if (isDefault) {
+              setLoading(false);
+              showPinChangeModal(user, proceed);
+            } else {
+              proceed();
+            }
+          });
         });
+      })
+      .catch(function (err) {
+        console.error('Login error:', err);
+        setLoading(false);
+        showPinError('Erro ao autenticar. Tente novamente.');
       });
-    }).catch(function (err) {
-      console.error('Login error:', err);
-      setLoading(false);
-      showPinError('Erro ao autenticar. Tente novamente.');
-    });
   }
 
   function completeLogin(user, role) {
@@ -468,7 +508,7 @@
       username: user.username,
       role: normalizedRole,
       branchId: user.branchId || null,
-      loginAt: now
+      loginAt: now,
     };
 
     // Salva último papel/usuário para próxima vez
@@ -486,7 +526,10 @@
       setLoading(false);
       hideLoginScreen();
       window.App.navigate(dashboardView);
-      window.App.toast('Bem-vindo, ' + user.username + ' (' + ROLE_META[normalizedRole].label + ')', 'success');
+      window.App.toast(
+        `Bem-vindo, ${user.username} (${ROLE_META[normalizedRole].label})`,
+        'success'
+      );
 
       // Refresh específico do papel
       if (normalizedRole === 'lojista' && window.Products) window.Products.onShow();
@@ -511,7 +554,9 @@
       '<button type="submit" class="btn btn-primary btn-block btn-lg">Continuar</button>' +
       '</form></div>';
     document.body.appendChild(overlay);
-    requestAnimationFrame(function () { overlay.classList.add('modal-visible'); });
+    requestAnimationFrame(function () {
+      overlay.classList.add('modal-visible');
+    });
 
     var errorEl = overlay.querySelector('#pin-change-error');
     var newInput = overlay.querySelector('#pin-change-new');
@@ -521,7 +566,9 @@
       errorEl.textContent = msg;
       errorEl.classList.remove('hidden');
     }
-    function hideError() { errorEl.classList.add('hidden'); }
+    function hideError() {
+      errorEl.classList.add('hidden');
+    }
 
     overlay.querySelector('form').addEventListener('submit', function (e) {
       e.preventDefault();
@@ -529,23 +576,39 @@
       var newPin = newInput.value.trim();
       var confirmPin = confirmInput.value.trim();
 
-      if (!/^\d{4,12}$/.test(newPin)) { showError('PIN deve ter 4-12 dígitos'); return; }
-      if (newPin !== confirmPin) { showError('PINs não coincidem'); return; }
-      if (newPin === window.DEFAULT_ADMIN_PIN) { showError('Não pode usar o PIN padrão'); return; }
+      if (!/^\d{4,12}$/.test(newPin)) {
+        showError('PIN deve ter 4-12 dígitos');
+        return;
+      }
+      if (newPin !== confirmPin) {
+        showError('PINs não coincidem');
+        return;
+      }
+      if (newPin === window.DEFAULT_ADMIN_PIN) {
+        showError('Não pode usar o PIN padrão');
+        return;
+      }
 
-      window.Security.hashPin(newPin).then(function (hash) {
-        return window.db.users.update(user.id, { pinHash: hash });
-      }).then(function () {
-        overlay.classList.remove('modal-visible');
-        setTimeout(function () { overlay.remove(); }, 200);
-        onSuccess();
-      }).catch(function (err) {
-        console.error(err);
-        showError('Erro ao salvar PIN');
-      });
+      window.Security.hashPin(newPin)
+        .then(function (hash) {
+          return window.db.users.update(user.id, { pinHash: hash });
+        })
+        .then(function () {
+          overlay.classList.remove('modal-visible');
+          setTimeout(function () {
+            overlay.remove();
+          }, 200);
+          onSuccess();
+        })
+        .catch(function (err) {
+          console.error(err);
+          showError('Erro ao salvar PIN');
+        });
     });
 
-    setTimeout(function () { newInput.focus(); }, 250);
+    setTimeout(function () {
+      newInput.focus();
+    }, 250);
   }
 
   function handleForgotPin() {
@@ -587,7 +650,9 @@
     if (moreWrap) {
       var anySubVisible = Array.prototype.some.call(
         document.querySelectorAll('.submenu-item'),
-        function (el) { return !el.classList.contains('hidden'); }
+        function (el) {
+          return !el.classList.contains('hidden');
+        }
       );
       moreWrap.classList.toggle('hidden', !anySubVisible);
     }
@@ -625,14 +690,16 @@
     if (tabBar) tabBar.classList.remove('hidden');
   }
 
-function escapeHtml(str) {
-    return window.App ? window.App.escapeHtml(str) : String(str)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;')
-      .replace(/`/g, '&#96;');
+  function escapeHtml(str) {
+    return window.App
+      ? window.App.escapeHtml(str)
+      : String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;')
+          .replace(/`/g, '&#96;');
   }
 
   // -----------------------------------------------------------------------
@@ -679,5 +746,4 @@ function escapeHtml(str) {
   Login.ROLE_META = ROLE_META;
 
   window.Login = Login;
-
 })(window);

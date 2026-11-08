@@ -28,14 +28,27 @@
     }
     pendingCount += 1;
 
-    var result = chain.then(function () { return jobFn(); }).then(
-      function (value) { pendingCount -= 1; return value; },
-      function (err) { pendingCount -= 1; throw err; }
-    );
+    var result = chain
+      .then(function () {
+        return jobFn();
+      })
+      .then(
+        function (value) {
+          pendingCount -= 1;
+          return value;
+        },
+        function (err) {
+          pendingCount -= 1;
+          throw err;
+        }
+      );
 
     // A cadeia interna engole a rejeição (mantém-se "resolved") mas só DEPOIS
     // de este job terminar — a serialização fica garantida mesmo com falhas.
-    chain = result.then(function () {}, function () {});
+    chain = result.then(
+      function () {},
+      function () {}
+    );
 
     return result;
   }
@@ -54,5 +67,4 @@
   if (typeof window !== 'undefined') {
     window.PrintQueue = { enqueue: enqueue, pending: pending, _reset: _reset };
   }
-
 })(window);

@@ -13,27 +13,61 @@ import { createSandbox, loadModule } from './helpers/env.mjs';
 
 // Stub Dexie: apenas o necessário para db.js carregar sem erros.
 class FakeTable {
-  count() { return Promise.resolve(1); }
-  add() { return Promise.resolve(); }
-  update() { return Promise.resolve(); }
-  get() { return Promise.resolve(undefined); }
-  toArray() { return Promise.resolve([]); }
-  filter() { return { modify: () => Promise.resolve() }; }
-  where() { return { equals: () => ({ first: () => Promise.resolve(null) }) }; }
+  count() {
+    return Promise.resolve(1);
+  }
+  add() {
+    return Promise.resolve();
+  }
+  update() {
+    return Promise.resolve();
+  }
+  get() {
+    return Promise.resolve(undefined);
+  }
+  toArray() {
+    return Promise.resolve([]);
+  }
+  filter() {
+    return { modify: () => Promise.resolve() };
+  }
+  where() {
+    return { equals: () => ({ first: () => Promise.resolve(null) }) };
+  }
 }
 
 class DexieStub {
   constructor(name) {
     this.name = name;
     this._versions = [];
-    const tables = ['products', 'categories', 'sales', 'registerSessions', 'registerMovements',
-      'settings', 'printers', 'users', 'customers', 'creditTx', 'suppliers', 'purchases',
-      'returns', 'deliveries'];
+    const tables = [
+      'products',
+      'categories',
+      'sales',
+      'registerSessions',
+      'registerMovements',
+      'settings',
+      'printers',
+      'users',
+      'customers',
+      'creditTx',
+      'suppliers',
+      'purchases',
+      'returns',
+      'deliveries',
+    ];
     for (const t of tables) this[t] = new FakeTable();
   }
-  version(n) { this._versions.push(n); return { stores: () => {} }; }
-  on() { return this; }
-  open() { return Promise.resolve(); }
+  version(n) {
+    this._versions.push(n);
+    return { stores: () => {} };
+  }
+  on() {
+    return this;
+  }
+  open() {
+    return Promise.resolve();
+  }
 }
 
 function loadDb() {

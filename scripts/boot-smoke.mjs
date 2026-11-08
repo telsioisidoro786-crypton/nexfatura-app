@@ -35,10 +35,10 @@ const failures = [];
 for (const file of ORDER) {
   try {
     loadModule(sandbox, file);
-    console.log('  OK   ' + file);
+    console.log(`  OK   ${file}`);
   } catch (err) {
     failures.push({ file, err });
-    console.log('  FALHA ' + file + ' :: ' + (err && err.message));
+    console.log(`  FALHA ${file} :: ${err && err.message}`);
   }
 }
 
@@ -47,9 +47,16 @@ const w = sandbox.window;
 const checks = [
   ['window.PrintQueue existe', typeof w.PrintQueue?.enqueue === 'function'],
   ['window.Printer.describeError existe', typeof w.Printer?.describeError === 'function'],
-  ['Printer.print usa a fila sem rebentar sem impressora', (() => {
-    try { return !!w.Printer.print(null, 'x'); } catch { return false; }
-  })()],
+  [
+    'Printer.print usa a fila sem rebentar sem impressora',
+    (() => {
+      try {
+        return !!w.Printer.print(null, 'x');
+      } catch {
+        return false;
+      }
+    })(),
+  ],
   ['PDV exposto', !!w.PDV],
 ];
 
@@ -59,5 +66,8 @@ for (const [name, ok] of checks) {
   if (!ok) bad += 1;
 }
 
-if (bad > 0) { console.error('BOOT SMOKE: ' + bad + ' problema(s)'); process.exit(1); }
-console.log('BOOT SMOKE: todos os ' + ORDER.length + ' módulos carregam sem erros.');
+if (bad > 0) {
+  console.error(`BOOT SMOKE: ${bad} problema(s)`);
+  process.exit(1);
+}
+console.log(`BOOT SMOKE: todos os ${ORDER.length} módulos carregam sem erros.`);

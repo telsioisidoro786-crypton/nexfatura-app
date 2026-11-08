@@ -51,7 +51,9 @@ async function generateKeys() {
   console.log('  public-key-spki.b64   ->', publicKeySpkiB64);
   console.log('');
   console.log('⚠️  IMPORTANTE:');
-  console.log('  - private-key.pkcs8.b64 = GUARDAR COM SEGURANÇA MÁXIMA (fora do repo, cofre de senhas, HSM)');
+  console.log(
+    '  - private-key.pkcs8.b64 = GUARDAR COM SEGURANÇA MÁXIMA (fora do repo, cofre de senhas, HSM)'
+  );
   console.log('  - public-key.b64        = Colocar em app.js -> updateConfig.otaPublicKey');
   console.log('  - NUNCA commitar private-key.pkcs8.b64 no git!');
 }

@@ -15,7 +15,13 @@ const require = createRequire(import.meta.url);
 // Instância global fake-indexeddb para compartilhar entre sandboxes
 globalThis.indexedDB = FDB.indexedDB;
 
-export const JS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'www', 'js');
+export const JS_DIR = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  '..',
+  '..',
+  'www',
+  'js'
+);
 
 function makeLocalStorage() {
   const store = new Map();
@@ -25,7 +31,9 @@ function makeLocalStorage() {
     removeItem: (k) => store.delete(k),
     clear: () => store.clear(),
     key: (i) => [...store.keys()][i] ?? null,
-    get length() { return store.size; }
+    get length() {
+      return store.size;
+    },
   };
 }
 
@@ -37,7 +45,9 @@ function createMockDocument() {
     readyState: 'loading',
     addEventListener() {},
     removeEventListener() {},
-    dispatchEvent() { return true; },
+    dispatchEvent() {
+      return true;
+    },
     getElementById: (id) => domElements.get(id) || null,
     querySelector: (sel) => {
       // Busca simples por ID
@@ -62,22 +72,36 @@ function createMockDocument() {
         value: '',
         style: {},
         classList: {
-          add: function(c) { if (!this.contains(c)) this.push(c); },
-          remove: function(c) { const i = this.indexOf(c); if (i >= 0) this.splice(i, 1); },
-          toggle: function(c, force) { 
-            const i = this.indexOf(c);
-            if (i >= 0) { if (force !== true) this.splice(i, 1); }
-            else if (force !== false) this.push(c);
+          add: function (c) {
+            if (!this.contains(c)) this.push(c);
           },
-          contains: function(c) { return this.indexOf(c) >= 0; },
-          _list: []
+          remove: function (c) {
+            const i = this.indexOf(c);
+            if (i >= 0) this.splice(i, 1);
+          },
+          toggle: function (c, force) {
+            const i = this.indexOf(c);
+            if (i >= 0) {
+              if (force !== true) this.splice(i, 1);
+            } else if (force !== false) this.push(c);
+          },
+          contains: function (c) {
+            return this.indexOf(c) >= 0;
+          },
+          _list: [],
         },
         dataset: {},
         attributes: {},
-        setAttribute(name, value) { this.attributes[name] = value; },
-        getAttribute(name) { return this.attributes[name] || null; },
-        removeAttribute(name) { delete this.attributes[name]; },
-        appendChild(child) { 
+        setAttribute(name, value) {
+          this.attributes[name] = value;
+        },
+        getAttribute(name) {
+          return this.attributes[name] || null;
+        },
+        removeAttribute(name) {
+          delete this.attributes[name];
+        },
+        appendChild(child) {
           this.children = this.children || [];
           this.children.push(child);
           return child;
@@ -87,18 +111,20 @@ function createMockDocument() {
         click() {},
         addEventListener() {},
         removeEventListener() {},
-        dispatchEvent() { return true; },
+        dispatchEvent() {
+          return true;
+        },
         closest: () => null,
         querySelector: () => null,
         querySelectorAll: () => [],
-        getBoundingClientRect: () => ({ top: 0, left: 0, width: 100, height: 100 })
+        getBoundingClientRect: () => ({ top: 0, left: 0, width: 100, height: 100 }),
       };
       // Proxy para classList
       const handler = {
         get(target, prop) {
           if (prop === 'classList') return target.classList;
           return target[prop];
-        }
+        },
       };
       return new Proxy(el, handler);
     },
@@ -112,25 +138,32 @@ function createMockDocument() {
       querySelector: () => null,
       querySelectorAll: () => [],
       classList: {
-        add() {}, remove() {}, toggle() {}, contains() { return false; }
+        add() {},
+        remove() {},
+        toggle() {},
+        contains() {
+          return false;
+        },
       },
-      style: {}
+      style: {},
     },
     head: {
-      appendChild(el) { return el; },
-      querySelector: () => null
+      appendChild(el) {
+        return el;
+      },
+      querySelector: () => null,
     },
     // Registrar elemento por ID
     registerElement(id, element) {
       domElements.set(id, element);
       return element;
-    }
+    },
   };
 }
 
 export function createSandbox(extra = {}) {
   const mockDoc = createMockDocument();
-  
+
   const sandbox = {
     console,
     localStorage: makeLocalStorage(),
@@ -139,13 +172,18 @@ export function createSandbox(extra = {}) {
     location: { href: 'file:///app/index.html' },
     addEventListener() {},
     removeEventListener() {},
-    dispatchEvent() { return true; },
+    dispatchEvent() {
+      return true;
+    },
     document: mockDoc,
     alert() {},
     confirm: () => true,
     prompt: () => null,
     // Timers mockados para não bloquear o processo
-    setTimeout: (fn) => { if (typeof fn === 'function') fn(); return 0; },
+    setTimeout: (fn) => {
+      if (typeof fn === 'function') fn();
+      return 0;
+    },
     clearTimeout() {},
     setInterval: () => 0,
     clearInterval() {},
@@ -171,20 +209,29 @@ export function createSandbox(extra = {}) {
     // Performance para timestamps
     performance: { now: () => Date.now() },
     // MutationObserver noop
-    MutationObserver: class { observe() {} disconnect() {} takeRecords() { return []; } },
+    MutationObserver: class {
+      observe() {}
+      disconnect() {}
+      takeRecords() {
+        return [];
+      }
+    },
     // App global para módulos que precisam de escapeHtml, formatKz, etc.
     App: {
-      escapeHtml: (str) => String(str === null || str === undefined ? '' : str)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;')
-        .replace(/`/g, '&#96;'),
+      escapeHtml: (str) =>
+        String(str === null || str === undefined ? '' : str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;')
+          .replace(/`/g, '&#96;'),
       parseCurrencyInput: (str) => {
         if (typeof str === 'number') return isFinite(str) ? str : 0;
         if (!str) return 0;
-        const s = String(str).trim().replace(/[^\d,.-]/g, '');
+        const s = String(str)
+          .trim()
+          .replace(/[^\d,.-]/g, '');
         if (!s) return 0;
         const hasComma = s.indexOf(',') !== -1;
         const hasDot = s.indexOf('.') !== -1;
@@ -194,7 +241,7 @@ export function createSandbox(extra = {}) {
         } else if (hasComma) {
           const cParts = s.split(',');
           const cLast = cParts.pop();
-          cleaned = cParts.join('') + '.' + cLast;
+          cleaned = `${cParts.join('')}.${cLast}`;
         } else if (hasDot) {
           const dParts = s.split('.');
           if (dParts.length > 2) {
@@ -203,7 +250,8 @@ export function createSandbox(extra = {}) {
             const intPart = dParts[0];
             const fracPart = dParts[1] || '';
             const leadingZero = intPart.charAt(0) === '0';
-            const looksThousands = /^\d{1,3}$/.test(intPart) && fracPart.length === 3 && !leadingZero;
+            const looksThousands =
+              /^\d{1,3}$/.test(intPart) && fracPart.length === 3 && !leadingZero;
             cleaned = looksThousands ? intPart + fracPart : s;
           }
         } else {
@@ -230,11 +278,11 @@ export function createSandbox(extra = {}) {
       checkForUpdates: () => Promise.resolve(),
       showUpdateDialog: () => {},
       downloadAndInstallUpdate: () => Promise.resolve(),
-      state: { currentView: 'pdv', activeRegisterSession: null, currentUser: null, cart: [] }
+      state: { currentView: 'pdv', activeRegisterSession: null, currentUser: null, cart: [] },
     },
-    ...extra
+    ...extra,
   };
-  
+
   sandbox.window = sandbox;
   sandbox.self = sandbox;
   sandbox.globalThis = sandbox;
@@ -279,18 +327,18 @@ export function registerMockElement(sandbox, id, element = null) {
  */
 export async function createDbSandbox() {
   const sandbox = createSandbox();
-  
+
   // Carrega Dexie real via npm (precisa estar em devDependencies)
   const Dexie = require('dexie');
   sandbox.window.Dexie = Dexie;
   sandbox.window.indexedDB = globalThis.indexedDB;
-  
+
   // Carrega db.js
   const win = loadModule(sandbox, 'db.js');
-  
+
   // Aguarda dbReady
   await win.dbReady;
-  
+
   return { db: win.db, window: win, Dexie };
 }
 

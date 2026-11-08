@@ -73,10 +73,24 @@ describe('Integracao: DB + PDV + Caixa + Entregas', () => {
 
   it('cria schema completo com todas as tabelas', () => {
     const expectedTables = [
-      'products', 'categories', 'sales', 'saleItems',
-      'registerSessions', 'registerMovements', 'settings', 'printers',
-      'users', 'customers', 'creditTx', 'suppliers', 'purchases',
-      'purchaseItems', 'deliveries', 'deliveryItems', 'stockTrails', 'payables',
+      'products',
+      'categories',
+      'sales',
+      'saleItems',
+      'registerSessions',
+      'registerMovements',
+      'settings',
+      'printers',
+      'users',
+      'customers',
+      'creditTx',
+      'suppliers',
+      'purchases',
+      'purchaseItems',
+      'deliveries',
+      'deliveryItems',
+      'stockTrails',
+      'payables',
     ];
 
     for (const table of expectedTables) {
@@ -171,10 +185,7 @@ describe('Integracao: DB + PDV + Caixa + Entregas', () => {
     assert.equal(items.length, 1);
     assert.equal(items[0].name, 'Coca-Cola 500ml');
 
-    const movements = await db.registerMovements
-      .where('sessionId')
-      .equals(sessionId)
-      .toArray();
+    const movements = await db.registerMovements.where('sessionId').equals(sessionId).toArray();
     assert.equal(movements.length, 1);
     assert.equal(movements[0].type, 'sale');
     assert.equal(movements[0].amount, 650);
@@ -233,10 +244,7 @@ describe('Integracao: DB + PDV + Caixa + Entregas', () => {
     assert.equal(purchase.total, 22000);
     assert.equal(purchase.paid, false);
 
-    const items = await db.purchaseItems
-      .where('purchaseId')
-      .equals(purchaseId)
-      .toArray();
+    const items = await db.purchaseItems.where('purchaseId').equals(purchaseId).toArray();
     assert.equal(items.length, 1);
     assert.equal(items[0].qty, 10);
     assert.equal(items[0].costPrice, 2000);
@@ -291,10 +299,7 @@ describe('Integracao: DB + PDV + Caixa + Entregas', () => {
     assert.equal(delivery.codAmount, 1500);
     assert.equal(delivery.deliveredBy, 'entregador1');
 
-    const items = await db.deliveryItems
-      .where('deliveryId')
-      .equals(deliveryId)
-      .toArray();
+    const items = await db.deliveryItems.where('deliveryId').equals(deliveryId).toArray();
     assert.equal(items.length, 1);
     assert.equal(items[0].name, 'Arroz 5kg');
     assert.equal(items[0].qty, 2);
@@ -329,10 +334,7 @@ describe('Integracao: DB + PDV + Caixa + Entregas', () => {
     });
 
     // Verificacoes
-    const txs = await db.creditTx
-      .where('customerId')
-      .equals(customerId)
-      .toArray();
+    const txs = await db.creditTx.where('customerId').equals(customerId).toArray();
     assert.equal(txs.length, 2);
 
     const saleTx = txs.find((t) => t.type === 'sale');
@@ -479,9 +481,22 @@ describe('Integracao: DB + PDV + Caixa + Entregas', () => {
     });
 
     // 2. Exportar e calcular checksum (so tabelas presentes no schema de teste)
-    const BACKUP_TABLES = ['products', 'categories', 'sales', 'registerSessions', 'registerMovements',
-      'settings', 'printers', 'users', 'customers', 'creditTx', 'suppliers', 'purchases',
-      'payables', 'deliveries'];
+    const BACKUP_TABLES = [
+      'products',
+      'categories',
+      'sales',
+      'registerSessions',
+      'registerMovements',
+      'settings',
+      'printers',
+      'users',
+      'customers',
+      'creditTx',
+      'suppliers',
+      'purchases',
+      'payables',
+      'deliveries',
+    ];
     const data = {};
     for (const t of BACKUP_TABLES) {
       data[t] = await db[t].toArray();
@@ -503,14 +518,18 @@ describe('Integracao: DB + PDV + Caixa + Entregas', () => {
     });
     const encoder = new TextEncoder();
     const hashBuffer = await subtle.digest('SHA-256', encoder.encode(jsonForChecksum));
-    const checksum = Array.from(new Uint8Array(hashBuffer)).map(b => b.toString(16).padStart(2, '0')).join('');
+    const checksum = Array.from(new Uint8Array(hashBuffer))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
     backup.checksum = checksum;
 
     assert.ok(checksum.length === 64, 'SHA-256 checksum deve ter 64 caracteres hex');
 
     // 3. Verificar que checksum confere
     const recomputed = await subtle.digest('SHA-256', encoder.encode(jsonForChecksum));
-    const recomputedHex = Array.from(new Uint8Array(recomputed)).map(b => b.toString(16).padStart(2, '0')).join('');
+    const recomputedHex = Array.from(new Uint8Array(recomputed))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
     assert.equal(recomputedHex, backup.checksum, 'Checksum recomputado deve ser igual ao original');
 
     // 4. Verificar que checksum falha com dados alterados
@@ -523,7 +542,9 @@ describe('Integracao: DB + PDV + Caixa + Entregas', () => {
       data: tampered.data,
     });
     const tamperedHash = await subtle.digest('SHA-256', encoder.encode(tamperedJson));
-    const tamperedHex = Array.from(new Uint8Array(tamperedHash)).map(b => b.toString(16).padStart(2, '0')).join('');
+    const tamperedHex = Array.from(new Uint8Array(tamperedHash))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
     assert.notEqual(tamperedHex, backup.checksum, 'Checksum deve falhar com dados alterados');
   });
 
@@ -632,10 +653,7 @@ describe('Integracao: DB + PDV + Caixa + Entregas', () => {
     });
 
     // Verificacoes
-    const trails = await db.stockTrails
-      .where('productId')
-      .equals(productId)
-      .toArray();
+    const trails = await db.stockTrails.where('productId').equals(productId).toArray();
 
     assert.equal(trails.length, 3);
     assert.equal(trails[0].type, 'purchase');

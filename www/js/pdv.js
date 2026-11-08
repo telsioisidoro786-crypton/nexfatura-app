@@ -48,9 +48,11 @@
 
   PDV.onShow = function () {
     console.log('[PDV] onShow() chamado');
-    loadCategories().then(loadProducts).catch(function (err) {
-      console.error('[PDV] ERRO no onShow():', err);
-    });
+    loadCategories()
+      .then(loadProducts)
+      .catch(function (err) {
+        console.error('[PDV] ERRO no onShow():', err);
+      });
     App.refreshRegisterBadge();
   };
 
@@ -109,13 +111,14 @@
   function bindEvents() {
     // Debounce: evita reconstruir a grelha a cada tecla em listas grandes.
     var searchDebounce = null;
-    if (els.searchInput) els.searchInput.addEventListener('input', function () {
-      clearTimeout(searchDebounce);
-      searchDebounce = setTimeout(function () {
-        currentSearch = els.searchInput.value.trim().toLowerCase();
-        renderGrid();
-      }, 150);
-    });
+    if (els.searchInput)
+      els.searchInput.addEventListener('input', function () {
+        clearTimeout(searchDebounce);
+        searchDebounce = setTimeout(function () {
+          currentSearch = els.searchInput.value.trim().toLowerCase();
+          renderGrid();
+        }, 150);
+      });
 
     if (els.scanBtn) els.scanBtn.addEventListener('click', openScanner);
     // v1.7 — reimprimir o último recibo (ex.: atolou, cliente pediu cópia).
@@ -124,16 +127,18 @@
     }
     if (els.scanFile) els.scanFile.addEventListener('change', handleScanFile);
     if (els.scannerCloseBtn) els.scannerCloseBtn.addEventListener('click', closeScanner);
-    if (els.scannerPhotoFallbackBtn) els.scannerPhotoFallbackBtn.addEventListener('click', function () {
-      closeScanner();
-      if (els.scanFile) els.scanFile.click();
-    });
+    if (els.scannerPhotoFallbackBtn)
+      els.scannerPhotoFallbackBtn.addEventListener('click', function () {
+        closeScanner();
+        if (els.scanFile) els.scanFile.click();
+      });
 
     if (els.cartViewBtn) els.cartViewBtn.addEventListener('click', openCartSheet);
     if (els.cartCloseBtn) els.cartCloseBtn.addEventListener('click', closeCartSheet);
-    if (els.cartSheet) els.cartSheet.addEventListener('click', function (e) {
-      if (e.target === els.cartSheet) closeCartSheet();
-    });
+    if (els.cartSheet)
+      els.cartSheet.addEventListener('click', function (e) {
+        if (e.target === els.cartSheet) closeCartSheet();
+      });
 
     if (els.discountInput) els.discountInput.addEventListener('input', renderCartTotals);
     // v4 — alternância Kz / % no desconto da venda
@@ -156,10 +161,11 @@
     }
 
     if (els.receiptCloseBtn) els.receiptCloseBtn.addEventListener('click', closeReceiptModal);
-    if (els.newSaleBtn) els.newSaleBtn.addEventListener('click', function () {
-      closeReceiptModal();
-      App.navigate('pdv');
-    });
+    if (els.newSaleBtn)
+      els.newSaleBtn.addEventListener('click', function () {
+        closeReceiptModal();
+        App.navigate('pdv');
+      });
     if (els.whatsappBtn) els.whatsappBtn.addEventListener('click', sendWhatsApp);
     if (els.printBtn) els.printBtn.addEventListener('click', printReceipt);
   }
@@ -179,7 +185,9 @@
       } else if (e.key && e.key.length === 1) {
         barcodeBuffer += e.key;
         clearTimeout(barcodeTimer);
-        barcodeTimer = setTimeout(function () { barcodeBuffer = ''; }, 200);
+        barcodeTimer = setTimeout(function () {
+          barcodeBuffer = '';
+        }, 200);
       }
     });
   }
@@ -189,30 +197,38 @@
   // -----------------------------------------------------------------------
   function loadCategories() {
     console.log('[PDV] loadCategories() iniciado');
-    return window.db.categories.orderBy('name').toArray().then(function (cats) {
-      console.log('[PDV] Categorias carregadas:', cats.length);
-      allCategories = cats;
-      renderCategoryChips();
-    }).catch(function (err) {
-      console.error('[PDV] ERRO loadCategories():', err);
-      App.toast(App.t('pdv.load_error') || 'Erro ao carregar categorias', 'error');
-      allCategories = [];
-      renderCategoryChips();
-    });
+    return window.db.categories
+      .orderBy('name')
+      .toArray()
+      .then(function (cats) {
+        console.log('[PDV] Categorias carregadas:', cats.length);
+        allCategories = cats;
+        renderCategoryChips();
+      })
+      .catch(function (err) {
+        console.error('[PDV] ERRO loadCategories():', err);
+        App.toast(App.t('pdv.load_error') || 'Erro ao carregar categorias', 'error');
+        allCategories = [];
+        renderCategoryChips();
+      });
   }
 
   function loadProducts() {
     console.log('[PDV] loadProducts() iniciado');
-    return window.db.products.orderBy('name').toArray().then(function (products) {
-      console.log('[PDV] Produtos carregados:', products.length);
-      allProducts = products;
-      renderGrid();
-    }).catch(function (err) {
-      console.error('[PDV] ERRO loadProducts():', err);
-      App.toast(App.t('pdv.load_error') || 'Erro ao carregar produtos', 'error');
-      allProducts = [];
-      renderGrid();
-    });
+    return window.db.products
+      .orderBy('name')
+      .toArray()
+      .then(function (products) {
+        console.log('[PDV] Produtos carregados:', products.length);
+        allProducts = products;
+        renderGrid();
+      })
+      .catch(function (err) {
+        console.error('[PDV] ERRO loadProducts():', err);
+        App.toast(App.t('pdv.load_error') || 'Erro ao carregar produtos', 'error');
+        allProducts = [];
+        renderGrid();
+      });
   }
 
   // -----------------------------------------------------------------------
@@ -223,7 +239,11 @@
       console.warn('[PDV] Elemento categoryChips não encontrado no DOM');
       return;
     }
-    var names = ['Todos'].concat(allCategories.map(function (c) { return c.name; }));
+    var names = ['Todos'].concat(
+      allCategories.map(function (c) {
+        return c.name;
+      })
+    );
     els.categoryChips.innerHTML = '';
     names.forEach(function (name) {
       var chip = document.createElement('button');
@@ -263,7 +283,9 @@
     if (els.emptyState) els.emptyState.classList.toggle('hidden', filtered.length !== 0);
 
     filtered.forEach(function (p) {
-      var cartItem = App.state.cart.find(function (i) { return i.productId === p.id; });
+      var cartItem = App.state.cart.find(function (i) {
+        return i.productId === p.id;
+      });
       var qtyInCart = cartItem ? cartItem.qty : 0;
       var outOfStock = p.stockQuantity <= 0;
 
@@ -274,12 +296,21 @@
 
       card.innerHTML =
         (qtyInCart > 0 ? '<span class="cart-qty-badge">x' + qtyInCart + '</span>' : '') +
-        '<div class="product-card-name">' + escapeHtml(p.name) + '</div>' +
-        '<div class="product-card-price">' + App.formatKz(p.price) + '</div>' +
-        '<div class="product-card-stock' + (p.stockQuantity <= (p.minStockThreshold || 0) ? ' product-card-stock-low' : '') + '">' +
-        (outOfStock ? 'Esgotado' : 'Stock: ' + p.stockQuantity) + '</div>';
+        '<div class="product-card-name">' +
+        escapeHtml(p.name) +
+        '</div>' +
+        '<div class="product-card-price">' +
+        App.formatKz(p.price) +
+        '</div>' +
+        '<div class="product-card-stock' +
+        (p.stockQuantity <= (p.minStockThreshold || 0) ? ' product-card-stock-low' : '') +
+        '">' +
+        (outOfStock ? 'Esgotado' : 'Stock: ' + p.stockQuantity) +
+        '</div>';
 
-      card.addEventListener('click', function () { addToCart(p); });
+      card.addEventListener('click', function () {
+        addToCart(p);
+      });
       els.grid.appendChild(card);
     });
   }
@@ -293,63 +324,66 @@
   // 3. Ficheiro/foto (Html5Qrcode com redimensionamento otimizado)
   // -----------------------------------------------------------------------
   function openScanner() {
-  // Usa a função de permissão do App
-  App.startScannerWithPermission(
-    function() {
-      // Permissão concedida - executar o scanner
-      executeScanner();
-    },
-    function() {
-      // Permissão negada - mostrar mensagem
-      App.toast(App.t('scanner.permission_denied'), 'error');
-    }
-  );
-}
-
-function executeScanner() {
-  // Verifica se está em um dispositivo móvel
-  var isMobile = /Android|iPhone|iPad|iPod|BlackBerry|Opera Mini|IEMobile/i.test(navigator.userAgent);
-  
-  // Verifica se o plugin nativo está realmente disponível
-  var hasNativePlugin = window.cordova && 
-                        cordova.plugins && 
-                        cordova.plugins.barcodeScanner &&
-                        typeof cordova.plugins.barcodeScanner.scan === 'function';
-
-  // A) Usa plugin nativo APENAS em dispositivo móvel COM plugin disponível
-  if (isMobile && hasNativePlugin) {
-    console.log('Usando scanner nativo');
-    cordova.plugins.barcodeScanner.scan(
-      function (result) {
-        if (!result.cancelled && result.text) {
-          onBarcodeDecoded(result.text);
-        }
+    // Usa a função de permissão do App
+    App.startScannerWithPermission(
+      function () {
+        // Permissão concedida - executar o scanner
+        executeScanner();
       },
-      function (error) {
-        console.error('Erro no Scanner Cordova:', error);
-        App.toast(App.t('scanner.native_error'), 'error');
-        startLiveScanner();
-      },
-      {
-        preferFrontCamera: false,
-        showFlipCameraButton: true,
-        showTorchButton: true,
-        torchOn: false,
-        prompt: "Posicione o código de barras dentro da área de leitura",
-        resultDisplayDuration: 500,
-        formats: "EAN_13,EAN_8,CODE_128,QR_CODE,UPC_A,UPC_E",
-        orientation: "portrait",
-        disableAnimations: true,
-        disableSuccessBeep: false
+      function () {
+        // Permissão negada - mostrar mensagem
+        App.toast(App.t('scanner.permission_denied'), 'error');
       }
     );
-    return;
   }
 
-  // B) Fallback: HTML5/QrCode
-  console.log('Usando scanner HTML5');
-  startLiveScanner();
-}
+  function executeScanner() {
+    // Verifica se está em um dispositivo móvel
+    var isMobile = /Android|iPhone|iPad|iPod|BlackBerry|Opera Mini|IEMobile/i.test(
+      navigator.userAgent
+    );
+
+    // Verifica se o plugin nativo está realmente disponível
+    var hasNativePlugin =
+      window.cordova &&
+      cordova.plugins &&
+      cordova.plugins.barcodeScanner &&
+      typeof cordova.plugins.barcodeScanner.scan === 'function';
+
+    // A) Usa plugin nativo APENAS em dispositivo móvel COM plugin disponível
+    if (isMobile && hasNativePlugin) {
+      console.log('Usando scanner nativo');
+      cordova.plugins.barcodeScanner.scan(
+        function (result) {
+          if (!result.cancelled && result.text) {
+            onBarcodeDecoded(result.text);
+          }
+        },
+        function (error) {
+          console.error('Erro no Scanner Cordova:', error);
+          App.toast(App.t('scanner.native_error'), 'error');
+          startLiveScanner();
+        },
+        {
+          preferFrontCamera: false,
+          showFlipCameraButton: true,
+          showTorchButton: true,
+          torchOn: false,
+          prompt: 'Posicione o código de barras dentro da área de leitura',
+          resultDisplayDuration: 500,
+          formats: 'EAN_13,EAN_8,CODE_128,QR_CODE,UPC_A,UPC_E',
+          orientation: 'portrait',
+          disableAnimations: true,
+          disableSuccessBeep: false,
+        }
+      );
+      return;
+    }
+
+    // B) Fallback: HTML5/QrCode
+    console.log('Usando scanner HTML5');
+    startLiveScanner();
+  }
 
   function startLiveScanner() {
     if (typeof window.Html5Qrcode === 'undefined') {
@@ -359,7 +393,9 @@ function executeScanner() {
     }
 
     els.scannerModal.classList.remove('hidden');
-    requestAnimationFrame(function () { els.scannerModal.classList.add('modal-visible'); });
+    requestAnimationFrame(function () {
+      els.scannerModal.classList.add('modal-visible');
+    });
 
     if (!html5QrCode) html5QrCode = new window.Html5Qrcode('pdv-scanner-region');
 
@@ -369,11 +405,21 @@ function executeScanner() {
       config.formatsToSupport = [F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E, F.CODE_128, F.CODE_39];
     }
 
-    html5QrCode.start({ facingMode: 'environment' }, config, function (decodedText) {
-      closeScanner();
-      onBarcodeDecoded(decodedText);
-    }, function () { /* ignora falhas de frame individuais durante a leitura */ })
-      .then(function () { scannerRunning = true; })
+    html5QrCode
+      .start(
+        { facingMode: 'environment' },
+        config,
+        function (decodedText) {
+          closeScanner();
+          onBarcodeDecoded(decodedText);
+        },
+        function () {
+          /* ignora falhas de frame individuais durante a leitura */
+        }
+      )
+      .then(function () {
+        scannerRunning = true;
+      })
       .catch(function (err) {
         console.warn('Câmara ao vivo indisponível:', err);
         closeScanner();
@@ -385,10 +431,17 @@ function executeScanner() {
   function closeScanner() {
     if (html5QrCode && scannerRunning) {
       scannerRunning = false;
-      html5QrCode.stop().then(function () { html5QrCode.clear(); }).catch(function () {});
+      html5QrCode
+        .stop()
+        .then(function () {
+          html5QrCode.clear();
+        })
+        .catch(function () {});
     }
     els.scannerModal.classList.remove('modal-visible');
-    setTimeout(function () { els.scannerModal.classList.add('hidden'); }, 200);
+    setTimeout(function () {
+      els.scannerModal.classList.add('hidden');
+    }, 200);
   }
 
   // -----------------------------------------------------------------------
@@ -431,31 +484,36 @@ function executeScanner() {
         ctx.drawImage(img, 0, 0, width, height);
 
         // Converter o canvas processado para Blob/File aceitável pelo Html5Qrcode
-        canvas.toBlob(function (blob) {
-          if (!blob) {
-            App.toast(App.t('scanner.optimize_error'), 'error');
-            return;
-          }
+        canvas.toBlob(
+          function (blob) {
+            if (!blob) {
+              App.toast(App.t('scanner.optimize_error'), 'error');
+              return;
+            }
 
-          var optimizedFile = new File([blob], "barcode_scan.jpg", { type: "image/jpeg" });
+            var optimizedFile = new File([blob], 'barcode_scan.jpg', { type: 'image/jpeg' });
 
-          if (typeof window.Html5Qrcode !== 'undefined') {
-            var tempScanner = new window.Html5Qrcode('pdv-scanner-region');
-            tempScanner.scanFile(optimizedFile, true)
-              .then(function (decodedText) {
-                onBarcodeDecoded(decodedText);
-              })
-              .catch(function (err) {
-                console.warn('Erro na leitura da foto:', err);
-                App.toast(App.t('scanner.read_error'), 'error');
-              })
-              .finally(function () {
-                tempScanner.clear();
-              });
-          } else {
-            App.toast(App.t('scanner.lib_error'), 'error');
-          }
-        }, 'image/jpeg', 0.9);
+            if (typeof window.Html5Qrcode !== 'undefined') {
+              var tempScanner = new window.Html5Qrcode('pdv-scanner-region');
+              tempScanner
+                .scanFile(optimizedFile, true)
+                .then(function (decodedText) {
+                  onBarcodeDecoded(decodedText);
+                })
+                .catch(function (err) {
+                  console.warn('Erro na leitura da foto:', err);
+                  App.toast(App.t('scanner.read_error'), 'error');
+                })
+                .finally(function () {
+                  tempScanner.clear();
+                });
+            } else {
+              App.toast(App.t('scanner.lib_error'), 'error');
+            }
+          },
+          'image/jpeg',
+          0.9
+        );
       };
 
       img.onerror = function () {
@@ -470,7 +528,9 @@ function executeScanner() {
 
   function onBarcodeDecoded(code) {
     code = String(code).trim();
-    var match = allProducts.find(function (p) { return p.barcode === code; });
+    var match = allProducts.find(function (p) {
+      return p.barcode === code;
+    });
     if (match) {
       addToCart(match);
       App.toast(App.tf('pdv.product_added', match.name), 'success');
@@ -493,27 +553,38 @@ function executeScanner() {
   var CART_STORAGE_KEY = 'nexfatura_cart_v1';
 
   function persistCart() {
-    try { localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(App.state.cart)); } catch (e) { /* quota cheia — segue em memória */ }
+    try {
+      localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(App.state.cart));
+    } catch (e) {
+      /* quota cheia — segue em memória */
+    }
   }
 
   function restorePersistedCart() {
     try {
       var raw = JSON.parse(localStorage.getItem(CART_STORAGE_KEY) || '[]');
       if (!Array.isArray(raw)) throw new Error('formato inválido');
-      App.state.cart = raw.filter(function (i) {
-        return i && Number(i.productId) > 0 && Number(i.qty) > 0 &&
-          typeof i.price === 'number' && isFinite(i.price);
-      }).map(function (i) {
-        return {
-          productId: Number(i.productId),
-          barcode: i.barcode || '',
-          name: String(i.name || 'Produto'),
-          price: Number(i.price),
-          qty: Number(i.qty),
-          discount: Number(i.discount) || 0,
-          stockQuantity: Number(i.stockQuantity) || 0
-        };
-      });
+      App.state.cart = raw
+        .filter(function (i) {
+          return (
+            i &&
+            Number(i.productId) > 0 &&
+            Number(i.qty) > 0 &&
+            typeof i.price === 'number' &&
+            isFinite(i.price)
+          );
+        })
+        .map(function (i) {
+          return {
+            productId: Number(i.productId),
+            barcode: i.barcode || '',
+            name: String(i.name || 'Produto'),
+            price: Number(i.price),
+            qty: Number(i.qty),
+            discount: Number(i.discount) || 0,
+            stockQuantity: Number(i.stockQuantity) || 0,
+          };
+        });
     } catch (e) {
       App.state.cart = [];
     }
@@ -530,17 +601,28 @@ function executeScanner() {
       osc.connect(gain);
       gain.connect(ctx.destination);
       osc.start();
-      setTimeout(function () { osc.stop(); ctx.close(); }, 90);
-    } catch (e) { /* áudio bloqueado sem interação prévia — ignora silenciosamente */ }
+      setTimeout(function () {
+        osc.stop();
+        ctx.close();
+      }, 90);
+    } catch (e) {
+      /* áudio bloqueado sem interação prévia — ignora silenciosamente */
+    }
   }
 
   /** Feedback tátil curto ao adicionar produtos (silencioso onde não suportado). */
   function vibrateTick() {
-    try { if (navigator.vibrate) navigator.vibrate(15); } catch (e) { /* ignora */ }
+    try {
+      if (navigator.vibrate) navigator.vibrate(15);
+    } catch (e) {
+      /* ignora */
+    }
   }
 
   function addToCart(product) {
-    var item = App.state.cart.find(function (i) { return i.productId === product.id; });
+    var item = App.state.cart.find(function (i) {
+      return i.productId === product.id;
+    });
     var currentQty = item ? item.qty : 0;
     // v7 — validação atômica: consulta a BD para stock atual dentro de tx,
     // pois o carrinho em memória pode ficar desatualizado em cenários de
@@ -559,9 +641,11 @@ function executeScanner() {
         price: product.price,
         qty: 1,
         discount: 0,
-        stockQuantity: product.stockQuantity
+        stockQuantity: product.stockQuantity,
       });
-      item = App.state.cart.find(function (i) { return i.productId === product.id; });
+      item = App.state.cart.find(function (i) {
+        return i.productId === product.id;
+      });
     }
     playBeep();
     vibrateTick();
@@ -585,11 +669,15 @@ function executeScanner() {
   }
 
   function changeCartQty(productId, delta) {
-    var item = App.state.cart.find(function (i) { return i.productId === productId; });
+    var item = App.state.cart.find(function (i) {
+      return i.productId === productId;
+    });
     if (!item) return;
     var newQty = item.qty + delta;
     if (newQty <= 0) {
-      App.state.cart = App.state.cart.filter(function (i) { return i.productId !== productId; });
+      App.state.cart = App.state.cart.filter(function (i) {
+        return i.productId !== productId;
+      });
     } else if (newQty > item.stockQuantity) {
       App.toast(App.tf('pdv.stock.max_reached', item.name), 'error');
       return;
@@ -603,7 +691,9 @@ function executeScanner() {
   }
 
   function removeCartItem(productId) {
-    App.state.cart = App.state.cart.filter(function (i) { return i.productId !== productId; });
+    App.state.cart = App.state.cart.filter(function (i) {
+      return i.productId !== productId;
+    });
     persistCart();
     renderGrid();
     renderCartBar();
@@ -611,17 +701,23 @@ function executeScanner() {
   }
 
   function cartSubtotal() {
-    return App.state.cart.reduce(function (sum, i) { return sum + i.price * i.qty; }, 0);
+    return App.state.cart.reduce(function (sum, i) {
+      return sum + i.price * i.qty;
+    }, 0);
   }
 
   function cartItemCount() {
-    return App.state.cart.reduce(function (sum, i) { return sum + i.qty; }, 0);
+    return App.state.cart.reduce(function (sum, i) {
+      return sum + i.qty;
+    }, 0);
   }
 
   function renderCartBar() {
     var count = cartItemCount();
     // v4 — a barra mostra o total líquido dos descontos por linha.
-    var lineDiscounts = App.state.cart.reduce(function (sum, i) { return sum + (i.discount || 0); }, 0);
+    var lineDiscounts = App.state.cart.reduce(function (sum, i) {
+      return sum + (i.discount || 0);
+    }, 0);
     els.cartCount.textContent = count + (count === 1 ? ' item' : ' itens');
     els.cartTotal.textContent = App.formatKz(cartSubtotal() - lineDiscounts);
     els.cartBar.classList.toggle('hidden', count === 0);
@@ -634,12 +730,16 @@ function executeScanner() {
     if (App.state.cart.length === 0) return;
     renderCartSheet();
     els.cartSheet.classList.remove('hidden');
-    requestAnimationFrame(function () { els.cartSheet.classList.add('sheet-visible'); });
+    requestAnimationFrame(function () {
+      els.cartSheet.classList.add('sheet-visible');
+    });
   }
 
   function closeCartSheet() {
     els.cartSheet.classList.remove('sheet-visible');
-    setTimeout(function () { els.cartSheet.classList.add('hidden'); }, 200);
+    setTimeout(function () {
+      els.cartSheet.classList.add('hidden');
+    }, 200);
   }
 
   function renderCartSheet() {
@@ -653,25 +753,47 @@ function executeScanner() {
       row.className = 'cart-item-row';
       row.innerHTML =
         '<div class="cart-item-info">' +
-        '<div class="cart-item-name">' + escapeHtml(item.name) + '</div>' +
-        '<div class="cart-item-price">' + App.formatKz(item.price) + ' x ' + item.qty + ' = ' +
+        '<div class="cart-item-name">' +
+        escapeHtml(item.name) +
+        '</div>' +
+        '<div class="cart-item-price">' +
+        App.formatKz(item.price) +
+        ' x ' +
+        item.qty +
+        ' = ' +
         (lineDisc > 0
-          ? '<span class="cart-item-gross">' + App.formatKz(gross) + '</span> ' + App.formatKz(gross - lineDisc) + ' <span class="cart-item-disc-tag">−' + App.formatKz(lineDisc) + '</span>'
+          ? '<span class="cart-item-gross">' +
+            App.formatKz(gross) +
+            '</span> ' +
+            App.formatKz(gross - lineDisc) +
+            ' <span class="cart-item-disc-tag">−' +
+            App.formatKz(lineDisc) +
+            '</span>'
           : App.formatKz(gross)) +
         '</div>' +
         '</div>' +
         '<div class="cart-item-controls">' +
         '<button type="button" class="qty-btn qty-btn-disc" data-action="disc" aria-label="Desconto na linha">%</button>' +
         '<button type="button" class="qty-btn" data-action="dec">−</button>' +
-        '<span class="qty-value">' + item.qty + '</span>' +
+        '<span class="qty-value">' +
+        item.qty +
+        '</span>' +
         '<button type="button" class="qty-btn" data-action="inc">+</button>' +
         '<button type="button" class="qty-remove" data-action="remove" aria-label="Remover"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>' +
         '</div>';
-      row.querySelector('[data-action="dec"]').addEventListener('click', function () { changeCartQty(item.productId, -1); });
-      row.querySelector('[data-action="inc"]').addEventListener('click', function () { changeCartQty(item.productId, 1); });
-      row.querySelector('[data-action="remove"]').addEventListener('click', function () { removeCartItem(item.productId); });
+      row.querySelector('[data-action="dec"]').addEventListener('click', function () {
+        changeCartQty(item.productId, -1);
+      });
+      row.querySelector('[data-action="inc"]').addEventListener('click', function () {
+        changeCartQty(item.productId, 1);
+      });
+      row.querySelector('[data-action="remove"]').addEventListener('click', function () {
+        removeCartItem(item.productId);
+      });
       // v4 — desconto por linha
-      row.querySelector('[data-action="disc"]').addEventListener('click', function () { openLineDiscountModal(item); });
+      row.querySelector('[data-action="disc"]').addEventListener('click', function () {
+        openLineDiscountModal(item);
+      });
       els.cartItems.appendChild(row);
     });
 
@@ -718,7 +840,9 @@ function executeScanner() {
   function renderCartTotals() {
     var subtotal = cartSubtotal();
     // v4 — descontos por linha + desconto da venda (valor ou %)
-    var lineDiscounts = App.state.cart.reduce(function (sum, i) { return sum + (i.discount || 0); }, 0);
+    var lineDiscounts = App.state.cart.reduce(function (sum, i) {
+      return sum + (i.discount || 0);
+    }, 0);
     var rawInput = App.parseCurrencyInput(els.discountInput.value);
     // v1.6 — a matemática vive em pdv-core.js (testada fora do browser);
     // aqui só tratamos da UI: avisar clamp de % e mostrar valores.
@@ -749,7 +873,13 @@ function executeScanner() {
       els.changeDisplay.classList.toggle('change-negative', change < 0);
     }
 
-    return { subtotal: subtotal, lineDiscounts: lineDiscounts, saleDiscount: t.saleDiscount, discount: discount, total: total };
+    return {
+      subtotal: subtotal,
+      lineDiscounts: lineDiscounts,
+      saleDiscount: t.saleDiscount,
+      discount: discount,
+      total: total,
+    };
   }
 
   // -----------------------------------------------------------------------
@@ -762,7 +892,15 @@ function executeScanner() {
     overlay.innerHTML =
       '<div class="modal-box line-discount-box">' +
       '<div class="modal-box-header"><h2>Desconto na linha</h2></div>' +
-      '<p class="card-subtitle">' + escapeHtml(item.name) + ' — ' + item.qty + ' × ' + App.formatKz(item.price) + ' = <strong>' + App.formatKz(gross) + '</strong></p>' +
+      '<p class="card-subtitle">' +
+      escapeHtml(item.name) +
+      ' — ' +
+      item.qty +
+      ' × ' +
+      App.formatKz(item.price) +
+      ' = <strong>' +
+      App.formatKz(gross) +
+      '</strong></p>' +
       '<div class="input-with-button">' +
       '<input type="text" inputmode="decimal" class="input-field" id="pdv-line-disc-value" placeholder="0">' +
       '<select id="pdv-line-disc-type" class="select-field"><option value="amount">Kz</option><option value="percent">%</option></select>' +
@@ -773,7 +911,9 @@ function executeScanner() {
       '<button type="button" class="btn btn-ghost btn-block" data-action="cancel">Cancelar</button>' +
       '</div>';
     document.body.appendChild(overlay);
-    requestAnimationFrame(function () { overlay.classList.add('modal-visible'); });
+    requestAnimationFrame(function () {
+      overlay.classList.add('modal-visible');
+    });
 
     var valueInput = overlay.querySelector('#pdv-line-disc-value');
     var typeSelect = overlay.querySelector('#pdv-line-disc-type');
@@ -792,16 +932,21 @@ function executeScanner() {
     function renderPreview() {
       var abs = computeAbs();
       if (abs > gross) abs = gross;
-      preview.textContent = 'Desconto: ' + App.formatKz(abs) + ' · Linha fica: ' + App.formatKz(gross - abs);
+      preview.textContent =
+        'Desconto: ' + App.formatKz(abs) + ' · Linha fica: ' + App.formatKz(gross - abs);
     }
     valueInput.addEventListener('input', renderPreview);
     typeSelect.addEventListener('change', renderPreview);
 
     function close() {
       overlay.classList.remove('modal-visible');
-      setTimeout(function () { overlay.remove(); }, 200);
+      setTimeout(function () {
+        overlay.remove();
+      }, 200);
     }
-    overlay.addEventListener('click', function (e) { if (e.target === overlay) close(); });
+    overlay.addEventListener('click', function (e) {
+      if (e.target === overlay) close();
+    });
     overlay.querySelector('[data-action="cancel"]').addEventListener('click', close);
     overlay.querySelector('[data-action="clear"]').addEventListener('click', function () {
       item.discount = 0;
@@ -825,7 +970,11 @@ function executeScanner() {
       App.toast(App.t('pdv.discount.applied'), 'success');
     });
     renderPreview();
-    setTimeout(function () { try { valueInput.focus(); } catch (e) {} }, 250);
+    setTimeout(function () {
+      try {
+        valueInput.focus();
+      } catch (e) {}
+    }, 250);
   }
 
   // -----------------------------------------------------------------------
@@ -887,10 +1036,14 @@ function executeScanner() {
       '<button type="submit" class="btn btn-primary btn-block btn-lg">Confirmar e Finalizar Venda</button>' +
       '</form></div>';
     document.body.appendChild(overlay);
-    requestAnimationFrame(function () { overlay.classList.add('modal-visible'); });
+    requestAnimationFrame(function () {
+      overlay.classList.add('modal-visible');
+    });
     function closeOverlay() {
       overlay.classList.remove('modal-visible');
-      setTimeout(function () { overlay.remove(); }, 200);
+      setTimeout(function () {
+        overlay.remove();
+      }, 200);
     }
     overlay.querySelector('[data-action="close"]').addEventListener('click', function () {
       els.finalizeBtn.disabled = false;
@@ -904,8 +1057,11 @@ function executeScanner() {
     });
 
     // Pré-preenchimento: cliente fiado escolhido preenche nome/telefone; artigos vêm do carrinho.
-    overlay.querySelector('#pdv-delivery-name').value = pendingFiadoCustomer ? pendingFiadoCustomer.name : '';
-    overlay.querySelector('#pdv-delivery-phone').value = (pendingFiadoCustomer && pendingFiadoCustomer.phone) || '';
+    overlay.querySelector('#pdv-delivery-name').value = pendingFiadoCustomer
+      ? pendingFiadoCustomer.name
+      : '';
+    overlay.querySelector('#pdv-delivery-phone').value =
+      (pendingFiadoCustomer && pendingFiadoCustomer.phone) || '';
     overlay.querySelector('#pdv-delivery-items').value = window.PdvCore.itemsToText(App.state.cart);
 
     overlay.querySelector('form').addEventListener('submit', function (e) {
@@ -917,7 +1073,7 @@ function executeScanner() {
         itemsText: overlay.querySelector('#pdv-delivery-items').value.trim(),
         fee: Number(overlay.querySelector('#pdv-delivery-fee').value) || 0,
         notes: overlay.querySelector('#pdv-delivery-notes').value.trim(),
-        scheduledFor: overlay.querySelector('#pdv-delivery-schedule').value || ''
+        scheduledFor: overlay.querySelector('#pdv-delivery-schedule').value || '',
       };
       if (!data.name || !data.phone || !data.address || !data.itemsText) {
         App.toast(App.t('deliveries.fill_required'), 'error');
@@ -941,7 +1097,9 @@ function executeScanner() {
     // v7 — trava o botão desde o primeiro toque: sem isto, dois toques rápidos
     // no método fiado abriam dois seletores de cliente sobrepostos.
     els.finalizeBtn.disabled = true;
-    function unlock() { els.finalizeBtn.disabled = false; }
+    function unlock() {
+      els.finalizeBtn.disabled = false;
+    }
 
     var totals = renderCartTotals();
 
@@ -960,18 +1118,22 @@ function executeScanner() {
     // e retoma automaticamente a finalização depois da escolha (o botão continua
     // travado até concluir, evitando seletores duplicados).
     if (paymentMethod === 'Fiado (Cliente)' && !pendingFiadoCustomer) {
-      window.Customers.pickCustomer().then(function (customer) {
-        if (!customer) {
-          App.toast(App.t('pdv.credit.customer_required'), 'error');
+      window.Customers.pickCustomer()
+        .then(function (customer) {
+          if (!customer) {
+            App.toast(App.t('pdv.credit.customer_required'), 'error');
+            unlock();
+            return;
+          }
+          pendingFiadoCustomer = customer;
+          renderCustomerChip();
+          // v1.6 — retoma direto: os dados de entrega (se pedidos) já foram
+          // confirmados antes de abrir o seletor de cliente.
+          startSale(pendingDeliveryData);
+        })
+        .catch(function () {
           unlock();
-          return;
-        }
-        pendingFiadoCustomer = customer;
-        renderCustomerChip();
-        // v1.6 — retoma direto: os dados de entrega (se pedidos) já foram
-        // confirmados antes de abrir o seletor de cliente.
-        startSale(pendingDeliveryData);
-      }).catch(function () { unlock(); });
+        });
       return;
     }
 
@@ -988,7 +1150,13 @@ function executeScanner() {
     }
 
     var saleItems = App.state.cart.map(function (i) {
-      return { productId: i.productId, name: i.name, price: i.price, qty: i.qty, discount: i.discount || 0 }; // v4 — desconto por linha
+      return {
+        productId: i.productId,
+        name: i.name,
+        price: i.price,
+        qty: i.qty,
+        discount: i.discount || 0,
+      }; // v4 — desconto por linha
     });
     var sessionId = App.state.activeRegisterSession.id;
     // v3 — auditoria: quem efetuou a venda
@@ -1003,139 +1171,177 @@ function executeScanner() {
     // ancorada numa sessão fechada — recibo órfão fora do Relatório Z.
     // v1.10 (F2) — stockMovements: cada saída de mercadoria fica na trilha,
     // gravada na MESMA transação da venda (rollback = trilha limpa).
-    window.db.transaction('rw', window.db.sales, window.db.products, window.db.creditTx, window.db.settings, window.db.registerSessions, window.db.stockMovements, function () {
-      return window.db.registerSessions.get(sessionId).then(function (session) {
-        if (!session || session.status !== 'open') {
-          throw new Error('O caixa fechou-se entretanto — a venda não foi gravada. Abra o caixa e finalize novamente.');
-        }
-        return window.db.settings.get(1).then(function (s) {
-        var seq = Number(s && s.receiptCounter) || 0;
-        // Reserva o próximo nº verificando o índice único &receiptNumber:
-        // mesmo que um restauro de backup recue o contador, avança até achar
-        // um número livre em vez de falhar com ConstraintError.
-        function reserveReceipt() {
-          seq += 1;
-          var candidate = window.generateReceiptNumber(seq);
-          return window.db.sales.where('receiptNumber').equals(candidate).first().then(function (existing) {
-            if (existing) return reserveReceipt();
-            return candidate;
-          });
-        }
-        return reserveReceipt().then(function (receiptNumber) {
-          var sale = {
-            receiptNumber: receiptNumber,
-            registerSessionId: sessionId,
-            items: saleItems,
-            subtotal: totals.subtotal,
-            discount: totals.discount,
-            // v1.7 — total da venda = produtos líquidos + taxa de entrega
-            deliveryFee: deliveryFee,
-            total: grandTotal,
-            paymentMethod: paymentMethod,
-            cashReceived: cashReceived,
-            change: change,
-            status: 'completed',
-            createdAt: new Date().toISOString(),
-            // v3 — auditoria e cliente fiado
-            userName: userName,
-            customerId: pendingFiadoCustomer ? pendingFiadoCustomer.id : null,
-            customerName: pendingFiadoCustomer ? pendingFiadoCustomer.name : null
-          };
-          return window.db.sales.add(sale).then(function (saleId) {
-            sale.id = saleId;
-            // v3 — venda fiado regista o débito na conta-corrente do cliente.
-            var creditPromise = (paymentMethod === 'Fiado (Cliente)' && pendingFiadoCustomer)
-              ? window.db.creditTx.add({
-                  customerId: pendingFiadoCustomer.id,
-                  saleId: saleId,
-                  type: 'debit',
-                  amount: grandTotal, // v1.7 — o cliente deve também a taxa de entrega
-                  note: '',
-                  receiptNumber: receiptNumber,
-                  userName: userName,
-                  createdAt: new Date().toISOString()
-                })
-              : Promise.resolve(null);
-            return creditPromise.then(function () {
-              // v7 — revalida o stock REAL dentro da transação. Se outra venda
-              // ou ajuste entretanto reduziu o stock abaixo do pedido, lança
-              // erro → Dexie faz rollback de venda+crédito (antes vendia na
-              // mesma e esmagava o stock a zero em silêncio).
-              var stockUpdates = saleItems.map(function (i) {
-                return window.db.products.get(i.productId).then(function (product) {
-                  if (!product) {
-                    throw new Error('Produto "' + i.name + '" já não existe no catálogo.');
-                  }
-                  if (product.stockQuantity < i.qty) {
-                    throw new Error('Stock insuficiente de "' + i.name + '": disponível ' + product.stockQuantity + ' un., pedido ' + i.qty + '. Ajuste as quantidades e finalize novamente.');
-                  }
-                  var newStock = product.stockQuantity - i.qty;
-                  // v1.10 (F2) — trilha: saída pela venda, com o nº do recibo.
-                  var trail = App.buildStockMovement(i.productId, 'sale', -i.qty, newStock, {
-                    refType: 'sale', userName: userName, note: receiptNumber
+    window.db
+      .transaction(
+        'rw',
+        window.db.sales,
+        window.db.products,
+        window.db.creditTx,
+        window.db.settings,
+        window.db.registerSessions,
+        window.db.stockMovements,
+        function () {
+          return window.db.registerSessions.get(sessionId).then(function (session) {
+            if (!session || session.status !== 'open') {
+              throw new Error(
+                'O caixa fechou-se entretanto — a venda não foi gravada. Abra o caixa e finalize novamente.'
+              );
+            }
+            return window.db.settings.get(1).then(function (s) {
+              var seq = Number(s && s.receiptCounter) || 0;
+              // Reserva o próximo nº verificando o índice único &receiptNumber:
+              // mesmo que um restauro de backup recue o contador, avança até achar
+              // um número livre em vez de falhar com ConstraintError.
+              function reserveReceipt() {
+                seq += 1;
+                var candidate = window.generateReceiptNumber(seq);
+                return window.db.sales
+                  .where('receiptNumber')
+                  .equals(candidate)
+                  .first()
+                  .then(function (existing) {
+                    if (existing) return reserveReceipt();
+                    return candidate;
                   });
-                  if (trail) window.db.stockMovements.add(trail);
-                  return window.db.products.update(i.productId, { stockQuantity: newStock, updatedAt: new Date().toISOString() });
-                });
-              });
-              return Promise.all(stockUpdates).then(function () {
-                var saveCounter = s
-                  ? window.db.settings.update(1, { receiptCounter: seq })
-                  : window.db.settings.add({ id: 1, receiptCounter: seq });
-                return saveCounter.then(function () { return sale; });
-              }); // fecha Promise.all(stockUpdates)
-            }); // fecha creditPromise.then
-          }); // fecha sales.add.then
-        }); // fecha reserveReceipt.then
-      }); // fecha settings.get.then
-      }); // v1.7.1 — fecha o callback da revalidação da sessão
-    }).then(function (sale) {
-      // v1.7 — limpeza do carrinho na PRIMEIRA linha pós-commit, incluindo o
-      // espelho persistido (síncrono): se a WebView morrer entre o commit e
-      // aqui, o risco de venda duplicada fica reduzido a uma janela de ~ms.
-      App.state.cart = [];
-      persistCart();
-      // v7 — esquece o cliente fiado desta venda: a próxima tem de escolher
-      // novamente (antes reaproveitava o cliente anterior silenciosamente).
-      pendingFiadoCustomer = null;
-      renderCustomerChip();
-      renderCartBar();
-      closeCartSheet();
-      els.discountInput.value = '';
-      els.cashReceived.value = '';
-      els.paymentMethod.value = 'Dinheiro';
-      onPaymentMethodChange();
+              }
+              return reserveReceipt().then(function (receiptNumber) {
+                var sale = {
+                  receiptNumber: receiptNumber,
+                  registerSessionId: sessionId,
+                  items: saleItems,
+                  subtotal: totals.subtotal,
+                  discount: totals.discount,
+                  // v1.7 — total da venda = produtos líquidos + taxa de entrega
+                  deliveryFee: deliveryFee,
+                  total: grandTotal,
+                  paymentMethod: paymentMethod,
+                  cashReceived: cashReceived,
+                  change: change,
+                  status: 'completed',
+                  createdAt: new Date().toISOString(),
+                  // v3 — auditoria e cliente fiado
+                  userName: userName,
+                  customerId: pendingFiadoCustomer ? pendingFiadoCustomer.id : null,
+                  customerName: pendingFiadoCustomer ? pendingFiadoCustomer.name : null,
+                };
+                return window.db.sales.add(sale).then(function (saleId) {
+                  sale.id = saleId;
+                  // v3 — venda fiado regista o débito na conta-corrente do cliente.
+                  var creditPromise =
+                    paymentMethod === 'Fiado (Cliente)' && pendingFiadoCustomer
+                      ? window.db.creditTx.add({
+                          customerId: pendingFiadoCustomer.id,
+                          saleId: saleId,
+                          type: 'debit',
+                          amount: grandTotal, // v1.7 — o cliente deve também a taxa de entrega
+                          note: '',
+                          receiptNumber: receiptNumber,
+                          userName: userName,
+                          createdAt: new Date().toISOString(),
+                        })
+                      : Promise.resolve(null);
+                  return creditPromise.then(function () {
+                    // v7 — revalida o stock REAL dentro da transação. Se outra venda
+                    // ou ajuste entretanto reduziu o stock abaixo do pedido, lança
+                    // erro → Dexie faz rollback de venda+crédito (antes vendia na
+                    // mesma e esmagava o stock a zero em silêncio).
+                    var stockUpdates = saleItems.map(function (i) {
+                      return window.db.products.get(i.productId).then(function (product) {
+                        if (!product) {
+                          throw new Error('Produto "' + i.name + '" já não existe no catálogo.');
+                        }
+                        if (product.stockQuantity < i.qty) {
+                          throw new Error(
+                            'Stock insuficiente de "' +
+                              i.name +
+                              '": disponível ' +
+                              product.stockQuantity +
+                              ' un., pedido ' +
+                              i.qty +
+                              '. Ajuste as quantidades e finalize novamente.'
+                          );
+                        }
+                        var newStock = product.stockQuantity - i.qty;
+                        // v1.10 (F2) — trilha: saída pela venda, com o nº do recibo.
+                        var trail = App.buildStockMovement(i.productId, 'sale', -i.qty, newStock, {
+                          refType: 'sale',
+                          userName: userName,
+                          note: receiptNumber,
+                        });
+                        if (trail) window.db.stockMovements.add(trail);
+                        return window.db.products.update(i.productId, {
+                          stockQuantity: newStock,
+                          updatedAt: new Date().toISOString(),
+                        });
+                      });
+                    });
+                    return Promise.all(stockUpdates).then(function () {
+                      var saveCounter = s
+                        ? window.db.settings.update(1, { receiptCounter: seq })
+                        : window.db.settings.add({ id: 1, receiptCounter: seq });
+                      return saveCounter.then(function () {
+                        return sale;
+                      });
+                    }); // fecha Promise.all(stockUpdates)
+                  }); // fecha creditPromise.then
+                }); // fecha sales.add.then
+              }); // fecha reserveReceipt.then
+            }); // fecha settings.get.then
+          }); // v1.7.1 — fecha o callback da revalidação da sessão
+        }
+      )
+      .then(function (sale) {
+        // v1.7 — limpeza do carrinho na PRIMEIRA linha pós-commit, incluindo o
+        // espelho persistido (síncrono): se a WebView morrer entre o commit e
+        // aqui, o risco de venda duplicada fica reduzido a uma janela de ~ms.
+        App.state.cart = [];
+        persistCart();
+        // v7 — esquece o cliente fiado desta venda: a próxima tem de escolher
+        // novamente (antes reaproveitava o cliente anterior silenciosamente).
+        pendingFiadoCustomer = null;
+        renderCustomerChip();
+        renderCartBar();
+        closeCartSheet();
+        els.discountInput.value = '';
+        els.cashReceived.value = '';
+        els.paymentMethod.value = 'Dinheiro';
+        onPaymentMethodChange();
 
-      // v1.6 — a entrega nasce DEPOIS de a venda estar garantida: se falhar,
-      // a venda continua válida e o utilizador pode registá-la à mão nas Entregas.
-      var deliveryPromise;
-      if (deliveryData) {
-        var nowIso = new Date().toISOString();
-        var record = window.PdvCore.buildDeliveryFromSale(sale, deliveryData, userName, nowIso);
-        if (deliveryData.itemsText) record.itemsText = deliveryData.itemsText;
-        deliveryPromise = window.db.deliveries.add(record).then(function (deliveryId) {
-          App.toast(App.tf('pdv.sale_with_delivery', deliveryId), 'success');
-        }).catch(function (err) {
-          console.error(err);
-          App.toast(App.tf('pdv.sale_delivery_error', err.message), 'error');
+        // v1.6 — a entrega nasce DEPOIS de a venda estar garantida: se falhar,
+        // a venda continua válida e o utilizador pode registá-la à mão nas Entregas.
+        var deliveryPromise;
+        if (deliveryData) {
+          var nowIso = new Date().toISOString();
+          var record = window.PdvCore.buildDeliveryFromSale(sale, deliveryData, userName, nowIso);
+          if (deliveryData.itemsText) record.itemsText = deliveryData.itemsText;
+          deliveryPromise = window.db.deliveries
+            .add(record)
+            .then(function (deliveryId) {
+              App.toast(App.tf('pdv.sale_with_delivery', deliveryId), 'success');
+            })
+            .catch(function (err) {
+              console.error(err);
+              App.toast(App.tf('pdv.sale_delivery_error', err.message), 'error');
+            });
+        } else {
+          deliveryPromise = Promise.resolve();
+        }
+
+        deliveryPromise.then(function () {
+          pendingDeliveryData = null;
+          if (els.deliveryCheck) els.deliveryCheck.checked = false;
+          loadProducts();
+          openReceiptModal(sale);
+          if (!deliveryData) App.toast(App.t('pdv.sale.success'), 'success');
         });
-      } else {
-        deliveryPromise = Promise.resolve();
-      }
-
-      deliveryPromise.then(function () {
-        pendingDeliveryData = null;
-        if (els.deliveryCheck) els.deliveryCheck.checked = false;
-        loadProducts();
-        openReceiptModal(sale);
-        if (!deliveryData) App.toast(App.t('pdv.sale.success'), 'success');
+      })
+      .catch(function (err) {
+        console.error(err);
+        App.toast(App.tf('pdv.sale.error', err.message), 'error');
+      })
+      .finally(function () {
+        els.finalizeBtn.disabled = false;
       });
-    }).catch(function (err) {
-      console.error(err);
-      App.toast(App.tf('pdv.sale.error', err.message), 'error');
-    }).finally(function () {
-      els.finalizeBtn.disabled = false;
-    });
   }
 
   // -----------------------------------------------------------------------
@@ -1150,9 +1356,10 @@ function executeScanner() {
 
   function buildReceiptText(sale, settings) {
     settings = settings || {};
-    var cols = (window.Printer && window.Printer.columnsForPaperWidth)
-      ? window.Printer.columnsForPaperWidth(settings.paperWidth)
-      : 32;
+    var cols =
+      window.Printer && window.Printer.columnsForPaperWidth
+        ? window.Printer.columnsForPaperWidth(settings.paperWidth)
+        : 32;
     var rule = new Array(cols + 1).join('=');
 
     var lines = [];
@@ -1172,10 +1379,19 @@ function executeScanner() {
       lines.push(i.name);
       // v4 — linhas com desconto mostram o valor líquido e o desconto aplicado.
       if (i.discount > 0) {
-        lines.push('  ' + i.qty + ' x ' + App.formatKz(i.price) + ' = ' + App.formatKz(i.price * i.qty - i.discount));
+        lines.push(
+          '  ' +
+            i.qty +
+            ' x ' +
+            App.formatKz(i.price) +
+            ' = ' +
+            App.formatKz(i.price * i.qty - i.discount)
+        );
         lines.push('  Desconto linha: -' + App.formatKz(i.discount));
       } else {
-        lines.push('  ' + i.qty + ' x ' + App.formatKz(i.price) + ' = ' + App.formatKz(i.price * i.qty));
+        lines.push(
+          '  ' + i.qty + ' x ' + App.formatKz(i.price) + ' = ' + App.formatKz(i.price * i.qty)
+        );
       }
     });
     lines.push(new Array(cols + 1).join('-'));
@@ -1211,37 +1427,54 @@ function executeScanner() {
       }
       els.receiptContent.textContent = buildReceiptText(sale, settings);
       els.receiptModal.classList.remove('hidden');
-      requestAnimationFrame(function () { els.receiptModal.classList.add('modal-visible'); });
+      requestAnimationFrame(function () {
+        els.receiptModal.classList.add('modal-visible');
+      });
     });
   }
 
   function closeReceiptModal() {
     els.receiptModal.classList.remove('modal-visible');
-    setTimeout(function () { els.receiptModal.classList.add('hidden'); }, 200);
+    setTimeout(function () {
+      els.receiptModal.classList.add('hidden');
+    }, 200);
   }
 
   function printReceipt() {
     if (!lastSale) return;
-    window.getSettings().then(function (settings) {
-      var text = buildReceiptText(lastSale, settings);
-      var printerPromise = settings.defaultPrinterId
-        ? window.db.printers.get(settings.defaultPrinterId)
-        : Promise.resolve(null);
+    window
+      .getSettings()
+      .then(function (settings) {
+        var text = buildReceiptText(lastSale, settings);
+        var printerPromise = settings.defaultPrinterId
+          ? window.db.printers.get(settings.defaultPrinterId)
+          : Promise.resolve(null);
 
-      return printerPromise.then(function (printer) {
-        App.toast(printer ? App.tf('pdv.printing.sending', printer.name) : App.t('pdv.printing.no_printer'), 'info');
-        return window.Printer.print(printer, text, { logoDataUrl: settings.companyLogo, paperWidth: settings.paperWidth });
+        return printerPromise.then(function (printer) {
+          App.toast(
+            printer
+              ? App.tf('pdv.printing.sending', printer.name)
+              : App.t('pdv.printing.no_printer'),
+            'info'
+          );
+          return window.Printer.print(printer, text, {
+            logoDataUrl: settings.companyLogo,
+            paperWidth: settings.paperWidth,
+          });
+        });
+      })
+      .then(function () {
+        App.toast(App.t('pdv.printing.sent'), 'success');
+      })
+      .catch(function (err) {
+        console.error(err);
+        // v1.7 — mensagem acionável (timeout, papel, alcance) em vez de genérica.
+        var detail =
+          window.Printer && window.Printer.describeError
+            ? window.Printer.describeError(err)
+            : 'Falha ao imprimir. Verifique a impressora em Definições.';
+        App.toast(detail, 'error');
       });
-    }).then(function () {
-      App.toast(App.t('pdv.printing.sent'), 'success');
-    }).catch(function (err) {
-      console.error(err);
-      // v1.7 — mensagem acionável (timeout, papel, alcance) em vez de genérica.
-      var detail = (window.Printer && window.Printer.describeError)
-        ? window.Printer.describeError(err)
-        : 'Falha ao imprimir. Verifique a impressora em Definições.';
-      App.toast(detail, 'error');
-    });
   }
 
   /**
@@ -1250,17 +1483,25 @@ function executeScanner() {
    * (índice createdAt), por isso sobrevive a fechamentos do dia/aparelho.
    */
   function reprintLastReceipt() {
-    if (lastSale) { openReceiptModal(lastSale); return; }
-    window.db.sales.orderBy('createdAt').reverse().first().then(function (sale) {
-      if (!sale) {
-        App.toast(App.t('pdv.no_sales'), 'info');
-        return;
-      }
-      openReceiptModal(sale);
-    }).catch(function (err) {
-      console.error(err);
-      App.toast(App.t('pdv.load_receipt_error'), 'error');
-    });
+    if (lastSale) {
+      openReceiptModal(lastSale);
+      return;
+    }
+    window.db.sales
+      .orderBy('createdAt')
+      .reverse()
+      .first()
+      .then(function (sale) {
+        if (!sale) {
+          App.toast(App.t('pdv.no_sales'), 'info');
+          return;
+        }
+        openReceiptModal(sale);
+      })
+      .catch(function (err) {
+        console.error(err);
+        App.toast(App.t('pdv.load_receipt_error'), 'error');
+      });
   }
 
   function sendWhatsApp() {

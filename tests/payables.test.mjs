@@ -56,7 +56,13 @@ describe('buildPayablePaymentMovement — saída de dinheiro com rasto', () => {
   const payable = { purchaseId: 12, supplierName: 'Distribuidora Kwanza' };
 
   it('com sessão aberta → movimento type «pagamento_fornecedor» ligado à sessão', () => {
-    const m = Purchases.buildPayablePaymentMovement(payable, 4500, { id: 9 }, 'Ana', '2026-08-24T15:00:00Z');
+    const m = Purchases.buildPayablePaymentMovement(
+      payable,
+      4500,
+      { id: 9 },
+      'Ana',
+      '2026-08-24T15:00:00Z'
+    );
     assert.equal(m.sessionId, 9);
     assert.equal(m.type, 'pagamento_fornecedor');
     assert.equal(m.amount, 4500);

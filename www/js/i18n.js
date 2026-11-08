@@ -31,7 +31,7 @@
     { code: 'pt-AO', label: 'Português (Angola)' },
     { code: 'en', label: 'English' },
     { code: 'fr', label: 'Français' },
-    { code: 'es', label: 'Español' }
+    { code: 'es', label: 'Español' },
   ];
 
   // -----------------------------------------------------------------------
@@ -40,18 +40,21 @@
 
   i18n.load = function (lang) {
     if (_translations[lang]) return Promise.resolve(_translations[lang]);
-    var url = 'i18n/' + lang + '.json';
-    return fetch(url).then(function (r) {
-      if (!r.ok) throw new Error('Falha a carregar traduções: ' + lang);
-      return r.json();
-    }).then(function (data) {
-      _translations[lang] = data;
-      return data;
-    }).catch(function (err) {
-      console.warn('i18n: não foi possível carregar ' + lang + ':', err);
-      _translations[lang] = {};
-      return {};
-    });
+    var url = `i18n/${lang}.json`;
+    return fetch(url)
+      .then(function (r) {
+        if (!r.ok) throw new Error(`Falha a carregar traduções: ${lang}`);
+        return r.json();
+      })
+      .then(function (data) {
+        _translations[lang] = data;
+        return data;
+      })
+      .catch(function (err) {
+        console.warn(`i18n: não foi possível carregar ${lang}:`, err);
+        _translations[lang] = {};
+        return {};
+      });
   };
 
   // -----------------------------------------------------------------------
@@ -69,7 +72,7 @@
     var text = i18n.t(key);
     var args = Array.prototype.slice.call(arguments, 1);
     args.forEach(function (val, i) {
-      text = text.replace(new RegExp('\\{' + i + '\\}', 'g'), val != null ? String(val) : '');
+      text = text.replace(new RegExp(`\\{${i}\\}`, 'g'), val != null ? String(val) : '');
     });
     return text;
   };

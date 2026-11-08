@@ -18,7 +18,7 @@ export function createEl(tag = 'div', id) {
   // Clone the tag name for case-insensitive matching
   const tagLower = tag.toLowerCase();
   // Inner HTML parsing support
-  let parsedChildren = false;
+  const parsedChildren = false;
 
   const el = {
     _tag: tagLower,
@@ -34,9 +34,15 @@ export function createEl(tag = 'div', id) {
     files: [],
     classList: {
       _classes: new Set(),
-      add(c) { this._classes.add(c); },
-      remove(c) { this._classes.delete(c); },
-      contains(c) { return this._classes.has(c); },
+      add(c) {
+        this._classes.add(c);
+      },
+      remove(c) {
+        this._classes.delete(c);
+      },
+      contains(c) {
+        return this._classes.has(c);
+      },
       toggle(c, force) {
         if (force === undefined) {
           this._classes.has(c) ? this._classes.delete(c) : this._classes.add(c);
@@ -45,24 +51,36 @@ export function createEl(tag = 'div', id) {
         }
       },
     },
-    setAttribute(k, v) { attrs[k] = v; },
-    getAttribute(k) { return attrs[k] ?? null; },
-    removeAttribute(k) { delete attrs[k]; },
+    setAttribute(k, v) {
+      attrs[k] = v;
+    },
+    getAttribute(k) {
+      return attrs[k] ?? null;
+    },
+    removeAttribute(k) {
+      delete attrs[k];
+    },
     addEventListener(ev, fn) {
       if (!listeners[ev]) listeners[ev] = [];
       listeners[ev].push(fn);
     },
     removeEventListener(ev, fn) {
-      if (listeners[ev]) listeners[ev] = listeners[ev].filter(f => f !== fn);
+      if (listeners[ev]) listeners[ev] = listeners[ev].filter((f) => f !== fn);
     },
-    _emit(ev, ...args) { (listeners[ev] || []).forEach(fn => fn(...args)); },
+    _emit(ev, ...args) {
+      (listeners[ev] || []).forEach((fn) => fn(...args));
+    },
     _listeners: listeners,
-    appendChild(child) { children.push(child); },
+    appendChild(child) {
+      children.push(child);
+    },
     removeChild(child) {
       const i = children.indexOf(child);
       if (i !== -1) children.splice(i, 1);
     },
-    remove() { /* noop — simulates DOM removal */ },
+    remove() {
+      /* noop — simulates DOM removal */
+    },
     querySelector(sel) {
       return el.querySelectorAll(sel)[0] || null;
     },
@@ -70,30 +88,49 @@ export function createEl(tag = 'div', id) {
       // Simple selector matching for common patterns
       if (sel.startsWith('#')) {
         const id = sel.slice(1);
-        return children.filter(c => c._id === id);
+        return children.filter((c) => c._id === id);
       }
       if (sel.startsWith('.')) {
         const cls = sel.slice(1);
-        return children.filter(c => c.classList.contains(cls));
+        return children.filter((c) => c.classList.contains(cls));
       }
       // Handle common HTML tag selectors - return the element itself
       // This allows overlay.querySelector('form') etc. to work
       const lowerSel = sel.toLowerCase().trim();
-      if (lowerSel === 'form' || lowerSel === 'div' || lowerSel === 'button' ||
-          lowerSel === 'input' || lowerSel === 'select' || lowerSel === 'option' ||
-          lowerSel === 'br' || lowerSel === 'hr' || lowerSel === 'span' ||
-          lowerSel === 'label' || lowerSel === 'p' || lowerSel === 'i' ||
-          lowerSel === 'strong' || lowerSel === 'small') {
+      if (
+        lowerSel === 'form' ||
+        lowerSel === 'div' ||
+        lowerSel === 'button' ||
+        lowerSel === 'input' ||
+        lowerSel === 'select' ||
+        lowerSel === 'option' ||
+        lowerSel === 'br' ||
+        lowerSel === 'hr' ||
+        lowerSel === 'span' ||
+        lowerSel === 'label' ||
+        lowerSel === 'p' ||
+        lowerSel === 'i' ||
+        lowerSel === 'strong' ||
+        lowerSel === 'small'
+      ) {
         return [el];
       }
       return [];
     },
     focus() {},
     blur() {},
-    click() { (listeners['click'] || []).forEach(fn => fn({ target: el, preventDefault() {} })); },
-    getContext() { return null; },
-    toDataURL() { return ''; },
-    getBoundingClientRect() { return { top: 0, left: 0, width: 100, height: 50 }; },
+    click() {
+      (listeners['click'] || []).forEach((fn) => fn({ target: el, preventDefault() {} }));
+    },
+    getContext() {
+      return null;
+    },
+    toDataURL() {
+      return '';
+    },
+    getBoundingClientRect() {
+      return { top: 0, left: 0, width: 100, height: 50 };
+    },
     scrollTo() {},
     children,
     firstChild: children[0] || null,
@@ -131,18 +168,30 @@ export function createDocument(idMap = {}) {
       return null;
     },
     querySelectorAll(sel) {
-      if (sel === '.tab-btn') return Object.values(allEls).filter(e => e.dataset && e.dataset.view);
-      if (sel === '.submenu-item') return Object.values(allEls).filter(e => e._tag === 'submenu-item');
-      if (sel === '.tab-more-wrap') return allEls['__tab-more-wrap'] ? [allEls['__tab-more-wrap']] : [];
+      if (sel === '.tab-btn')
+        return Object.values(allEls).filter((e) => e.dataset && e.dataset.view);
+      if (sel === '.submenu-item')
+        return Object.values(allEls).filter((e) => e._tag === 'submenu-item');
+      if (sel === '.tab-more-wrap')
+        return allEls['__tab-more-wrap'] ? [allEls['__tab-more-wrap']] : [];
       return [];
     },
-    createElement(tag) { return createEl(tag); },
+    createElement(tag) {
+      return createEl(tag);
+    },
     body: { appendChild() {}, removeChild() {} },
     documentElement: {
       style: {},
-      setAttribute(k, v) { allEls.__docAttrs = allEls.__docAttrs || {}; allEls.__docAttrs[k] = v; },
-      getAttribute(k) { return (allEls.__docAttrs || {})[k] || null; },
-      removeAttribute(k) { if (allEls.__docAttrs) delete allEls.__docAttrs[k]; },
+      setAttribute(k, v) {
+        allEls.__docAttrs = allEls.__docAttrs || {};
+        allEls.__docAttrs[k] = v;
+      },
+      getAttribute(k) {
+        return (allEls.__docAttrs || {})[k] || null;
+      },
+      removeAttribute(k) {
+        if (allEls.__docAttrs) delete allEls.__docAttrs[k];
+      },
     },
     _allEls: allEls,
   };
@@ -166,28 +215,28 @@ function createTable(name, initialData = []) {
       return {
         equals(val) {
           return {
-            toArray: () => Promise.resolve(data.filter(r => r[field] === val)),
-            count: () => Promise.resolve(data.filter(r => r[field] === val).length),
-            first: () => Promise.resolve(data.find(r => r[field] === val) || null),
+            toArray: () => Promise.resolve(data.filter((r) => r[field] === val)),
+            count: () => Promise.resolve(data.filter((r) => r[field] === val).length),
+            first: () => Promise.resolve(data.find((r) => r[field] === val) || null),
             delete: () => {
-              data = data.filter(r => r[field] !== val);
+              data = data.filter((r) => r[field] !== val);
               return Promise.resolve();
             },
           };
         },
         above(val) {
           return {
-            toArray: () => Promise.resolve(data.filter(r => r[field] > val)),
+            toArray: () => Promise.resolve(data.filter((r) => r[field] > val)),
           };
         },
         below(val) {
           return {
-            toArray: () => Promise.resolve(data.filter(r => r[field] < val)),
+            toArray: () => Promise.resolve(data.filter((r) => r[field] < val)),
           };
         },
         between(a, b) {
           return {
-            toArray: () => Promise.resolve(data.filter(r => r[field] >= a && r[field] <= b)),
+            toArray: () => Promise.resolve(data.filter((r) => r[field] >= a && r[field] <= b)),
           };
         },
       };
@@ -209,57 +258,85 @@ function createTable(name, initialData = []) {
         count: () => Promise.resolve(data.filter(fn).length),
       };
     },
-    get(id) { return Promise.resolve(data.find(r => r.id === id) || null); },
+    get(id) {
+      return Promise.resolve(data.find((r) => r.id === id) || null);
+    },
     add(record) {
       const r = { ...record, id: record.id || nextId++ };
       data.push(r);
       return Promise.resolve(r.id);
     },
     put(record) {
-      const idx = data.findIndex(r => r.id === record.id);
-      if (idx >= 0) data[idx] = record; else { record.id = record.id || nextId++; data.push(record); }
+      const idx = data.findIndex((r) => r.id === record.id);
+      if (idx >= 0) data[idx] = record;
+      else {
+        record.id = record.id || nextId++;
+        data.push(record);
+      }
       return Promise.resolve(record.id);
     },
     update(id, changes) {
-      const idx = data.findIndex(r => r.id === id);
+      const idx = data.findIndex((r) => r.id === id);
       if (idx >= 0) Object.assign(data[idx], changes);
       return Promise.resolve(idx >= 0 ? 1 : 0);
     },
     delete(id) {
-      data = data.filter(r => r.id !== id);
+      data = data.filter((r) => r.id !== id);
       return Promise.resolve();
     },
-    count() { return Promise.resolve(data.length); },
-    clear() { data = []; return Promise.resolve(); },
+    count() {
+      return Promise.resolve(data.length);
+    },
+    clear() {
+      data = [];
+      return Promise.resolve();
+    },
     bulkAdd(records) {
-      records.forEach(r => { r.id = r.id || nextId++; data.push(r); });
+      records.forEach((r) => {
+        r.id = r.id || nextId++;
+        data.push(r);
+      });
       return Promise.resolve();
     },
-    toArray() { return Promise.resolve([...data]); },
-    each(fn) { return Promise.resolve(data.forEach((r, i) => fn(r, i))); },
+    toArray() {
+      return Promise.resolve([...data]);
+    },
+    each(fn) {
+      return Promise.resolve(data.forEach((r, i) => fn(r, i)));
+    },
     toCollection() {
       return {
-        primaryKeys() { return Promise.resolve(data.map(r => r.id)); },
-        toArray() { return Promise.resolve([...data]); },
+        primaryKeys() {
+          return Promise.resolve(data.map((r) => r.id));
+        },
+        toArray() {
+          return Promise.resolve([...data]);
+        },
       };
     },
     // helpers for tests
-    _seed(records) { data = [...records]; nextId = data.reduce((max, r) => Math.max(max, r.id || 0), 0) + 1; },
-    _reset() { data = []; nextId = 1; },
+    _seed(records) {
+      data = [...records];
+      nextId = data.reduce((max, r) => Math.max(max, r.id || 0), 0) + 1;
+    },
+    _reset() {
+      data = [];
+      nextId = 1;
+    },
   };
 
   // Chainable where filter for .where('field').equals(val).and(fn)
   const origWhere = table.where.bind(table);
-  table.where = function(field) {
+  table.where = function (field) {
     const chain = origWhere(field);
     const origEquals = chain.equals.bind(chain);
-    chain.equals = function(val) {
+    chain.equals = function (val) {
       const eq = origEquals(val);
       const origToArray = eq.toArray;
-      eq.and = function(fn) {
+      eq.and = function (fn) {
         return {
-          toArray: () => origToArray().then(arr => Promise.resolve(arr.filter(fn))),
-          count: () => origToArray().then(arr => Promise.resolve(arr.filter(fn).length)),
+          toArray: () => origToArray().then((arr) => Promise.resolve(arr.filter(fn))),
+          count: () => origToArray().then((arr) => Promise.resolve(arr.filter(fn).length)),
         };
       };
       return eq;
@@ -273,10 +350,23 @@ function createTable(name, initialData = []) {
 /** Cria mock completo de db Dexie com todas as tabelas do app. */
 export function createDb(tables = {}) {
   const tableNames = [
-    'users', 'products', 'categories', 'sales', 'saleItems',
-    'registerSessions', 'registerMovements', 'stockMovements',
-    'deliveries', 'creditTx', 'payables', 'settings', 'printers',
-    'returns', 'suppliers', 'purchases', 'purchaseItems',
+    'users',
+    'products',
+    'categories',
+    'sales',
+    'saleItems',
+    'registerSessions',
+    'registerMovements',
+    'stockMovements',
+    'deliveries',
+    'creditTx',
+    'payables',
+    'settings',
+    'printers',
+    'returns',
+    'suppliers',
+    'purchases',
+    'purchaseItems',
   ];
 
   const db = {
@@ -286,7 +376,7 @@ export function createDb(tables = {}) {
     delete: () => Promise.resolve(),
     version: () => db,
     stores: () => db,
-    transaction: function(mode, tablesArg, fn) {
+    transaction: function (mode, tablesArg, fn) {
       // Execute fn directly — simulates transaction
       return Promise.resolve(fn());
     },
@@ -319,23 +409,40 @@ export function createApp(t = (k) => k) {
     t,
     tf: (key, ...args) => {
       let s = t(key);
-      args.forEach((a, i) => { s = s.replace(`{${i}}`, a); });
+      args.forEach((a, i) => {
+        s = s.replace(`{${i}}`, a);
+      });
       return s;
     },
     navigate: () => {},
     formatKz: (v) => `${(Number(v) || 0).toFixed(2)} Kz`,
-    formatDateTime: (iso) => iso ? new Date(iso).toLocaleString('pt-AO') : '',
+    formatDateTime: (iso) => (iso ? new Date(iso).toLocaleString('pt-AO') : ''),
     parseCurrencyInput: (v) => {
       if (typeof v === 'number') return isFinite(v) ? v : 0;
       if (!v) return 0;
-      return Number(String(v).replace(/[^\d.,-]/g, '').replace(/\./g, '').replace(',', '.')) || 0;
+      return (
+        Number(
+          String(v)
+            .replace(/[^\d.,-]/g, '')
+            .replace(/\./g, '')
+            .replace(',', '.')
+        ) || 0
+      );
     },
-    escapeHtml: (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'),
+    escapeHtml: (s) =>
+      String(s ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;'),
     csvCell: (v) => {
       if (v == null || v === '') return '';
-      if (typeof v === 'number') { return isFinite(v) ? v.toFixed(2).replace('.', ',') : ''; }
+      if (typeof v === 'number') {
+        return isFinite(v) ? v.toFixed(2).replace('.', ',') : '';
+      }
       const s = String(v);
-      return s.includes(';') || s.includes('"') ? '"' + s.replace(/"/g, '""') + '"' : s;
+      return s.includes(';') || s.includes('"') ? `"${s.replace(/"/g, '""')}"` : s;
     },
     localDateStamp: () => new Date().toISOString().slice(0, 10),
     saveOrShareFile: () => Promise.resolve(),
@@ -355,7 +462,9 @@ export function createApp(t = (k) => k) {
     createListPager: ({ pageSize, onMore }) => {
       let page = 0;
       return {
-        reset: () => { page = 0; },
+        reset: () => {
+          page = 0;
+        },
         paginate: (totalItems) => {
           const remaining = totalItems - (page + 1) * pageSize;
           page++;
@@ -391,10 +500,12 @@ export function createSecurity() {
     hashPin: (pin) => Promise.resolve(`pbkdf2$10000$abc123$${pin}`),
     verifyPin: (pin, hash) => {
       if (hash && hash.includes(pin)) return Promise.resolve({ ok: true, needsUpgrade: false });
-      if (hash && hash.startsWith('legacy_')) return Promise.resolve({ ok: true, needsUpgrade: true });
+      if (hash && hash.startsWith('legacy_'))
+        return Promise.resolve({ ok: true, needsUpgrade: true });
       return Promise.resolve({ ok: false });
     },
-    isDefaultPinHash: (hash) => Promise.resolve(hash === '1234' || hash === 'pbkdf2$10000$abc123$1234'),
+    isDefaultPinHash: (hash) =>
+      Promise.resolve(hash === '1234' || hash === 'pbkdf2$10000$abc123$1234'),
     checkLockout: (username) => {
       if (lockouts[username]) return { locked: true, remainingMin: 15, attemptsLeft: 0 };
       return { locked: false, remainingMin: 0, attemptsLeft: 5 - (failures[username] || 0) };
@@ -407,9 +518,15 @@ export function createSecurity() {
       }
       return { locked: false, remainingMin: 0, attemptsLeft: 5 - failures[username] };
     },
-    clearFailures: (username) => { delete failures[username]; delete lockouts[username]; },
+    clearFailures: (username) => {
+      delete failures[username];
+      delete lockouts[username];
+    },
     DEFAULT_ADMIN_PIN: '1234',
-    _reset: () => { for (const k of Object.keys(failures)) delete failures[k]; for (const k of Object.keys(lockouts)) delete lockouts[k]; },
+    _reset: () => {
+      for (const k of Object.keys(failures)) delete failures[k];
+      for (const k of Object.keys(lockouts)) delete lockouts[k];
+    },
   };
 }
 
@@ -434,22 +551,30 @@ export function setupFullMocks(dbTables = {}) {
   globalThis.alert = () => {};
   globalThis.confirm = () => true;
   globalThis.prompt = () => null;
-  globalThis.setTimeout = (fn) => { if (typeof fn === 'function') fn(); return 0; };
+  globalThis.setTimeout = (fn) => {
+    if (typeof fn === 'function') fn();
+    return 0;
+  };
   globalThis.clearTimeout = () => {};
   globalThis.setInterval = () => 0;
   globalThis.clearInterval = () => {};
   globalThis.scrollTo = () => {};
-  globalThis.requestAnimationFrame = (fn) => { fn(Date.now()); return 0; };
+  globalThis.requestAnimationFrame = (fn) => {
+    fn(Date.now());
+    return 0;
+  };
   globalThis.addEventListener = () => {};
   globalThis.removeEventListener = () => {};
   globalThis.dispatchEvent = () => true;
   globalThis.fetch = () => Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
   globalThis.indexedDB = {
     open: () => ({
-      onupgradeneeded: null, onsuccess: null, onerror: null,
-      result: { objectStoreNames: { contains: () => false }, transaction: () => null, close() {} }
+      onupgradeneeded: null,
+      onsuccess: null,
+      onerror: null,
+      result: { objectStoreNames: { contains: () => false }, transaction: () => null, close() {} },
     }),
-    deleteDatabase: () => {}
+    deleteDatabase: () => {},
   };
 
   // NOW install our realistic mocks (overrides coverage-loader's lightweight mocks)
@@ -460,8 +585,14 @@ export function setupFullMocks(dbTables = {}) {
   globalThis.documentElement = doc.documentElement;
   globalThis.DEFAULT_ADMIN_PIN = '1234';
 
-  return { app, security, db, doc, teardown: () => {
-    security._reset();
-    for (const t of Object.values(db._tables)) t._reset();
-  }};
+  return {
+    app,
+    security,
+    db,
+    doc,
+    teardown: () => {
+      security._reset();
+      for (const t of Object.values(db._tables)) t._reset();
+    },
+  };
 }

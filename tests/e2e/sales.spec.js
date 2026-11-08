@@ -35,7 +35,11 @@ test.describe('Vendas (Sales / PDV)', () => {
   });
 
   test('2. Adicionar produto ao carrinho', async ({ page }) => {
-    const firstProduct = page.locator('#pdv-product-grid .product-card, #pdv-product-grid .product-item, #pdv-product-grid > div').first();
+    const firstProduct = page
+      .locator(
+        '#pdv-product-grid .product-card, #pdv-product-grid .product-item, #pdv-product-grid > div'
+      )
+      .first();
     await expect(firstProduct).toBeVisible();
     await firstProduct.click();
     await page.waitForTimeout(500);
@@ -45,7 +49,11 @@ test.describe('Vendas (Sales / PDV)', () => {
   });
 
   test('3. Carrinho mostra total', async ({ page }) => {
-    const firstProduct = page.locator('#pdv-product-grid .product-card, #pdv-product-grid .product-item, #pdv-product-grid > div').first();
+    const firstProduct = page
+      .locator(
+        '#pdv-product-grid .product-card, #pdv-product-grid .product-item, #pdv-product-grid > div'
+      )
+      .first();
     await firstProduct.click();
     await page.waitForTimeout(500);
 
@@ -54,7 +62,11 @@ test.describe('Vendas (Sales / PDV)', () => {
   });
 
   test('4. Abrir bottom sheet do carrinho', async ({ page }) => {
-    const firstProduct = page.locator('#pdv-product-grid .product-card, #pdv-product-grid .product-item, #pdv-product-grid > div').first();
+    const firstProduct = page
+      .locator(
+        '#pdv-product-grid .product-card, #pdv-product-grid .product-item, #pdv-product-grid > div'
+      )
+      .first();
     await firstProduct.click();
     await page.waitForTimeout(500);
 
@@ -69,7 +81,11 @@ test.describe('Vendas (Sales / PDV)', () => {
   });
 
   test('5. Fechar bottom sheet', async ({ page }) => {
-    const firstProduct = page.locator('#pdv-product-grid .product-card, #pdv-product-grid .product-item, #pdv-product-grid > div').first();
+    const firstProduct = page
+      .locator(
+        '#pdv-product-grid .product-card, #pdv-product-grid .product-item, #pdv-product-grid > div'
+      )
+      .first();
     await firstProduct.click();
     await page.waitForTimeout(500);
 
@@ -99,7 +115,11 @@ test.describe('Vendas (Sales / PDV)', () => {
   });
 
   test('8. Método de pagamento está visível no sheet', async ({ page }) => {
-    const firstProduct = page.locator('#pdv-product-grid .product-card, #pdv-product-grid .product-item, #pdv-product-grid > div').first();
+    const firstProduct = page
+      .locator(
+        '#pdv-product-grid .product-card, #pdv-product-grid .product-item, #pdv-product-grid > div'
+      )
+      .first();
     await firstProduct.click();
     await page.waitForTimeout(500);
 

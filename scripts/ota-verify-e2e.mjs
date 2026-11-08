@@ -15,10 +15,14 @@ const data = new TextEncoder().encode(canonical);
 // Pública = a que está em app.js
 const appFile = fs.readFileSync('www/js/app.js', 'utf8');
 const appPubB64 = appFile.match(/otaPublicKey:\s*'([^']+)'/)[1];
-const inApp = appPubB64.includes('TtSRisrkhtaY') || appPubB64 === 'TtSRisrkhtzYJnW35pnvZXjcz0AuDp/f9EZoe8vj2h4=';
+const inApp =
+  appPubB64.includes('TtSRisrkhtaY') ||
+  appPubB64 === 'TtSRisrkhtzYJnW35pnvZXjcz0AuDp/f9EZoe8vj2h4=';
 
 // importKey spki (como o app faz)
-const header = new Uint8Array([0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00]);
+const header = new Uint8Array([
+  0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00,
+]);
 const raw = Buffer.from(appPubB64, 'base64');
 const spki = Buffer.concat([Buffer.from(header), raw]);
 
@@ -35,4 +39,6 @@ const tamperValid = crypto.verify(null, Buffer.from(tData), key, sigBytes);
 console.log('publica em app.js e a nova:', inApp);
 console.log('verificacao (app logic) sobre manifesto assinado:', valid);
 console.log('manipulado e acitado:', tamperValid);
-console.log(valid && !tamperValid && inApp ? 'PASS: par de chaves rotação OK (app <-> manifest)' : 'FAIL');
+console.log(
+  valid && !tamperValid && inApp ? 'PASS: par de chaves rotação OK (app <-> manifest)' : 'FAIL'
+);

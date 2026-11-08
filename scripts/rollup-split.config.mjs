@@ -60,10 +60,26 @@ export default Object.entries({ main: CORE_MODULES, ...VIEW_BUNDLES }).map(([nam
       },
       mangle: {
         reserved: [
-          'App', 'Auth', 'Security', 'PDV', 'PdvCore', 'Products',
-          'Register', 'Customers', 'Purchases', 'Deliveries', 'Reports',
-          'Settings', 'Printer', 'PrintQueue', 'Pdf', 'OfflineMap',
-          'DbUpgrades', 'CrashReporter', 'Dexie', 'JsBarcode',
+          'App',
+          'Auth',
+          'Security',
+          'PDV',
+          'PdvCore',
+          'Products',
+          'Register',
+          'Customers',
+          'Purchases',
+          'Deliveries',
+          'Reports',
+          'Settings',
+          'Printer',
+          'PrintQueue',
+          'Pdf',
+          'OfflineMap',
+          'DbUpgrades',
+          'CrashReporter',
+          'Dexie',
+          'JsBarcode',
         ],
       },
       format: {
@@ -76,4 +92,4 @@ export default Object.entries({ main: CORE_MODULES, ...VIEW_BUNDLES }).map(([nam
     if (warning.code === 'UNUSED_EXTERNAL_IMPORT') return;
     warn(warning);
   },
-});
+}));

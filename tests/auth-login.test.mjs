@@ -149,7 +149,12 @@ describe('Sistema de Auth/Login Estruturado v1.12', () => {
       assert.equal(Login.canAccess('pdv'), true);
 
       // Lojista
-      win.App.state.currentUser = { id: 2, username: 'gerente', role: 'lojista', branchId: 'loja1' };
+      win.App.state.currentUser = {
+        id: 2,
+        username: 'gerente',
+        role: 'lojista',
+        branchId: 'loja1',
+      };
       assert.equal(Login.canAccess('products'), true);
       assert.equal(Login.canAccess('register'), true);
       assert.equal(Login.canAccess('settings'), false);

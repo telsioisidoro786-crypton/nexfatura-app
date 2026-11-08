@@ -37,7 +37,7 @@ describe('error log — anel persistente', () => {
   });
 
   it('anel corta em 50 entradas (mais antigas descartadas)', () => {
-    for (let i = 0; i < 55; i++) App.pushErrorLog('Erro #' + i);
+    for (let i = 0; i < 55; i++) App.pushErrorLog(`Erro #${i}`);
     const log = App.getErrorLog();
     assert.equal(log.length, 50);
     assert.match(log[log.length - 1].message, /Erro #54/); // mais recente no fim

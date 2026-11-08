@@ -32,12 +32,33 @@
   // Codificação WinAnsi (cp1252) — acentos PT num só byte.
   // ------------------------------------------------------------------
   var CP1252_HIGH = {
-    0x20AC: 0x80, 0x201A: 0x82, 0x0192: 0x83, 0x201E: 0x84, 0x2026: 0x85,
-    0x2020: 0x86, 0x2021: 0x87, 0x02C6: 0x88, 0x2030: 0x89, 0x0160: 0x8A,
-    0x2039: 0x8B, 0x0152: 0x8C, 0x017D: 0x8E, 0x2018: 0x91, 0x2019: 0x92,
-    0x201C: 0x93, 0x201D: 0x94, 0x2022: 0x95, 0x2013: 0x96, 0x2014: 0x97,
-    0x02DC: 0x98, 0x2122: 0x99, 0x0161: 0x9A, 0x203A: 0x9B, 0x0153: 0x9C,
-    0x017E: 0x9E, 0x0178: 0x9F
+    0x20ac: 0x80,
+    0x201a: 0x82,
+    0x0192: 0x83,
+    0x201e: 0x84,
+    0x2026: 0x85,
+    0x2020: 0x86,
+    0x2021: 0x87,
+    0x02c6: 0x88,
+    0x2030: 0x89,
+    0x0160: 0x8a,
+    0x2039: 0x8b,
+    0x0152: 0x8c,
+    0x017d: 0x8e,
+    0x2018: 0x91,
+    0x2019: 0x92,
+    0x201c: 0x93,
+    0x201d: 0x94,
+    0x2022: 0x95,
+    0x2013: 0x96,
+    0x2014: 0x97,
+    0x02dc: 0x98,
+    0x2122: 0x99,
+    0x0161: 0x9a,
+    0x203a: 0x9b,
+    0x0153: 0x9c,
+    0x017e: 0x9e,
+    0x0178: 0x9f,
   };
 
   function encodeWinAnsi(str) {
@@ -45,13 +66,31 @@
     var n = 0;
     for (var i = 0; i < str.length; i++) {
       var c = str.charCodeAt(i);
-      if (c === 10 || c === 13) { out[n++] = c; continue; }    // quebras de linha estruturais
-      if (c >= 32 && c <= 126) { out[n++] = c; continue; }
-      if (c === 0xA0) { out[n++] = 0x20; continue; }          // espaço invisível
-      if (c === 0x2212) { out[n++] = 0x2D; continue; }         // sinal menos tipográfico
-      if (c >= 160 && c <= 255) { out[n++] = c; continue; }    // latim-1 direto
-      if (CP1252_HIGH[c] !== undefined) { out[n++] = CP1252_HIGH[c]; continue; }
-      out[n++] = 0x3F;                                         // '?'
+      if (c === 10 || c === 13) {
+        out[n++] = c;
+        continue;
+      } // quebras de linha estruturais
+      if (c >= 32 && c <= 126) {
+        out[n++] = c;
+        continue;
+      }
+      if (c === 0xa0) {
+        out[n++] = 0x20;
+        continue;
+      } // espaço invisível
+      if (c === 0x2212) {
+        out[n++] = 0x2d;
+        continue;
+      } // sinal menos tipográfico
+      if (c >= 160 && c <= 255) {
+        out[n++] = c;
+        continue;
+      } // latim-1 direto
+      if (CP1252_HIGH[c] !== undefined) {
+        out[n++] = CP1252_HIGH[c];
+        continue;
+      }
+      out[n++] = 0x3f; // '?'
     }
     return out.subarray(0, n);
   }
@@ -74,24 +113,101 @@
   var W_TABLE = (function () {
     var t = new Array(256);
     var seq = [
-      [32, 278], [33, 278], [34, 355], [35, 556], [36, 556], [37, 889],
-      [38, 667], [39, 191], [40, 333], [41, 333], [42, 389], [43, 584],
-      [44, 278], [45, 333], [46, 278], [47, 278],
-      [48, 556], [49, 556], [50, 556], [51, 556], [52, 556], [53, 556],
-      [54, 556], [55, 556], [56, 556], [57, 556],
-      [58, 278], [59, 278], [60, 584], [61, 584], [62, 584], [63, 556], [64, 1015],
-      [65, 667], [66, 667], [67, 722], [68, 722], [69, 667], [70, 611],
-      [71, 778], [72, 722], [73, 278], [74, 500], [75, 667], [76, 556],
-      [77, 833], [78, 722], [79, 778], [80, 667], [81, 778], [82, 722],
-      [83, 667], [84, 611], [85, 722], [86, 667], [87, 944], [88, 667],
-      [89, 667], [90, 611],
-      [91, 278], [92, 278], [93, 278], [94, 469], [95, 556], [96, 333],
-      [97, 556], [98, 556], [99, 500], [100, 556], [101, 556], [102, 278],
-      [103, 556], [104, 556], [105, 222], [106, 222], [107, 500], [108, 222],
-      [109, 833], [110, 556], [111, 556], [112, 556], [113, 556], [114, 333],
-      [115, 500], [116, 278], [117, 556], [118, 500], [119, 722], [120, 500],
-      [121, 500], [122, 500],
-      [123, 334], [124, 260], [125, 334], [126, 584]
+      [32, 278],
+      [33, 278],
+      [34, 355],
+      [35, 556],
+      [36, 556],
+      [37, 889],
+      [38, 667],
+      [39, 191],
+      [40, 333],
+      [41, 333],
+      [42, 389],
+      [43, 584],
+      [44, 278],
+      [45, 333],
+      [46, 278],
+      [47, 278],
+      [48, 556],
+      [49, 556],
+      [50, 556],
+      [51, 556],
+      [52, 556],
+      [53, 556],
+      [54, 556],
+      [55, 556],
+      [56, 556],
+      [57, 556],
+      [58, 278],
+      [59, 278],
+      [60, 584],
+      [61, 584],
+      [62, 584],
+      [63, 556],
+      [64, 1015],
+      [65, 667],
+      [66, 667],
+      [67, 722],
+      [68, 722],
+      [69, 667],
+      [70, 611],
+      [71, 778],
+      [72, 722],
+      [73, 278],
+      [74, 500],
+      [75, 667],
+      [76, 556],
+      [77, 833],
+      [78, 722],
+      [79, 778],
+      [80, 667],
+      [81, 778],
+      [82, 722],
+      [83, 667],
+      [84, 611],
+      [85, 722],
+      [86, 667],
+      [87, 944],
+      [88, 667],
+      [89, 667],
+      [90, 611],
+      [91, 278],
+      [92, 278],
+      [93, 278],
+      [94, 469],
+      [95, 556],
+      [96, 333],
+      [97, 556],
+      [98, 556],
+      [99, 500],
+      [100, 556],
+      [101, 556],
+      [102, 278],
+      [103, 556],
+      [104, 556],
+      [105, 222],
+      [106, 222],
+      [107, 500],
+      [108, 222],
+      [109, 833],
+      [110, 556],
+      [111, 556],
+      [112, 556],
+      [113, 556],
+      [114, 333],
+      [115, 500],
+      [116, 278],
+      [117, 556],
+      [118, 500],
+      [119, 722],
+      [120, 500],
+      [121, 500],
+      [122, 500],
+      [123, 334],
+      [124, 260],
+      [125, 334],
+      [126, 584],
     ];
     seq.forEach(function (pair) {
       t[pair[0]] = pair[1];
@@ -101,14 +217,50 @@
 
   // Larguras por letra base para acentuadas comuns.
   var ACCENT_BASE = {
-    0xC0: 667, 0xC1: 667, 0xC2: 667, 0xC3: 667, 0xC4: 667, 0xC5: 667, 0xC7: 722,
-    0xC8: 667, 0xC9: 667, 0xCA: 667, 0xCC: 278, 0xCD: 278, 0xCE: 278,
-    0xD2: 778, 0xD3: 778, 0xD4: 778, 0xD5: 778, 0xD6: 778, 0xD9: 722,
-    0xDA: 722, 0xDB: 722, 0xDC: 722,
-    0xE0: 556, 0xE1: 556, 0xE2: 556, 0xE3: 556, 0xE4: 556, 0xE5: 556, 0xE7: 500,
-    0xE8: 556, 0xE9: 556, 0xEA: 556, 0xEC: 222, 0xED: 222, 0xEE: 222,
-    0xF2: 556, 0xF3: 556, 0xF4: 556, 0xF5: 556, 0xF6: 556, 0xF9: 556,
-    0xFA: 556, 0xFB: 556, 0xFC: 556
+    0xc0: 667,
+    0xc1: 667,
+    0xc2: 667,
+    0xc3: 667,
+    0xc4: 667,
+    0xc5: 667,
+    0xc7: 722,
+    0xc8: 667,
+    0xc9: 667,
+    0xca: 667,
+    0xcc: 278,
+    0xcd: 278,
+    0xce: 278,
+    0xd2: 778,
+    0xd3: 778,
+    0xd4: 778,
+    0xd5: 778,
+    0xd6: 778,
+    0xd9: 722,
+    0xda: 722,
+    0xdb: 722,
+    0xdc: 722,
+    0xe0: 556,
+    0xe1: 556,
+    0xe2: 556,
+    0xe3: 556,
+    0xe4: 556,
+    0xe5: 556,
+    0xe7: 500,
+    0xe8: 556,
+    0xe9: 556,
+    0xea: 556,
+    0xec: 222,
+    0xed: 222,
+    0xee: 222,
+    0xf2: 556,
+    0xf3: 556,
+    0xf4: 556,
+    0xf5: 556,
+    0xf6: 556,
+    0xf9: 556,
+    0xfa: 556,
+    0xfb: 556,
+    0xfc: 556,
   };
 
   function measureText(text, size) {
@@ -116,10 +268,10 @@
     var w = 0;
     for (var i = 0; i < text.length; i++) {
       var c = text.charCodeAt(i);
-      var cw = c < 256 && W_TABLE[c] ? W_TABLE[c] : (ACCENT_BASE[c] || 500);
+      var cw = c < 256 && W_TABLE[c] ? W_TABLE[c] : ACCENT_BASE[c] || 500;
       w += cw;
     }
-    return w / 1000 * size;
+    return (w / 1000) * size;
   }
 
   /** Corta o texto (com reticências) para caber em maxWidth pontos. */
@@ -160,19 +312,48 @@
       } else if (align === 'center') {
         x = x + ((boxWidth || 0) - measureText(text, size)) / 2;
       }
-      ops.push('BT ' + font + ' ' + size + ' Tf ' + color +
-        ' ' + x.toFixed(2) + ' ' + yy.toFixed(2) + ' Td (' + escapePdfString(text) + ') Tj ET');
+      ops.push(
+        'BT ' +
+          font +
+          ' ' +
+          size +
+          ' Tf ' +
+          color +
+          ' ' +
+          x.toFixed(2) +
+          ' ' +
+          yy.toFixed(2) +
+          ' Td (' +
+          escapePdfString(text) +
+          ') Tj ET'
+      );
     }
 
     function hLine(yy, color, width) {
-      ops.push(color + ' RG ' + (width || 0.6) + ' w ' + MARGIN + ' ' + yy.toFixed(2) +
-        ' m ' + (PAGE_W - MARGIN) + ' ' + yy.toFixed(2) + ' l S');
+      ops.push(
+        color +
+          ' RG ' +
+          (width || 0.6) +
+          ' w ' +
+          MARGIN +
+          ' ' +
+          yy.toFixed(2) +
+          ' m ' +
+          (PAGE_W - MARGIN) +
+          ' ' +
+          yy.toFixed(2) +
+          ' l S'
+      );
     }
 
     // ---- Cabeçalho (só primeira página) ----
     y -= 16;
     drawText(MARGIN, y, opts.company || 'NexFatura', 15, true, COLOR_TEXT);
-    var metaLines = String(opts.meta || '').split('\n').filter(function (l) { return l.trim(); });
+    var metaLines = String(opts.meta || '')
+      .split('\n')
+      .filter(function (l) {
+        return l.trim();
+      });
     metaLines.forEach(function (line) {
       y -= 11.5;
       drawText(MARGIN, y, line, 8.5, false, COLOR_MUTED);
@@ -182,13 +363,22 @@
     y -= 20;
     drawText(MARGIN, y, opts.title || 'Relatório', 13, true, COLOR_TEXT);
     y -= 13.5;
-    drawText(MARGIN, y, [opts.subtitle, opts.generatedLine].filter(Boolean).join('    ·    '), 9, false, COLOR_MUTED);
+    drawText(
+      MARGIN,
+      y,
+      [opts.subtitle, opts.generatedLine].filter(Boolean).join('    ·    '),
+      9,
+      false,
+      COLOR_MUTED
+    );
     y -= 12;
     hLine(y, COLOR_LINE, 0.8);
 
     var api = {};
 
-    api.space = function (h) { y -= (h || 10); };
+    api.space = function (h) {
+      y -= h || 10;
+    };
 
     api.note = function (text) {
       ensure(14);
@@ -226,12 +416,14 @@
       var rows = spec.rows || [];
       if (!cols.length || !rows.length) return;
 
-      var totalWeight = cols.reduce(function (sum, c) { return sum + (c.w || 1); }, 0);
+      var totalWeight = cols.reduce(function (sum, c) {
+        return sum + (c.w || 1);
+      }, 0);
       var xs = [];
       var acc = MARGIN;
       cols.forEach(function (c) {
         xs.push(acc);
-        acc += (c.w || 1) / totalWeight * USABLE_W;
+        acc += ((c.w || 1) / totalWeight) * USABLE_W;
       });
 
       var ROW_H = 17;
@@ -239,10 +431,29 @@
 
       function drawHeaderRow() {
         ensure(HEAD_H + ROW_H);
-        ops.push(COLOR_HEAD_FILL + ' rg ' + MARGIN + ' ' + (y - HEAD_H).toFixed(2) +
-          ' ' + USABLE_W.toFixed(2) + ' ' + HEAD_H.toFixed(2) + ' re f');
+        ops.push(
+          COLOR_HEAD_FILL +
+            ' rg ' +
+            MARGIN +
+            ' ' +
+            (y - HEAD_H).toFixed(2) +
+            ' ' +
+            USABLE_W.toFixed(2) +
+            ' ' +
+            HEAD_H.toFixed(2) +
+            ' re f'
+        );
         cols.forEach(function (c, i) {
-          drawText(xs[i] + 4, y - 13, c.label, 9, true, COLOR_TEXT, c.align, (c.w || 1) / totalWeight * USABLE_W - 8);
+          drawText(
+            xs[i] + 4,
+            y - 13,
+            c.label,
+            9,
+            true,
+            COLOR_TEXT,
+            c.align,
+            ((c.w || 1) / totalWeight) * USABLE_W - 8
+          );
         });
         y -= HEAD_H;
         hLine(y, COLOR_LINE, 0.6);
@@ -253,14 +464,31 @@
         if (rIdx % 2 === 1) {
           // sombreado alternado suave
           ensure(ROW_H);
-          ops.push('0.965 0.97 0.975 rg ' + MARGIN + ' ' + (y - ROW_H).toFixed(2) +
-            ' ' + USABLE_W.toFixed(2) + ' ' + ROW_H.toFixed(2) + ' re f');
+          ops.push(
+            '0.965 0.97 0.975 rg ' +
+              MARGIN +
+              ' ' +
+              (y - ROW_H).toFixed(2) +
+              ' ' +
+              USABLE_W.toFixed(2) +
+              ' ' +
+              ROW_H.toFixed(2) +
+              ' re f'
+          );
         }
         ensure(ROW_H);
         y -= ROW_H;
         cols.forEach(function (c, i) {
-          drawText(xs[i] + 4, y + 4.5, fitText(row[i], (c.w || 1) / totalWeight * USABLE_W - 8, 9),
-            9, false, COLOR_TEXT, c.align, (c.w || 1) / totalWeight * USABLE_W - 8);
+          drawText(
+            xs[i] + 4,
+            y + 4.5,
+            fitText(row[i], ((c.w || 1) / totalWeight) * USABLE_W - 8, 9),
+            9,
+            false,
+            COLOR_TEXT,
+            c.align,
+            ((c.w || 1) / totalWeight) * USABLE_W - 8
+          );
         });
         hLine(y, COLOR_LINE, 0.35);
       });
@@ -273,31 +501,53 @@
 
       // Rodapés (todas as páginas).
       pages.forEach(function (pageOps, pIdx) {
-        pageOps.push(COLOR_LINE + ' RG 0.6 w ' + MARGIN + ' ' + (FOOTER_Y + 10) +
-          ' m ' + (PAGE_W - MARGIN) + ' ' + (FOOTER_Y + 10) + ' l S');
+        pageOps.push(
+          COLOR_LINE +
+            ' RG 0.6 w ' +
+            MARGIN +
+            ' ' +
+            (FOOTER_Y + 10) +
+            ' m ' +
+            (PAGE_W - MARGIN) +
+            ' ' +
+            (FOOTER_Y + 10) +
+            ' l S'
+        );
         var footFont = '/F1 8 Tf ' + COLOR_MUTED + ' rg ';
         var left = opts.footer || 'NexFatura';
-        pageOps.push('BT ' + footFont + MARGIN + ' ' + FOOTER_Y +
-          ' Td (' + escapePdfString(left) + ') Tj ET');
+        pageOps.push(
+          'BT ' + footFont + MARGIN + ' ' + FOOTER_Y + ' Td (' + escapePdfString(left) + ') Tj ET'
+        );
         var right = 'Página ' + (pIdx + 1) + ' de ' + totalPages;
         var rx = PAGE_W - MARGIN - measureText(right, 8);
-        pageOps.push('BT ' + footFont + rx.toFixed(2) + ' ' + FOOTER_Y +
-          ' Td (' + escapePdfString(right) + ') Tj ET');
+        pageOps.push(
+          'BT ' +
+            footFont +
+            rx.toFixed(2) +
+            ' ' +
+            FOOTER_Y +
+            ' Td (' +
+            escapePdfString(right) +
+            ') Tj ET'
+        );
       });
 
       // ---- Montagem dos objetos ----
-      var chunks = [];   // Uint8Arrays pela ordem final
-      var offsets = [];  // offset do objeto i+1
+      var chunks = []; // Uint8Arrays pela ordem final
+      var offsets = []; // offset do objeto i+1
       var length = 0;
 
       function pushObj(id, bodyStr) {
         offsets[id] = length;
         var head = encodeWinAnsi(id + ' 0 obj\n');
         var body = encodeWinAnsi(bodyStr);
-        chunks.push(head); length += head.length;
-        chunks.push(body); length += body.length;
+        chunks.push(head);
+        length += head.length;
+        chunks.push(body);
+        length += body.length;
         var tail = encodeWinAnsi('\nendobj\n');
-        chunks.push(tail); length += tail.length;
+        chunks.push(tail);
+        length += tail.length;
       }
 
       chunks.push(encodeWinAnsi('%PDF-1.4\n%\u00E2\u00E3\u00CF\u00D3\n'));
@@ -310,42 +560,79 @@
       pushObj(1, '<< /Type /Catalog /Pages 2 0 R >>');
 
       var infoDate = new Date();
-      var dstr = 'D:' + infoDate.getFullYear() + pad(infoDate.getMonth() + 1, 2) +
-        pad(infoDate.getDate(), 2) + pad(infoDate.getHours(), 2) +
-        pad(infoDate.getMinutes(), 2) + pad(infoDate.getSeconds(), 2);
+      var dstr =
+        'D:' +
+        infoDate.getFullYear() +
+        pad(infoDate.getMonth() + 1, 2) +
+        pad(infoDate.getDate(), 2) +
+        pad(infoDate.getHours(), 2) +
+        pad(infoDate.getMinutes(), 2) +
+        pad(infoDate.getSeconds(), 2);
       var infoId = 5 + pageCount * 2;
-      pushObj(2, '<< /Type /Pages /Count ' + pageCount + ' /Kids [' +
-        pages.map(function (_, i) { return (5 + i * 2) + ' 0 R'; }).join(' ') + ' ] >>');
-      pushObj(3, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
-      pushObj(4, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
+      pushObj(
+        2,
+        '<< /Type /Pages /Count ' +
+          pageCount +
+          ' /Kids [' +
+          pages
+            .map(function (_, i) {
+              return 5 + i * 2 + ' 0 R';
+            })
+            .join(' ') +
+          ' ] >>'
+      );
+      pushObj(
+        3,
+        '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>'
+      );
+      pushObj(
+        4,
+        '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>'
+      );
 
       pages.forEach(function (pageOpsArr, i) {
         var pageId = 5 + i * 2;
         var contentId = pageId + 1;
         var contentBody = pageOpsArr.join('\n');
         var contentBytes = encodeWinAnsi(contentBody);
-        pushObj(pageId, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' +
-          PAGE_W + ' ' + PAGE_H + '] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ' +
-          contentId + ' 0 R >>');
+        pushObj(
+          pageId,
+          '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' +
+            PAGE_W +
+            ' ' +
+            PAGE_H +
+            '] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ' +
+            contentId +
+            ' 0 R >>'
+        );
         streamObjs.push({
           id: contentId,
           bytes: contentBytes,
           head: '<< /Length ' + contentBytes.length + ' >>\nstream\n',
-          tail: '\nendstream'
+          tail: '\nendstream',
         });
       });
 
-      pushObj(infoId, '<< /Title (' + escapePdfString(opts.title || 'Relatório') +
-        ') /Producer (NexFatura Mini-PDV Offline) /Creator (NexFatura) /CreationDate (' + dstr + ') >>');
+      pushObj(
+        infoId,
+        '<< /Title (' +
+          escapePdfString(opts.title || 'Relatório') +
+          ') /Producer (NexFatura Mini-PDV Offline) /Creator (NexFatura) /CreationDate (' +
+          dstr +
+          ') >>'
+      );
 
       // Streams escritos manualmente (binário puro).
       streamObjs.forEach(function (so) {
         offsets[so.id] = length;
         var headBytes = encodeWinAnsi(so.id + ' 0 obj\n' + so.head);
         var tailBytes = encodeWinAnsi(so.tail + '\nendobj\n');
-        chunks.push(headBytes); length += headBytes.length;
-        chunks.push(so.bytes); length += so.bytes.length;
-        chunks.push(tailBytes); length += tailBytes.length;
+        chunks.push(headBytes);
+        length += headBytes.length;
+        chunks.push(so.bytes);
+        length += so.bytes.length;
+        chunks.push(tailBytes);
+        length += tailBytes.length;
       });
 
       var maxObj = Math.max(infoId, 5 + (pageCount - 1) * 2 + 1);
@@ -359,16 +646,28 @@
           xref += pad(offsets[oid], 10) + ' 00000 n \n';
         }
       }
-      xref += 'trailer\n<< /Size ' + (maxObj + 1) + ' /Root 1 0 R /Info ' + infoId + ' 0 R >>\n' +
-        'startxref\n' + xrefOffset + '\n%%EOF';
+      xref +=
+        'trailer\n<< /Size ' +
+        (maxObj + 1) +
+        ' /Root 1 0 R /Info ' +
+        infoId +
+        ' 0 R >>\n' +
+        'startxref\n' +
+        xrefOffset +
+        '\n%%EOF';
 
       chunks.push(encodeWinAnsi(xref));
 
       var total = 0;
-      chunks.forEach(function (ch) { total += ch.length; });
+      chunks.forEach(function (ch) {
+        total += ch.length;
+      });
       var bytes = new Uint8Array(total);
       var pos = 0;
-      chunks.forEach(function (ch) { bytes.set(ch, pos); pos += ch.length; });
+      chunks.forEach(function (ch) {
+        bytes.set(ch, pos);
+        pos += ch.length;
+      });
 
       return new Blob([bytes], { type: 'application/pdf' });
     };
@@ -377,6 +676,6 @@
   }
 
   window.Pdf = {
-    create: create
+    create: create,
   };
 })(window);

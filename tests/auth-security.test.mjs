@@ -9,27 +9,47 @@ import { createSandbox, loadModule } from './helpers/env.mjs';
 
 // Stub Dexie mínimo (db.js exige um global Dexie para carregar)
 class FakeTable {
-  count() { return Promise.resolve(1); }
-  add() { return Promise.resolve(); }
-  update() { return Promise.resolve(); }
-  get() { return Promise.resolve(undefined); }
-  toArray() { return Promise.resolve([]); }
-  filter() { return { modify: () => Promise.resolve() }; }
-  where() { return { equals: () => ({ first: () => Promise.resolve(null) }) }; }
+  count() {
+    return Promise.resolve(1);
+  }
+  add() {
+    return Promise.resolve();
+  }
+  update() {
+    return Promise.resolve();
+  }
+  get() {
+    return Promise.resolve(undefined);
+  }
+  toArray() {
+    return Promise.resolve([]);
+  }
+  filter() {
+    return { modify: () => Promise.resolve() };
+  }
+  where() {
+    return { equals: () => ({ first: () => Promise.resolve(null) }) };
+  }
 }
 class DexieStub {
   constructor(name) {
     this.name = name;
     for (const t of ['settings', 'users', 'products']) this[t] = new FakeTable();
   }
-  version() { return { stores: () => {} }; }
-  on() { return this; }
-  open() { return Promise.resolve(); }
+  version() {
+    return { stores: () => {} };
+  }
+  on() {
+    return this;
+  }
+  open() {
+    return Promise.resolve();
+  }
 }
 
 function loadSecurityWithDb() {
   const sandbox = createSandbox({ Dexie: DexieStub });
-  loadModule(sandbox, 'db.js');       // fornece window.hashPin legado + DEFAULT_ADMIN_PIN
+  loadModule(sandbox, 'db.js'); // fornece window.hashPin legado + DEFAULT_ADMIN_PIN
   loadModule(sandbox, 'security.js'); // módulo novo
   return sandbox.window;
 }

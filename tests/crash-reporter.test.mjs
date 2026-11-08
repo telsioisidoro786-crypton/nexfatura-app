@@ -34,8 +34,11 @@ function createSandbox() {
       getElementById: () => null,
       addEventListener: () => {},
       createElement: () => ({
-        className: '', style: {}, appendChild: () => {},
-        addEventListener: () => {}, setAttribute: () => {},
+        className: '',
+        style: {},
+        appendChild: () => {},
+        addEventListener: () => {},
+        setAttribute: () => {},
       }),
     },
     localStorage: (() => {
@@ -75,10 +78,26 @@ function createSandbox() {
     screen: { width: 1080, height: 1920, pixelRatio: 3 },
     Intl: Intl,
     Date: Date,
-    Map, Set, Promise, Symbol, Proxy, Reflect,
-    WeakMap, WeakSet, Math, JSON, RegExp,
-    Error, TypeError, parseInt, parseFloat,
-    isNaN, isFinite, NaN, Infinity, undefined,
+    Map,
+    Set,
+    Promise,
+    Symbol,
+    Proxy,
+    Reflect,
+    WeakMap,
+    WeakSet,
+    Math,
+    JSON,
+    RegExp,
+    Error,
+    TypeError,
+    parseInt,
+    parseFloat,
+    isNaN,
+    isFinite,
+    NaN,
+    Infinity,
+    undefined,
   };
   ctx.window = ctx;
   ctx.self = ctx;
@@ -124,7 +143,10 @@ describe('CrashReporter', () => {
 
   it('init configura corretamente', async () => {
     const s = createSandbox();
-    s.window.App = { state: { currentView: 'pdv', currentUser: null }, updateConfig: { version: '1.11.0' } };
+    s.window.App = {
+      state: { currentView: 'pdv', currentUser: null },
+      updateConfig: { version: '1.11.0' },
+    };
     loadModule(s, 'crash-reporter.js');
     const r = s.window.CrashReporter;
     r.init({ endpoint: 'https://example.com/crashes', enabled: true, appVersion: '2.0.0' });
@@ -135,7 +157,10 @@ describe('CrashReporter', () => {
 
   it('init idempotente', async () => {
     const s = createSandbox();
-    s.window.App = { state: { currentView: 'pdv', currentUser: null }, updateConfig: { version: '1.11.0' } };
+    s.window.App = {
+      state: { currentView: 'pdv', currentUser: null },
+      updateConfig: { version: '1.11.0' },
+    };
     loadModule(s, 'crash-reporter.js');
     const r = s.window.CrashReporter;
     r.init({ appVersion: '1.0.0' });

@@ -12,9 +12,19 @@ import { createSandbox, loadModule } from './helpers/env.mjs';
 /** Stub do Dexie suficiente para o db.js carregar sem tocar em IndexedDB. */
 class FakeDexie {
   constructor() {}
-  version() { return { stores() { return this; } }; }
-  on() { return this; }
-  open() { return Promise.reject(new Error('sem IndexedDB nos testes')); }
+  version() {
+    return {
+      stores() {
+        return this;
+      },
+    };
+  }
+  on() {
+    return this;
+  }
+  open() {
+    return Promise.reject(new Error('sem IndexedDB nos testes'));
+  }
 }
 
 const sandbox = createSandbox({ Dexie: FakeDexie });
@@ -26,8 +36,12 @@ function makeTable(rows = []) {
   let nextId = rows.reduce((m, r) => Math.max(m, r.id || 0), 0) + 1;
   return {
     _rows: rows,
-    count() { return Promise.resolve(this._rows.length); },
-    get(id) { return Promise.resolve(this._rows.find((r) => r.id === id)); },
+    count() {
+      return Promise.resolve(this._rows.length);
+    },
+    get(id) {
+      return Promise.resolve(this._rows.find((r) => r.id === id));
+    },
     add(obj) {
       const id = obj.id !== undefined ? obj.id : nextId++;
       obj.id = id;
@@ -46,10 +60,12 @@ function makeTable(rows = []) {
         modify(patch) {
           matches.forEach((row) => Object.assign(row, patch));
           return Promise.resolve(matches.length);
-        }
+        },
       };
     },
-    toArray() { return Promise.resolve([...this._rows]); }
+    toArray() {
+      return Promise.resolve([...this._rows]);
+    },
   };
 }
 
@@ -57,7 +73,7 @@ function makeFakeDb({ settings = [], users = [], products = [] } = {}) {
   return {
     settings: makeTable(settings),
     users: makeTable(users),
-    products: makeTable(products)
+    products: makeTable(products),
   };
 }
 
@@ -105,8 +121,8 @@ describe('DbUpgrades.backfillMinStock', () => {
     const db = makeFakeDb({
       products: [
         { id: 1, name: 'Antigo', stockQuantity: 5 },
-        { id: 2, name: 'Moderno', stockQuantity: 9, minStockThreshold: 3 }
-      ]
+        { id: 2, name: 'Moderno', stockQuantity: 9, minStockThreshold: 3 },
+      ],
     });
     await DbUpgrades.backfillMinStock(db);
     const rows = await db.products.toArray();
@@ -119,15 +135,15 @@ describe('DbUpgrades.patchMissingSettings — preservação de dados do utilizad
   it('preenche campos novos sem tocar nos configurados', async () => {
     const db = makeFakeDb({
       // instalação v2: só conhecia estes campos
-      settings: [{ id: 1, companyName: 'Mercado Kimbo', companyLogo: 'data:x' }]
+      settings: [{ id: 1, companyName: 'Mercado Kimbo', companyLogo: 'data:x' }],
     });
     await DbUpgrades.patchMissingSettings(db);
     const s = await db.settings.get(1);
-    assert.equal(s.companyName, 'Mercado Kimbo');      // preservado
-    assert.equal(s.companyLogo, 'data:x');             // preservado
-    assert.equal(s.companyNIF, DEFAULTS.companyNIF);   // preenchido
-    assert.equal(s.receiptCounter, 0);                 // preenchido
-    assert.equal(s.autoBackupEnabled, false);          // preenchido
+    assert.equal(s.companyName, 'Mercado Kimbo'); // preservado
+    assert.equal(s.companyLogo, 'data:x'); // preservado
+    assert.equal(s.companyNIF, DEFAULTS.companyNIF); // preenchido
+    assert.equal(s.receiptCounter, 0); // preenchido
+    assert.equal(s.autoBackupEnabled, false); // preenchido
   });
 
   it('segunda execução não altera nada (idempotente)', async () => {

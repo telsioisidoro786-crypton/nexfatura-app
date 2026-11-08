@@ -9,7 +9,9 @@ if (typeof window !== 'undefined') {
     var display = document.getElementById('error-display');
     var content = document.getElementById('error-content');
     if (display && content) {
-      content.textContent = 'Error: ' + e.message + '\nFile: ' + e.filename + ':' + e.lineno + ':' + e.colno + '\n\nStack:\n' + (e.error && e.error.stack || 'No stack trace');
+      content.textContent = `Error: ${e.message}\nFile: ${e.filename}:${e.lineno}:${
+        e.colno
+      }\n\nStack:\n${(e.error && e.error.stack) || 'No stack trace'}`;
       display.style.display = 'block';
     }
     console.error('Global error:', e);
@@ -19,7 +21,9 @@ if (typeof window !== 'undefined') {
     var display = document.getElementById('error-display');
     var content = document.getElementById('error-content');
     if (display && content) {
-      content.textContent = 'Unhandled Promise Rejection: ' + (e.reason && e.reason.message || e.reason) + '\n\nStack:\n' + (e.reason && e.reason.stack || 'No stack trace');
+      content.textContent = `Unhandled Promise Rejection: ${
+        (e.reason && e.reason.message) || e.reason
+      }\n\nStack:\n${(e.reason && e.reason.stack) || 'No stack trace'}`;
       display.style.display = 'block';
     }
     console.error('Unhandled rejection:', e.reason);
@@ -36,7 +40,9 @@ if (typeof window !== 'undefined') {
     if (el) {
       el.style.opacity = '0';
       el.style.transition = 'opacity 0.3s';
-      setTimeout(function () { el.style.display = 'none'; }, 300);
+      setTimeout(function () {
+        el.style.display = 'none';
+      }, 300);
     }
   };
   console.log('Loading indicator ready');
@@ -46,7 +52,8 @@ if (typeof window !== 'undefined') {
     var loadingEl = document.getElementById('app-loading');
     if (loadingEl && loadingEl.style.display !== 'none') {
       console.warn('[boot-early] Loading travado após 20s - mostrando erro');
-      loadingEl.innerHTML = '<div style="color:#ff6b6b; text-align:center; padding:20px; max-width:90%;">' +
+      loadingEl.innerHTML =
+        '<div style="color:#ff6b6b; text-align:center; padding:20px; max-width:90%;">' +
         '<h3>Erro ao carregar aplicação</h3>' +
         '<p>A aplicação não conseguiu iniciar.</p>' +
         '<p style="font-size:12px; opacity:0.7;">Verifique o console do navegador (F12) para detalhes.</p>' +

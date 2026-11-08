@@ -31,7 +31,9 @@ function loadPrivateKey(explicitArg) {
 
 const [, , modo, manifestPath, keyArg] = process.argv;
 if (!modo || !manifestPath || !['assinar', 'verificar'].includes(modo)) {
-  console.error('Uso: node scripts/ota-sign.mjs <assinar|verificar> <update.json> [chave-privada.b64]');
+  console.error(
+    'Uso: node scripts/ota-sign.mjs <assinar|verificar> <update.json> [chave-privada.b64]'
+  );
   process.exit(1);
 }
 
@@ -45,7 +47,7 @@ if (modo === 'assinar') {
   const priv = loadPrivateKey(keyArg);
   const sig = crypto.sign(null, data, priv); // Ed25519: hash/null
   manifest.signature = sig.toString('base64');
-  fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n', 'utf8');
+  fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
 
   // Self-check: re-verifica com a pública derivada da própria privada
   const pub = crypto.createPublicKey(priv);

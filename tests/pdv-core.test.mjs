@@ -15,7 +15,7 @@ describe('PdvCore.itemsToText', () => {
     assert.equal(
       PdvCore.itemsToText([
         { qty: 2, name: 'Arroz 5kg' },
-        { qty: 1, name: 'Óleo 1L' }
+        { qty: 1, name: 'Óleo 1L' },
       ]),
       '2x Arroz 5kg, 1x Óleo 1L'
     );
@@ -93,8 +93,8 @@ describe('PdvCore.buildDeliveryFromSale', () => {
     customerId: 7,
     items: [
       { qty: 2, name: 'Arroz 5kg' },
-      { qty: 1, name: 'Açúcar' }
-    ]
+      { qty: 1, name: 'Açúcar' },
+    ],
   };
 
   it('liga a entrega à venda e herda o cliente', () => {

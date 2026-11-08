@@ -14,7 +14,10 @@ const PrintQueue = sandbox.window.PrintQueue;
 /** Deferred manual para controlar a ordem de resolução nos testes. */
 function deferred() {
   let resolve, reject;
-  const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
+  const promise = new Promise((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
   return { promise, resolve, reject };
 }
 
@@ -40,8 +43,14 @@ describe('PrintQueue — fila de impressão', () => {
     const order = [];
     // O 1.º demora mais, mas o 2.º tem de esperar pela vez dele.
     const first = deferred();
-    const p1 = PrintQueue.enqueue(() => first.promise.then(() => { order.push(1); }));
-    const p2 = PrintQueue.enqueue(async () => { order.push(2); });
+    const p1 = PrintQueue.enqueue(() =>
+      first.promise.then(() => {
+        order.push(1);
+      })
+    );
+    const p2 = PrintQueue.enqueue(async () => {
+      order.push(2);
+    });
     setTimeout(() => first.resolve(), 10);
     await Promise.all([p1, p2]);
     assert.deepEqual(order, [1, 2]);
@@ -49,8 +58,13 @@ describe('PrintQueue — fila de impressão', () => {
 
   it('falha é isolada: job que rejeita não impede os seguintes', async () => {
     const results = [];
-    const boom = PrintQueue.enqueue(async () => { throw new Error('impressora caiu'); });
-    const after = PrintQueue.enqueue(async () => { results.push('correu'); return 'ok'; });
+    const boom = PrintQueue.enqueue(async () => {
+      throw new Error('impressora caiu');
+    });
+    const after = PrintQueue.enqueue(async () => {
+      results.push('correu');
+      return 'ok';
+    });
     await assert.rejects(boom, /impressora caiu/);
     assert.equal(await after, 'ok'); // sobreviveu à falha anterior
     assert.deepEqual(results, ['correu']);
