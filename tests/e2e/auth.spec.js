@@ -1,15 +1,23 @@
 /**
- * auth.spec.js — Testes E2E: Login, PIN, Bloqueio
+ * auth.spec.js — Testes E2E: Login (UI nova: perfil → usuário → PIN)
  *
  * Cenários testados:
- * 1. Login com PIN padrão (1234)
- * 2. Força troca de PIN no primeiro login
- * 3. Login com PIN inválido
- * 4. Bloqueio após 5 tentativas erradas
- * 5. Logout / tranca a tela
+ * 1. Ecrã de login em 3 etapas renderiza no boot
+ * 2. Cartões de perfil sem usuários ficam desativados
+ * 3. Login com PIN de fábrica força troca de PIN
+ * 4. Login com PIN inválido mostra erro e mantém o ecrã
+ * 5. Trocar de usuário (logout) volta ao ecrã de login
  */
 const { test, expect } = require('@playwright/test');
-const { setupCleanState, waitForApp, login } = require('./helpers');
+const {
+  setupCleanState,
+  waitForApp,
+  waitForToast,
+  loginAs,
+  logout,
+  seedUser,
+  DB_TIMEOUT,
+} = require('./helpers');
 
 test.describe('Autenticação (Auth)', () => {
   test.beforeEach(async ({ page }) => {
@@ -18,85 +26,113 @@ test.describe('Autenticação (Auth)', () => {
     await waitForApp(page);
   });
 
-  test('1. Tela de login é exibida no boot', async ({ page }) => {
-    const lock = page.locator('#auth-lock');
-    await expect(lock).toBeVisible();
+  test('1. Ecrã de login em 3 etapas renderiza no boot', async ({ page }) => {
+    // Etapa 1: cartões de perfil
+    await expect(page.locator('#login-role-cards .role-card').first()).toBeVisible();
+    const cards = page.locator('#login-role-cards .role-card');
+    await expect(cards).toHaveCount(3);
 
-    const select = page.locator('#lock-user-select');
-    await expect(select).toBeVisible();
-    const options = await select.locator('option').all();
-    expect(options.length).toBeGreaterThan(0);
+    // admin tem usuário de fábrica; os outros começam vazios
+    await expect(page.locator('.role-card[data-role="admin"]')).toContainText('1 usuário(s)');
+    await expect(page.locator('.role-card[data-role="lojista"]')).toContainText('0 usuário(s)');
 
-    const pinInput = page.locator('#lock-pin-input');
-    await expect(pinInput).toBeVisible();
+    // Etapa 2: cartão admin → lista de usuários
+    await page.locator('.role-card[data-role="admin"]').click();
+    await expect(page.locator('#login-user-list .user-list-item')).toHaveCount(1);
 
-    const loginBtn = page.locator('#lock-login-btn');
-    await expect(loginBtn).toBeVisible();
+    // Etapa 3: PIN
+    await page.locator('#login-user-list .user-list-item').first().click();
+    await expect(page.locator('#login-pin-input')).toBeVisible();
+    await expect(page.locator('#login-pin-submit')).toBeVisible();
   });
 
-  test('2. Login com PIN padrão redireciona para troca de PIN', async ({ page }) => {
-    const select = page.locator('#lock-user-select');
-    const options = await select.locator('option').allTextContents();
-    const adminIdx = options.findIndex((o) => o.includes('Administrador'));
-    if (adminIdx >= 0) {
-      await select.selectOption({ index: adminIdx });
-    }
-
-    await page.locator('#lock-pin-input').fill('1234');
-    await page.locator('#lock-pin-input').press('Enter');
-    await page.waitForTimeout(800);
-
-    const forceModal = page.locator('#force-pin-modal');
-    const isModalVisible = await forceModal.isVisible().catch(() => false);
-
-    if (isModalVisible) {
-      const inputs = forceModal.locator('input[type="password"], input[type="tel"]');
-      const inputCount = await inputs.count();
-      expect(inputCount).toBeGreaterThanOrEqual(1);
-    }
+  test('2. Cartão de perfil sem usuários não entra na lista', async ({ page }) => {
+    const card = page.locator('.role-card[data-role="caixista"]');
+    await expect(card).toContainText('0 usuário(s)');
+    await card.click();
+    // Permanece na seleção de perfis (toast de aviso, sem lista)
+    await expect(page.locator('#login-user-list .user-list-item').first()).toBeHidden();
+    await expect(page.locator('#login-role-cards .role-card').first()).toBeVisible();
   });
 
-  test('3. Login com PIN inválido mostra erro', async ({ page }) => {
-    const select = page.locator('#lock-user-select');
-    await select.selectOption({ index: 0 });
+  test('3. Login com PIN de fábrica força troca de PIN', async ({ page }) => {
+    await loginAs(page, { role: 'admin', pin: '1234', newPin: '9876' });
 
-    await page.locator('#lock-pin-input').fill('9999');
-    await page.locator('#lock-pin-input').press('Enter');
-    await page.waitForTimeout(1000);
+    // PIN mudou: o login subsequente com 1234 falha e mostra erro no ecrã
+    await logout(page);
+    await page.locator('.role-card[data-role="admin"]').click();
+    await page.locator('#login-user-list .user-list-item').first().click();
+    await page.locator('#login-pin-input').waitFor({ state: 'visible', timeout: DB_TIMEOUT });
+    await page.locator('#login-pin-input').fill('1234');
+    await page.locator('#login-pin-input').press('Enter');
+    await page.waitForTimeout(2000);
 
-    const lock = page.locator('#auth-lock');
-    await expect(lock).toBeVisible();
+    await expect(page.locator('#login-screen')).toBeVisible();
+    await expect(page.locator('#login-pin-error')).toBeVisible();
+    await expect(page.locator('#login-pin-error')).toContainText(/PIN incorreto/);
   });
 
-  test('4. PIN input existe e aceita entrada', async ({ page }) => {
-    const pinInput = page.locator('#lock-pin-input');
-    await expect(pinInput).toBeVisible();
-    // Preenche com PIN numérico
-    await pinInput.fill('1234');
-    const value = await pinInput.inputValue();
-    expect(value).toBe('1234');
+  test('4. Login com PIN inválido mostra erro e mantém o ecrã', async ({ page }) => {
+    // Troca o PIN para 4321 (sem isso 1234 abriria o modal de troca em vez de dar erro)
+    await loginAs(page, { role: 'admin', pin: '1234', newPin: '4321' });
+
+    // Logout e tenta PIN errado
+    await logout(page);
+    await page.locator('.role-card[data-role="admin"]').click();
+    await page.locator('#login-user-list .user-list-item').first().click();
+    await page.locator('#login-pin-input').waitFor({ state: 'visible', timeout: DB_TIMEOUT });
+    await page.locator('#login-pin-input').fill('9999');
+    await page.locator('#login-pin-input').press('Enter');
+    await page.waitForTimeout(2000);
+
+    await expect(page.locator('#login-screen')).toBeVisible();
+    await expect(page.locator('#login-pin-error')).toBeVisible();
+    await expect(page.locator('#login-screen')).toContainText(/PIN incorreto/);
   });
 
-  test('5. Login com Enter funciona', async ({ page }) => {
-    const select = page.locator('#lock-user-select');
-    await select.selectOption({ index: 0 });
+  test('5. Múltiplos usuários aparecem por papel e logout volta ao login', async ({ page }) => {
+    // Login como admin para seed de 2 usuários
+    await loginAs(page, { role: 'admin', pin: '1234', newPin: '5678' });
+    await seedUser(page, { name: 'Caixa A', role: 'caixista', pin: '1111' });
+    await seedUser(page, { name: 'Caixa B', role: 'caixista', pin: '2222' });
 
-    const pinInput = page.locator('#lock-pin-input');
-    await pinInput.fill('1234');
-    await pinInput.press('Enter');
-    await page.waitForTimeout(1500);
+    await logout(page);
 
-    // Após Enter, ou o lock desaparece ou o force-modal aparece
-    const isLockHidden = await page.evaluate(() => {
-      const lock = document.getElementById('auth-lock');
-      return (
-        !lock || lock.classList.contains('hidden') || getComputedStyle(lock).display === 'none'
-      );
+    // O papel caixista agora mostra os 2 usuários
+    await page.locator('.role-card[data-role="caixista"]').click();
+    await page.locator('#login-user-list .user-list-item').first().waitFor({
+      state: 'visible',
+      timeout: DB_TIMEOUT,
     });
-    const isForceVisible = await page
-      .locator('#force-pin-modal')
-      .isVisible()
-      .catch(() => false);
-    expect(isLockHidden || isForceVisible).toBeTruthy();
+    await expect(page.locator('#login-user-list .user-list-item')).toHaveCount(2);
+    await expect(
+      page.locator('#login-user-list .user-list-item:has-text("Caixa A")')
+    ).toBeVisible();
+    await expect(
+      page.locator('#login-user-list .user-list-item:has-text("Caixa B")')
+    ).toBeVisible();
+
+    // Login como Caixa B (manual: já estamos na lista de usuários)
+    await page.locator('#login-user-list .user-list-item:has-text("Caixa B")').click();
+    const pinInput = page.locator('#login-pin-input');
+    await pinInput.waitFor({ state: 'visible', timeout: DB_TIMEOUT });
+    await pinInput.fill('2222');
+    await pinInput.press('Enter');
+    await page.waitForFunction(
+      () => {
+        const s = document.getElementById('login-screen');
+        return s.classList.contains('hidden') || getComputedStyle(s).display === 'none';
+      },
+      null,
+      { timeout: DB_TIMEOUT }
+    );
+    await page.waitForFunction(
+      () => {
+        const v = document.getElementById('view-pdv');
+        return v && !v.classList.contains('hidden');
+      },
+      null,
+      { timeout: DB_TIMEOUT }
+    );
   });
 });

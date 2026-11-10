@@ -1,24 +1,28 @@
 /**
  * helpers.js — Utilitários compartilhados para testes E2E
  *
- * Funções reutilizáveis: login, navegação, waits, limpeza de estado.
+ * Fluxo de login (UI atual, login.js):
+ *   1. Cartões de perfil  → .role-card[data-role="admin|lojista|caixista"]
+ *   2. Lista de usuários  → .user-list-item[data-user-id]
+ *   3. PIN                → #login-pin-input + Enter (ou #login-pin-submit)
+ *   4. PIN padrão (1234)  → modal forçado #pin-change-new/#pin-change-confirm
  *
- * DECISÃO: Usamos page.addInitScript() para setar localStorage ANTES
- * do boot do app, evitando que o onboarding overlay apareça e bloqueie
- * os testes. Isto é mais fiável do que tentar fechar o overlay depois.
+ * Funções reutilizáveis: login, seedUser, navegação, waits, limpeza de estado.
+ * addInitScript() seta localStorage ANTES do boot do app, evitando o
+ * overlay de onboarding bloquear os testes.
  */
 const { expect } = require('@playwright/test');
 
-/** Timeout para operações assíncronas (IndexedDB, toasts). */
-const DB_TIMEOUT = 10_000;
+/** Timeout para operações assíncronas (IndexedDB, toasts). 20s: sob carga da
+ * suite serial os PBKDF2 (150k iterações) e boots chegam perto dos 10s. */
+const DB_TIMEOUT = 20_000;
+
+/** Dashboard inicial de cada papel (login.js ROLE_META). */
+const ROLE_DASHBOARD = { admin: 'settings', lojista: 'products', caixista: 'pdv' };
 
 /**
  * Configura o estado inicial do app antes do boot.
  * Deve ser CHAMADO ANTES de page.goto('/').
- *
- * Define:
- * - nexfatura_onboarding_seen → impede overlay de onboarding
- * - nexfatura_pin_lock → limpa lockouts anteriores
  */
 async function setupCleanState(page) {
   await page.addInitScript(() => {
@@ -29,10 +33,7 @@ async function setupCleanState(page) {
 
 /**
  * Espera o app inicializar completamente:
- * - IndexedDB pronto
- * - Tela de login visível
- * - Splash screen desaparecida
- * - Onboarding dispensado
+ * splash desaparecida, #login-screen visível, cartões de perfil renderizados.
  */
 async function waitForApp(page) {
   // Espera o splash screen desaparecer
@@ -40,35 +41,20 @@ async function waitForApp(page) {
     .waitForFunction(
       () => {
         const splash = document.getElementById('app-splash-screen');
-        return !splash || splash.classList.contains('fade-out') || !splash.parentNode;
+        return !splash || splash.parentElement === null || splash.classList.contains('hidden');
       },
       { timeout: DB_TIMEOUT }
     )
     .catch(() => {}); // splash pode já ter desaparecido
 
-  // Espera o overlay de login aparecer
-  await page
-    .waitForSelector('#auth-lock', { state: 'visible', timeout: DB_TIMEOUT })
-    .catch(async () => {
-      // Se o lock não apareceu, pode ser que o app já tenha inicializado
-      // sem lock (IndexedDB com sessão válida). Tenta garantir que o onboarding não bloqueia.
-      await dismissOverlays(page);
-    });
+  // Ecrã de login visível
+  await page.waitForSelector('#login-screen', { state: 'visible', timeout: DB_TIMEOUT });
 
-  // Espera o select de usuários estar populado (se o lock estiver visível)
-  const lockVisible = await page
-    .locator('#auth-lock')
-    .isVisible()
-    .catch(() => false);
-  if (lockVisible) {
-    await page.waitForFunction(
-      () => {
-        const sel = document.getElementById('lock-user-select');
-        return sel && sel.options.length > 0;
-      },
-      { timeout: DB_TIMEOUT }
-    );
-  }
+  // Cartões de perfil renderizados (loadUsersByRole corre assincronamente)
+  await page.waitForFunction(
+    () => document.querySelectorAll('#login-role-cards .role-card').length > 0,
+    { timeout: DB_TIMEOUT }
+  );
 
   // Garante que o onboarding está escondido (defesa extra)
   await page.evaluate(() => {
@@ -81,112 +67,209 @@ async function waitForApp(page) {
 }
 
 /**
- * Faz login com o PIN especificado.
- * Trata: PIN forçado (primeiro login), lockout, e overlays.
+ * Login completo no fluxo atual da app.
  *
  * @param {Page} page
- * @param {string} pin - PIN a usar (default '1234')
- * @param {string} newPin - Novo PIN se forçado (default '5678')
+ * @param {object} opts
+ * @param {string} opts.role    - 'admin' | 'lojista' | 'caixista'
+ * @param {string} opts.pin     - PIN atual do usuário ('1234' na fábrica)
+ * @param {string} opts.newPin  - PIN a definir se o modal de troca forçada abrir
+ * @param {string} [opts.username] - usuário específico dentro do papel (default: 1º)
  */
-async function login(page, pin = '1234', newPin = '5678') {
+async function loginAs(
+  page,
+  { role = 'admin', pin = '1234', newPin = '5678', username = null } = {}
+) {
   await waitForApp(page);
 
-  // Seleciona o primeiro usuário ativo
-  const select = page.locator('#lock-user-select');
-  await select.waitFor({ state: 'visible', timeout: DB_TIMEOUT });
-
-  const options = await select.locator('option').allTextContents();
-  const adminOption = options.find((o) => /administrador|admin/i.test(o));
-  if (adminOption) {
-    await select.selectOption({ label: adminOption });
-  } else if (options.length > 0) {
-    await select.selectOption({ index: 0 });
+  // 1. Cartão do papel
+  const card = page.locator(`.role-card[data-role="${role}"]`);
+  await card.waitFor({ state: 'visible', timeout: DB_TIMEOUT });
+  const disabled = (await card.getAttribute('class'))?.includes('role-card-disabled');
+  if (disabled) {
+    throw new Error(
+      `Papel "${role}" sem usuários ativos — crie um usuário deste papel antes (helpers.seedUser).`
+    );
   }
+  await card.click();
 
-  // Digita o PIN e submete
-  const pinInput = page.locator('#lock-pin-input');
+  // 2. Usuário
+  const userItem = username
+    ? page.locator(`.user-list-item:has-text("${username}")`).first()
+    : page.locator('.user-list-item').first();
+  await userItem.waitFor({ state: 'visible', timeout: DB_TIMEOUT });
+  await userItem.click();
+
+  // 3. PIN + Enter
+  const pinInput = page.locator('#login-pin-input');
+  await pinInput.waitFor({ state: 'visible', timeout: DB_TIMEOUT });
   await pinInput.fill(pin);
   await pinInput.press('Enter');
 
-  // Aguarda o resultado
-  await page.waitForTimeout(800);
-
-  // ---- Trata modal de PIN forçado (primeiro login com 1234) ----
-  const forceModal = page.locator('#force-pin-modal');
-  const isForceVisible = await forceModal.isVisible().catch(() => false);
-
-  if (isForceVisible) {
-    // Preenche todos os inputs de password do modal
-    const passInputs = forceModal.locator('input[type="password"], input[type="tel"]');
-    const count = await passInputs.count();
-    for (let i = 0; i < count; i++) {
-      await passInputs.nth(i).fill(newPin);
-    }
-
-    // Submete o modal
-    const confirmBtn = forceModal
-      .locator(
-        'button[type="submit"], button.btn-primary, button:has-text("Confirmar"), button:has-text("Guardar")'
-      )
-      .first();
-    if (await confirmBtn.isVisible().catch(() => false)) {
-      await confirmBtn.click();
-    } else {
-      // Fallback: pressiona Enter no último input
-      await passInputs.last().press('Enter');
-    }
-    await page.waitForTimeout(1000);
-  }
-
-  // ---- Espera o lock screen desaparecer ----
-  await page.waitForFunction(
+  // 4. Espera determinística por UM de dois estados:
+  //    - modal de troca de PIN forçada abrir (PIN de fábrica), ou
+  //    - ecrã de login esconder (login concluído sem troca)
+  //    (isVisible() logo após o Enter perde a corrida: o modal abre async)
+  const outcome = await page.waitForFunction(
     () => {
-      const lock = document.getElementById('auth-lock');
-      return (
-        !lock || lock.classList.contains('hidden') || getComputedStyle(lock).display === 'none'
-      );
+      const modal = document.getElementById('pin-change-new');
+      const screen = document.getElementById('login-screen');
+      if (modal && !modal.classList.contains('hidden')) return 'modal';
+      if (
+        screen &&
+        (screen.classList.contains('hidden') || getComputedStyle(screen).display === 'none')
+      ) {
+        return 'logged';
+      }
+      return null;
     },
+    null,
     { timeout: DB_TIMEOUT }
   );
+  // waitForFunction devolve um JSHandle, não o valor bruto — extrair antes de
+  // comparar (comparar o handle com 'modal' era sempre false e o ramo do
+  // modal nunca corria).
+  const outcomeString =
+    typeof outcome === 'object' && outcome !== null
+      ? String(await outcome.jsonValue().catch(() => ''))
+      : String(outcome);
 
-  // ---- Fecha onboarding se ainda visível ----
-  await page.evaluate(() => {
-    const ob = document.getElementById('app-onboarding');
-    if (ob && !ob.classList.contains('hidden')) {
-      ob.classList.add('hidden');
-      localStorage.setItem('nexfatura_onboarding_seen', 'true');
+  if (outcomeString === 'modal') {
+    // O wrapper do modal não tem id — âncora no overlay que contém o input
+    // (#pin-change-new); '.modal-overlay .modal-form button[type=submit]'
+    // genérico colide com os modais estáticos do index.html (product-form,
+    // register-movement-form, …)
+    const pinModal = page
+      .locator('.modal-overlay')
+      .filter({ has: page.locator('#pin-change-new') });
+    // Submissão resiliente: o submit do PIN corre hashPin (PBKDF2) async e,
+    // em corrida, o input pode ser limpo/aberto por uma invocação dupla do
+    // handler — por isso confirma a persistência e repete até 3 tentativas.
+    const persistCheck = (np) =>
+      page
+        .waitForFunction(
+          async (p) => {
+            if (!window.Security || !window.db) return false;
+            const admin = await db.users.where('role').equals('admin').first();
+            if (!admin) return false;
+            try {
+              return !!(await window.Security.verifyPin(p, admin.pinHash)).ok;
+            } catch (e) {
+              return false;
+            }
+          },
+          np,
+          { timeout: 10000 }
+        )
+        .then(() => true)
+        .catch(() => false);
+
+    let persisted = false;
+    for (let attempt = 0; attempt < 3 && !persisted; attempt++) {
+      const newInput = pinModal.locator('#pin-change-new');
+      if (!(await newInput.isVisible().catch(() => false))) break; // modal já fechou
+      await newInput.fill(newPin);
+      await pinModal.locator('#pin-change-confirm').fill(newPin);
+      await pinModal.locator('button[type="submit"]').click();
+      persisted = await persistCheck(newPin);
     }
-  });
+    if (!persisted) {
+      throw new Error('loginAs: modal de troca de PIN não persistiu o novo PIN após 3 tentativas');
+    }
+  }
 
-  // Aguarda o app estar pronto
+  // 5. Ecrã de login desaparece + dashboard do papel fica visível
+  const dash = ROLE_DASHBOARD[role] || 'pdv';
+  await page.waitForFunction(
+    (dashView) => {
+      const screen = document.getElementById('login-screen');
+      const view = document.getElementById(`view-${dashView}`);
+      return (
+        (!screen ||
+          screen.classList.contains('hidden') ||
+          getComputedStyle(screen).display === 'none') &&
+        view &&
+        !view.classList.contains('hidden')
+      );
+    },
+    dash,
+    { timeout: DB_TIMEOUT }
+  );
   await page.waitForTimeout(300);
 }
 
 /**
- * Navega para uma view específica.
- * Trata overlays e submenu "Mais".
+ * Wrapper de compatibilidade com os specs antigos: login admin.
+ * @param {Page} page
+ * @param {string} pin
+ * @param {string} newPin
+ */
+async function login(page, pin = '1234', newPin = '5678') {
+  return loginAs(page, { role: 'admin', pin, newPin });
+}
+
+/**
+ * Cria um usuário via IndexedDB + Security.hashPin (bypass fiável da UI).
+ * A app expõe window.db e window.Security no boot — sem hooks de teste.
+ *
+ * @param {Page} page
+ * @param {object} opts
+ * @param {string} opts.name  - nome de usuário (username visible no login)
+ * @param {string} opts.role  - 'lojista' | 'caixista' | 'admin'
+ * @param {string} [opts.pin]
+ * @returns {Promise<number>} id do usuário criado
+ */
+async function seedUser(page, { name, role, pin = '1111' }) {
+  return page.evaluate(
+    async ({ name, role, pin }) => {
+      if (!window.Security || typeof Security.hashPin !== 'function') {
+        throw new Error('Security.hashPin indisponível (app não bootou)');
+      }
+      const hash = await Security.hashPin(pin);
+      return window.db.users.add({
+        username: name,
+        pinHash: hash,
+        role,
+        active: 1,
+        createdAt: new Date().toISOString(),
+      });
+    },
+    { name, role, pin }
+  );
+}
+
+/**
+ * Faz logout (menu do chip do header) e espera o ecrã de login voltar.
+ * O header usa Auth.logout() delegado ao login.js.
+ */
+async function logout(page) {
+  await page.evaluate(() => {
+    window.App.state.currentUser = null;
+    if (window.Auth && window.Auth.logout) window.Auth.logout();
+  });
+  await page.waitForSelector('#login-screen', { state: 'visible', timeout: DB_TIMEOUT });
+}
+
+/**
+ * Navega para uma view específica via tab direta ou submenu "Mais".
  */
 async function navigateTo(page, viewName) {
-  // Garante que nenhum overlay está no caminho
   await dismissOverlays(page);
 
-  // Verifica se a tab está visível diretamente
   const tabBtn = page.locator(`.tab-btn[data-view="${viewName}"]`);
-
   if (await tabBtn.isVisible().catch(() => false)) {
     await tabBtn.click({ timeout: 5000 });
   } else {
-    // Pode estar no submenu "Mais"
     const moreBtn = page.locator('#tab-more-btn');
     if (await moreBtn.isVisible().catch(() => false)) {
       await moreBtn.click({ timeout: 5000 });
       await page.waitForTimeout(300);
     }
     const submenuBtn = page.locator(`.submenu-item[data-view="${viewName}"]`);
+    await expect(submenuBtn).toBeVisible();
     await submenuBtn.click({ timeout: 5000 });
   }
 
-  // Espera a view ficar visível
   await page.waitForSelector(`#view-${viewName}:not(.hidden)`, { timeout: DB_TIMEOUT });
   await page.waitForTimeout(300);
 }
@@ -196,13 +279,11 @@ async function navigateTo(page, viewName) {
  */
 async function dismissOverlays(page) {
   await page.evaluate(() => {
-    // Fecha onboarding
     const ob = document.getElementById('app-onboarding');
     if (ob && !ob.classList.contains('hidden')) {
       ob.classList.add('hidden');
       localStorage.setItem('nexfatura_onboarding_seen', 'true');
     }
-    // Fecha splash se ainda existe
     const splash = document.getElementById('app-splash-screen');
     if (splash && splash.parentNode) {
       splash.parentNode.removeChild(splash);
@@ -224,23 +305,17 @@ async function waitForToast(page, text, timeout = DB_TIMEOUT) {
 async function openRegister(page, floatValue = 10000) {
   await navigateTo(page, 'register');
 
-  // Verifica se já está aberta
   const isOpen = await page
     .locator('#register-open-view')
     .isVisible()
     .catch(() => false);
   if (isOpen) return;
 
-  const closedView = page.locator('#register-closed-view');
-  await closedView.waitFor({ state: 'visible', timeout: DB_TIMEOUT });
+  await page.locator('#register-closed-view').waitFor({ state: 'visible', timeout: DB_TIMEOUT });
 
-  const floatInput = page.locator('#register-opening-float-input');
-  await floatInput.fill(String(floatValue));
+  await page.locator('#register-opening-float-input').fill(String(floatValue));
+  await page.locator('#register-open-btn').click();
 
-  const openBtn = page.locator('#register-open-btn');
-  await openBtn.click();
-
-  // Espera a caixa abrir
   await page.waitForSelector('#register-open-view:not(.hidden)', { timeout: DB_TIMEOUT });
   await page.waitForTimeout(500);
 }
@@ -255,7 +330,6 @@ async function createTestProduct(page, name = 'Produto Teste E2E', price = 500, 
   await page.locator('#products-add-btn').click();
   await page.locator('#product-modal').waitFor({ state: 'visible', timeout: DB_TIMEOUT });
 
-  // Preenche formulário
   await page.locator('#product-field-name').fill(name);
 
   const barcodeValue = await page.locator('#product-field-barcode').inputValue();
@@ -263,7 +337,6 @@ async function createTestProduct(page, name = 'Produto Teste E2E', price = 500, 
     await page.locator('#product-field-barcode').fill(`E2E${Date.now()}`);
   }
 
-  // Categoria
   const newCatInput = page.locator('#product-field-new-category');
   if (await newCatInput.isVisible().catch(() => false)) {
     await newCatInput.fill('Categoria E2E');
@@ -273,16 +346,14 @@ async function createTestProduct(page, name = 'Produto Teste E2E', price = 500, 
   await page.locator('#product-field-stock').fill(String(stock));
   await page.locator('#product-field-minstock').fill('5');
 
-  // Submete
   await page.locator('#product-form').evaluate((form) => form.requestSubmit());
 
-  // Espera o modal fechar
   await page.locator('#product-modal').waitFor({ state: 'hidden', timeout: DB_TIMEOUT });
   await page.waitForTimeout(300);
 }
 
 /**
- * Fecha a caixa (register) com o valor informado.
+ * Fecha a caixa (register) com o valor contado informado.
  */
 async function closeRegister(page, countedValue = 10000) {
   await navigateTo(page, 'register');
@@ -297,13 +368,9 @@ async function closeRegister(page, countedValue = 10000) {
   const modal = page.locator('#register-close-modal');
   await modal.waitFor({ state: 'visible', timeout: DB_TIMEOUT });
 
-  const actualInput = page.locator('#register-close-actual-input');
-  await actualInput.fill(String(countedValue));
+  await page.locator('#register-close-actual-input').fill(String(countedValue));
+  await page.locator('#register-close-confirm-btn').click();
 
-  const confirmBtn = page.locator('#register-close-confirm-btn');
-  await confirmBtn.click();
-
-  // Pode aparecer um confirm
   await page.waitForTimeout(500);
   const confirmDialog = page.locator('.swal2-confirm, .confirm-btn, button:has-text("Sim")');
   if (await confirmDialog.isVisible().catch(() => false)) {
@@ -319,9 +386,13 @@ async function closeRegister(page, countedValue = 10000) {
 
 module.exports = {
   DB_TIMEOUT,
+  ROLE_DASHBOARD,
   setupCleanState,
   waitForApp,
   login,
+  loginAs,
+  logout,
+  seedUser,
   navigateTo,
   dismissOverlays,
   waitForToast,

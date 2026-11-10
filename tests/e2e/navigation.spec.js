@@ -11,9 +11,13 @@ test.describe('Navegação', () => {
     await login(page);
   });
 
-  test('1. PDV é a view padrão após login', async ({ page }) => {
-    await expect(page.locator('#view-pdv')).toBeVisible();
+  test('1. Dashboard do papel é Settings após login admin', async ({ page }) => {
+    // login.js ROLE_META: admin cai direto em Settings; PDV fica acessível
+    await expect(page.locator('#view-settings')).toBeVisible();
     await expect(page.locator('#view-products')).not.toBeVisible();
+
+    await navigateTo(page, 'pdv');
+    await expect(page.locator('#view-pdv')).toBeVisible();
   });
 
   test('2. Navegar para Produtos', async ({ page }) => {

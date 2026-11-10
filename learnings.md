@@ -1225,3 +1225,74 @@ correção dos typos. Ficheiro final: 1315 linhas, sintaxe OK. (Commit 9da1a7f.)
 3. `settings.js` kiosk: `if (e) e.preventDefault()` dentro do override de
    `History.prototype.pushState` (assinatura `(a, b, c)`) — `e` não existe,
    estourava sempre que bloqueava navegação — removido (só `return`).
+
+
+## 2026-11-09 — Gate Sprint 2 E2E + bugs de produto apanhados
+
+**Contexto:** gate Sprint 2 = 4 specs E2E (checkout, RBAC, offline, OTA).
+A suite completa estava 51/56; os 5 falhados eram 4 auth + navigation 12.
+
+**Bugs de produto reais corrigidos (apanhados pelos E2E):**
+1. `products.js:77` typo `get_elementById` → `getElementById` (o modal de
+   produto morreria na app real ao guardar/mostrar).
+2. `login.js onShow` não restaurava os cartões de papel pós-logout →
+   agora chama `showRoleSelection()`.
+3. Chip do header (`#header-user-chip`) nunca re-renderizava após login →
+   `Auth.renderHeaderChip` exportado e chamado em `completeLogin`.
+4. 1.º login com PIN de fábrica nunca forçava troca (o caminho
+   legado→PBKDF2 fazia a migração e saltava `isDefaultPinHash`) →
+   verificação movida para depois do `ensureHash` (login.js ~l.470-505).
+5. **Mojibake cp850 em `www/js/app.js` desde o commit `c61e8f6`**: 123
+   runs não-ASCII corrompidos por redirects do PowerShell. Reparados com
+   `tools/fix-mojibake.js` (round-trip cp850→UTF-8 validado por U+FFFD;
+   acentos legítimos ficam intactos pois falham a validação). O BOM
+   `EF BB BF` do início foi restaurado à mão (a conversão de runs virou o
+   primeiro byte em `?`). Após reparar: `node --check` + rebundle.
+6. **Modal "Alterar PIN Padrão" inatingível**: `.login-screen` tem
+   `z-index: 5000` e o `.modal-overlay` genérico 60 → o modal, anexado a
+   `document.body`, nascia DEBAIXO do ecrã de login
+   (`elementFromPoint` no centro do botão "Continuar" devolvia
+   `#login-pin-input` / `.pin-form`). Diag chave: rect+elementFromPoint no
+   ponto do alvo. Fix: classe própria `pin-change-overlay`
+   (z-index 5100, app.css) + idempotência (`querySelector` reuso) +
+   `autocomplete="new-password"` nos inputs do modal.
+
+**Bug de infraestrutura de TESTE (custou horas — anota a assinatura):**
+- `page.waitForFunction()` devolve **JSHandle**, não o valor. Comparar o
+  handle com string (`outcome === 'modal'`) é SEMPRE false: o ramo do
+  modal do `loginAs` nunca corria. Os debugs standalone "verdes"
+  passavam porque repetiam os passos na mão sem o gate do outcome.
+  Fix: `const outcome = typeof h==='object' ? await h.jsonValue() : h`
+  (helpers.js). Sintoma enganador: o TimeoutError aponta para o
+  waitForFunction SEGUINTE (dashboard), nunca para a causa real; e o
+  página-espião via fill NONE + hash inalterado + teste demorado ~20s.
+- `role-card` disabled: `getAttribute('class')` inclui
+  `role-card-disabled` → `loginAs` falha cedo com mensagem explícita.
+
+**Schema/schema v7 que os specs têm de respeitar (não o contrário):**
+- `stockMovements`: `delta`/`resultingStock`; `refId` NÃO é indexado
+  (fica NULL em vendas — o nº de recibo vai em `note`). Para relacionar,
+  localizar produto por `where('name').equals(...)` e filtrar
+  `stockMovements` por `productId === product.id` + `type === 'sale'`.
+- Vendas NÃO gravam `registerMovements` (consolidam só no fecho; código
+  `registerSessions.expectedCash` fica null enquanto a sessão está
+  aberta).
+
+**Playwright — armadilhas:**
+- NUNCA `.modal-overlay .modal-form button[type=submit]` genérico: colide
+  com os modais estáticos do index.html (product-form,
+  register-movement-form, pdv-scanner/receipt…) → strict violation
+  (3 matches). Âncora no overlay que contém o input alvo:
+  `page.locator('.modal-overlay').filter({ has: locator('#id-alvo') })`.
+- `isVisible()` logo após submissão perde a corrida; esperar estado final
+  determinístico (modal aberto OU ecrã escondido) via `waitForFunction`.
+- Persistência async (hashPin PBKDF2 150k + `db.users.update`) exige
+  confirmar estado real (verifyPin contra o hash gravado) antes de
+  continuarem os passos dependentes (logout + login seguinte).
+- Durante debug: MutationObserver no body + listeners capture de
+  'input'/'submit' num addInitScript dão a verdade da página; o log do
+  runner (console.log no código do teste) tem de aparecer no output — se
+  não aparecer, é sinal de que o ramo nem correu.
+- PowerShell masca UTF-8 em redirect (`>`): SEMPRE `cmd /c "... >
+  ficheiro"` para lint/tests/bundle. A corrupção cp850 que o app.js
+  apanhou veio daí.
