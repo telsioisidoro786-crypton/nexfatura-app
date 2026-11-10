@@ -23,6 +23,9 @@
   var Auth = {};
   var els = {};
   var lockScreenShown = false;
+  var lockEventsBound = false;
+  /** Usuário da sessão no momento do bloqueio (fonte de verdade do lock) */
+  var lockUser = null;
 
   // -----------------------------------------------------------------------
   // Estado e Helpers
@@ -125,11 +128,14 @@
   function cacheEls() {
     // Lock screen (bloqueio de sessão ativa)
     els.overlay = document.getElementById('auth-lock');
-    els.userSelect = document.getElementById('lock-user-select');
     els.pinInput = document.getElementById('lock-pin-input');
     els.loginBtn = document.getElementById('lock-login-btn');
+    els.logoutBtn = document.getElementById('lock-logout-btn');
     els.error = document.getElementById('lock-error');
     els.hint = document.getElementById('lock-hint');
+    els.userAvatar = document.getElementById('lock-user-avatar');
+    els.userName = document.getElementById('lock-user-name');
+    els.userRole = document.getElementById('lock-user-role');
 
     // Header
     els.chip = document.getElementById('header-user-chip');
@@ -142,7 +148,7 @@
   }
 
   function validateRequiredElements() {
-    var requiredEls = ['overlay', 'userSelect', 'pinInput', 'loginBtn', 'error', 'hint'];
+    var requiredEls = ['overlay', 'pinInput', 'loginBtn', 'error', 'hint'];
     var missing = requiredEls.filter(function (key) {
       return !els[key];
     });
@@ -166,24 +172,33 @@
   }
 
   function bindEvents() {
-    if (els.loginBtn) els.loginBtn.addEventListener('click', tryUnlock);
-    if (els.pinInput)
-      els.pinInput.addEventListener('keydown', function (e) {
-        if (e.key === 'Enter') {
-          e.preventDefault();
-          tryUnlock();
-        }
-      });
-    if (els.userSelect)
-      els.userSelect.addEventListener('change', function () {
-        els.pinInput.value = '';
-        hideError();
-        updateHint();
-      });
+    // Header + Settings: existem no index.html desde o boot
     if (els.lockBtn) els.lockBtn.addEventListener('click', lockSession);
     if (els.addUserBtn)
       els.addUserBtn.addEventListener('click', function () {
         openUserForm(null);
+      });
+    // Elementos do lock screen são criados dinamicamente (podem não existir
+    // ainda no boot) - o binding real acontece no primeiro showLock
+    bindLockEvents();
+  }
+
+  /** Liga os eventos do lock screen. Idempotente: precisa do DOM criado. */
+  function bindLockEvents() {
+    if (lockEventsBound || !els.pinInput) return;
+    lockEventsBound = true;
+    if (els.loginBtn) els.loginBtn.addEventListener('click', tryUnlock);
+    els.pinInput.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        tryUnlock();
+      }
+    });
+    // Saída de emergência: encerra a sessão e volta ao ecrã de login
+    if (els.logoutBtn)
+      els.logoutBtn.addEventListener('click', function () {
+        Auth.hideLock();
+        Auth.logout();
       });
   }
 
@@ -197,19 +212,33 @@
   function ensureLockScreenElements() {
     if (document.getElementById('auth-lock')) return; // Já existe
 
+    // Cadeado Lucide (SVG inline — sem emojis, consistente com o design system)
+    var lockSvg =
+      '<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none"' +
+      ' stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '<rect width="18" height="11" x="3" y="11" rx="2" ry="2"></rect>' +
+      '<path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>';
+
     var lockHtml =
       '<div id="auth-lock" class="auth-lock hidden">' +
       '<div class="lock-box">' +
-      '<div class="lock-logo">' +
-      '<img src="img/icon.png" alt="NexFatura">' +
+      '<div class="lock-icon-badge">' +
+      lockSvg +
       '</div>' +
       '<h2 class="lock-title">Sessão Bloqueada</h2>' +
       '<p class="lock-subtitle">Digite seu PIN para continuar</p>' +
-      '<select id="lock-user-select" class="select-field"></select>' +
-      '<input id="lock-pin-input" type="password" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="PIN" class="input-field lock-pin-input">' +
+      '<div class="lock-user">' +
+      '<div id="lock-user-avatar" class="lock-user-avatar"></div>' +
+      '<div class="lock-user-meta">' +
+      '<span id="lock-user-name" class="lock-user-name"></span>' +
+      '<span id="lock-user-role" class="lock-user-role"></span>' +
+      '</div>' +
+      '</div>' +
+      '<input id="lock-pin-input" type="password" inputmode="numeric" autocomplete="new-password" maxlength="12" placeholder="PIN" class="input-field lock-pin-input">' +
       '<p id="lock-hint" class="lock-hint hidden"></p>' +
       '<p id="lock-error" class="lock-error hidden"></p>' +
       '<button id="lock-login-btn" type="button" class="btn btn-primary btn-block btn-lg">Desbloquear</button>' +
+      '<button id="lock-logout-btn" type="button" class="btn btn-ghost btn-block lock-logout-btn">Terminar sessão</button>' +
       '</div></div>';
 
     document.body.insertAdjacentHTML('beforeend', lockHtml);
@@ -227,9 +256,10 @@
     // Garante que os elementos existem (cria dinamicamente se necessário)
     ensureLockScreenElements();
     cacheEls(); // Recarrega referências após criação
+    bindLockEvents(); // Agora o DOM existe, pode ligar os handlers
 
     hideError();
-    if (!els.pinInput || !els.userSelect || !els.overlay || !els.hint || !els.error) {
+    if (!els.pinInput || !els.overlay || !els.hint || !els.error) {
       console.error('showLock: required DOM elements not found');
       lockScreenShown = false;
       return;
@@ -247,15 +277,26 @@
       return;
     }
 
-    // Preenche select apenas com o usuário atual
-    els.userSelect.innerHTML = '';
-    var opt = document.createElement('option');
-    opt.value = String(currentUser.id);
-    opt.textContent = currentUser.username + ' · ' + getRoleLabel(currentUser.role);
-    opt.selected = true;
-    els.userSelect.appendChild(opt);
+    lockUser = currentUser;
 
-    updateHint();
+    // Chip de identidade: avatar com iniciais, nome e papel
+    if (els.userName) els.userName.textContent = currentUser.username || '';
+    if (els.userRole) els.userRole.textContent = getRoleLabel(currentUser.role);
+    if (els.userAvatar) {
+      var initials = String(currentUser.username || '?')
+        .trim()
+        .split(/\s+/)
+        .map(function (w) {
+          return w.charAt(0);
+        })
+        .slice(0, 2)
+        .join('')
+        .toUpperCase();
+      els.userAvatar.textContent = initials || '?';
+      els.userAvatar.className = 'lock-user-avatar role-' + normalizeRole(currentUser.role);
+    }
+
+    updateHint(currentUser);
     showOverlay();
   };
 
@@ -287,22 +328,22 @@
     if (els.error) els.error.classList.add('hidden');
   }
 
-  function updateHint() {
-    if (!els.userSelect || !els.hint) return;
-    var id = Number(els.userSelect.value);
-    if (!id || isNaN(id)) {
+  function updateHint(user) {
+    if (!els.hint) return;
+    var u = user || lockUser;
+    if (!u || !u.id) {
       els.hint.classList.add('hidden');
       return;
     }
     window.db.users
-      .get(id)
-      .then(function (u) {
-        if (!u) {
+      .get(u.id)
+      .then(function (dbUser) {
+        if (!dbUser) {
           els.hint.classList.add('hidden');
           return;
         }
-        return window.Security.isDefaultPinHash(u.pinHash).then(function (isDefault) {
-          var role = normalizeRole(u.role);
+        return window.Security.isDefaultPinHash(dbUser.pinHash).then(function (isDefault) {
+          var role = normalizeRole(dbUser.role);
           if ((role === 'admin' || role === 'lojista') && isDefault) {
             els.hint.textContent =
               'Primeiro acesso: use PIN padrão "' + window.DEFAULT_ADMIN_PIN + '" e defina um novo';
@@ -326,7 +367,7 @@
   // Desbloqueio (Unlock)
   // -----------------------------------------------------------------------
   function tryUnlock() {
-    if (!els.pinInput || !els.userSelect) return;
+    if (!els.pinInput) return;
     var pin = els.pinInput.value.trim();
     if (!/^\d{4,12}$/.test(pin)) {
       showError('PIN deve ter 4 a 12 dígitos');
@@ -334,14 +375,13 @@
       return;
     }
 
-    var userId = Number(els.userSelect.value);
+    // Só permite desbloquear o próprio usuário da sessão
     var currentUser = getUser();
-
-    // Só permite desbloquear o próprio usuário
-    if (!currentUser || userId !== currentUser.id) {
+    if (!currentUser || (lockUser && lockUser.id !== currentUser.id)) {
       showError('Sessão inválida');
       return;
     }
+    var userId = currentUser.id;
 
     // Verifica lockout
     var lock = window.Security.checkLockout(currentUser.username);
@@ -418,7 +458,6 @@
   function lockSession() {
     Auth.showLock();
   }
-
   // -----------------------------------------------------------------------
   // Logout Completo (Troca de Usuário)
   // -----------------------------------------------------------------------

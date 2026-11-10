@@ -1296,3 +1296,45 @@ A suite completa estava 51/56; os 5 falhados eram 4 auth + navigation 12.
 - PowerShell masca UTF-8 em redirect (`>`): SEMPRE `cmd /c "... >
   ficheiro"` para lint/tests/bundle. A corrupção cp850 que o app.js
   apanhou veio daí.
+
+## 2026-11-10 — Redesenho do lock screen; 3 armadilhas CSS/JS latentes
+
+**Contexto:** cadeado no header abria "Sessão Bloqueada" mal desenhada:
+overlay transparente (sem fundo/blur), box descentrada/cortada, `img
+icon.png` gigante sobre tudo, usuário num `<select>` com label
+duplicado, sem saída de emergência.
+
+**Armadilha 1 — var CSS referenciada mas inexistente (silenciosa):**
+`--color-surface-elevated` era usada em 2 gradientes (`.lock-box` e o
+cartão do `login-screen`, l.1781/2107) mas NUNCA foi definida. Gradiente
+com var indefinida → `background-image` INVÁLIDO → fundo fica
+transparente, com texto escuro sobre fundo escuro (nem erro, nem
+warning no console; o `getComputedStyle().backgroundColor` reporta
+`rgba(0,0,0,0)` e o `backgroundImage` nada). Diagnóstico: screenshots
++ ler a lista `:root`. Fix: definir a var nos 3 blocos de tema
+(`:root`, `[data-theme]`, `prefers-color-scheme`). Regra geral: GREPAR
+toda a def `--var:` antes de confiar numa var do design system.
+
+**Armadilha 2 — `@keyframes` duplicados sombream o global:**
+`@keyframes fadeIn` definido 2× (l.169 global e l.1945 no bloco de
+lock) — o último vence para TODO o documento, silenciosamente. O
+segundo (animava `background`) matava a animação das `.view`. Manter
+nomes de keyframes únicos.
+
+**Armadilha 3 — binding de eventos para DOM criado dinamicamente:**
+o markup do lock nasce em `ensureLockScreenElements()` no PRIMEIRO
+`showLock`; `bindEvents()` corria no `Auth.init`, quando os botões
+ainda não existiam → "Desbloquear"/"Terminar sessão" nunca tinham
+listener (clique morria sem erro, sem log). Fix: `bindLockEvents()`
+idempotente (`lockEventsBound` guard), chamado após
+ensure+cacheEls no `showLock`. Sintoma: handler morto SEM exception —
+suspeitar primeiro de binding, deps nunca irão aparecer no catch.
+
+**Design do lock final:** `.auth-lock` é o próprio overlay
+(fixed/inset-0, flex centrado, rgba(15,23,42,.96) + blur, fade via
+`.modal-visible`); badge SVG Lucide inline (tile gradiente); chip de
+identidade com avatar de iniciais por papel (violeta/azul/ciano);
+botão ghost "Terminar sessão" (hideLock+logout) como saída de
+emergência; `lockUser` = snapshot da sessão no bloqueio (nada de
+`<select>`). Verificado visualmente (claro+escuro, 412×915) e
+funcionalmente (unlock PIN, logout do lock, re-login).
