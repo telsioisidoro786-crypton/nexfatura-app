@@ -1385,5 +1385,25 @@ fallback ao rebranding!).
 **Poppins → stack nativo:** 9 refs de font-family + 4 refs a
 `--font-heading` (var usada mas NUNCA definida — 2.ª var fantasma
 da codebase; a 1.ª foi --color-surface-elevated). Remover
-declaração inteira = herda o stack do sistema. Ampla sinalização
-de "app de sistema": não usar fontes fofas em CTA/labels.
+declaração inteira = herda o stack do sistema. Poppins denota
+"app de sistema", não usar fontes redondas em CTA/labels.
+
+## 2026-11-11 — Login redesign; a cascata CSS escondeu o fix
+
+**Lição do dia:** ao redesenhar os tiles do login (ícone na cor do
+papel sobre tile neutro), os ícones pareciam INVISÍVEIS. O app.css
+tinha uma regra TARDIA (`.role-card-icon svg { width:26;
+color:#fff }`, l.~3767, de um "polish v1.13") que sobrescrevia a
+edição feita no bloco do login (l.~3100-3300). CSS de dois blocos
+com o mesmo seletor: a última vence — GREPAR o seletor INTEIRO
+ANTES de assumir que a edição no bloco certo basta.
+
+**Probe que revelou:** `getComputedStyle(svg)` → `stroke:
+rgb(255,255,255)`, `width: 26px` + inline style correto no
+elemento pai = instantâneo diagnóstico "outra regra vence".
+Procar `elementFromPoint`/screenshots só DEPOIS disso.
+
+**Outro "tell" de Vibecoding que saiu:** setas de CARACTERE
+(String `›`) em vez de SVG — dependem da fonte, não herdam cor do
+tema e quebram de escala de ícone. Chevrons Lucide inline 16×16 no
+lugar, com o mesmo tratamento de hover (translateX 3px).

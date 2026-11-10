@@ -217,14 +217,14 @@
       card.setAttribute('data-role', roleKey);
       card.setAttribute('tabindex', '0');
       card.innerHTML =
-        `<div class="role-card-icon" style="background: ${meta.color};">${meta.icon}</div>` +
+        `<div class="role-card-icon" style="color: ${meta.color};">${meta.icon}</div>` +
         `<div class="role-card-info">` +
         `<h3 class="role-card-label">${meta.label}</h3>` +
         `<p class="role-card-desc">${meta.description}</p>` +
         `<span class="role-card-count">${users.length} usuário(s) ativo(s)</span>` +
         `</div>${
           hasUsers
-            ? '<span class="role-card-arrow">›</span>'
+            ? '<span class="role-card-arrow"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></span>'
             : '<span class="role-card-lock"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>'
         }`;
 
@@ -275,7 +275,7 @@
         `<span class="user-list-name">${escapeHtml(u.username)}</span>` +
         `<span class="user-list-role">${meta.label}</span>` +
         `</div>` +
-        `<span class="user-list-arrow">›</span>`;
+        `<span class="user-list-arrow"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></span>`;
       item.addEventListener('click', function () {
         selectUser(u);
       });

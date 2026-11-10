@@ -3103,43 +3103,50 @@ textarea {
   }
 }
 
-/* Branding */
+/* Branding — compacto, alinhado à esquerda (não é "splash de startup") */
 .login-brand {
-  text-align: center;
-  margin-bottom: 32px;
+  display: grid;
+  grid-template-columns: 48px 1fr;
+  grid-auto-rows: min-content;
+  column-gap: 14px;
+  align-items: center;
+  margin-bottom: 26px;
 }
 
 .login-logo {
-  width: 80px;
-  height: 80px;
-  margin: 0 auto 16px;
-  border-radius: var(--radius-lg);
+  grid-row: 1 / span 3;
+  width: 48px;
+  height: 48px;
+  margin: 0;
+  border-radius: var(--radius-md);
   background: #059669; /* esmeralda-600 fixo nos 2 temas */
-  padding: 12px;
-  box-shadow: var(--shadow-sm);
+  padding: 8px;
+  box-shadow: none;
 }
 
 .login-title {
+  grid-column: 2;
   font-weight: 700;
-  font-size: 1.75rem;
+  font-size: 1.25rem;
   color: var(--color-text);
-  margin: 0 0 4px;
+  margin: 0;
   letter-spacing: -0.02em;
 }
 
 .login-subtitle {
+  grid-column: 2;
   color: var(--color-text-muted);
-  font-size: 0.95rem;
-  margin: 0 0 8px;
+  font-size: 0.82rem;
+  margin: 2px 0 0;
 }
 
 .login-version {
+  grid-column: 2;
   font-family: var(--font-mono);
-  font-size: 0.7rem;
+  font-size: 0.65rem;
   color: var(--color-text-muted);
-  background: var(--color-bg);
-  padding: 2px 8px;
-  border-radius: var(--radius-sm);
+  margin-top: 8px;
+  justify-self: start;
 }
 
 /* Seções */
@@ -3175,61 +3182,43 @@ textarea {
 
 .login-section-title {
   font-weight: 600;
-  font-size: 1.15rem;
+  font-size: 1.05rem;
   color: var(--color-text);
-  margin: 0;
+  margin: 0 0 2px;
   flex: 1;
 }
 
 .login-section-subtitle {
   color: var(--color-text-muted);
-  font-size: 0.85rem;
-  margin: 2px 0 0;
+  font-size: 0.82rem;
+  margin: 2px 0 14px;
 }
 
 /* ETAPA 1: Cards de Papel */
 .role-cards {
   display: grid;
-  gap: 12px;
+  gap: 10px;
 }
 
 .role-card {
   display: flex;
   align-items: center;
-  gap: 16px;
-  padding: 20px;
-  background: var(--color-bg);
-  border: 2px solid var(--color-border);
+  gap: 14px;
+  padding: 14px 16px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition:
+    border-color 0.15s ease,
+    background 0.15s ease;
   text-align: left;
-  position: relative;
-  overflow: hidden;
-}
-
-.role-card::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 4px;
-  background: var(--card-color, var(--color-primary));
-  opacity: 0;
-  transition: opacity 0.2s ease;
+  width: 100%;
 }
 
 .role-card:hover,
-.role-card:focus-within {
+.role-card:focus-visible {
   border-color: var(--color-primary);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-sm);
-}
-
-.role-card:hover::before,
-.role-card:focus-within::before {
-  opacity: 1;
 }
 
 .role-card-disabled {
@@ -3238,22 +3227,24 @@ textarea {
 }
 
 .role-card-disabled:hover {
-  transform: none;
-  box-shadow: none;
   border-color: var(--color-border);
+  background: var(--color-surface);
 }
 
 .role-card-icon {
-  width: 56px;
-  height: 56px;
+  width: 44px;
+  height: 44px;
   border-radius: var(--radius-md);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 1.5rem;
-  color: white;
+  background: var(--color-bg);
   flex-shrink: 0;
-  box-shadow: 0 4px 12px -4px currentColor;
+}
+
+.role-card-icon svg {
+  width: 22px;
+  height: 22px;
 }
 
 .role-card-info {
@@ -3263,23 +3254,23 @@ textarea {
 
 .role-card-label {
   font-weight: 600;
-  font-size: 1rem;
+  font-size: 0.95rem;
   color: var(--color-text);
-  margin: 0 0 4px;
+  margin: 0 0 2px;
 }
 
 .role-card-desc {
   color: var(--color-text-muted);
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   margin: 0 0 6px;
-  line-height: 1.4;
+  line-height: 1.45;
 }
 
 .role-card-count {
   font-family: var(--font-mono);
-  font-size: 0.7rem;
+  font-size: 0.68rem;
   color: var(--color-text-muted);
-  background: var(--color-surface);
+  background: var(--color-bg);
   padding: 2px 8px;
   border-radius: var(--radius-sm);
   display: inline-block;
@@ -3287,19 +3278,19 @@ textarea {
 
 .role-card-arrow {
   color: var(--color-text-muted);
-  font-size: 1.25rem;
-  font-weight: 300;
-  transition: transform 0.2s ease;
+  display: flex;
+  align-items: center;
+  transition: transform 0.15s ease;
 }
 
 .role-card:hover .role-card-arrow {
-  transform: translateX(4px);
+  transform: translateX(3px);
 }
 
 .role-card-lock {
   color: var(--color-text-muted);
-  font-size: 1.25rem;
-  opacity: 0.5;
+  display: flex;
+  align-items: center;
 }
 
 /* ETAPA 2: Lista de Usuários */
@@ -3315,34 +3306,36 @@ textarea {
 .user-list-item {
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 16px;
-  background: var(--color-bg);
+  gap: 12px;
+  padding: 12px 14px;
+  background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition:
+    border-color 0.15s ease,
+    background 0.15s ease;
   text-align: left;
+  width: 100%;
 }
 
 .user-list-item:hover,
 .user-list-item:focus-within {
   border-color: var(--color-primary);
-  background: var(--color-surface);
-  transform: translateX(2px);
 }
 
 .user-list-avatar {
-  width: 44px;
-  height: 44px;
+  width: 40px;
+  height: 40px;
   border-radius: 50%;
-  background: #059669; /* esmeralda-600 fixo: contraste com texto branco nos 2 temas */
-  color: #fff;
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  color: var(--color-text-muted);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-weight: 700;
-  font-size: 1.1rem;
+  font-weight: 600;
+  font-size: 0.95rem;
   flex-shrink: 0;
 }
 
@@ -3382,8 +3375,8 @@ textarea {
 
 .user-list-arrow {
   color: var(--color-text-muted);
-  font-size: 1.1rem;
-  font-weight: 300;
+  display: flex;
+  align-items: center;
 }
 
 /* ETAPA 3: PIN */
@@ -3443,29 +3436,29 @@ textarea {
 .pin-input {
   font-family: var(--font-mono);
   font-size: 1.5rem;
-  letter-spacing: 0.4em;
+  letter-spacing: 0.3em;
   text-align: center;
-  padding: 18px 12px !important;
+  padding: 16px 12px !important;
   margin: 0 0 16px;
-  border: 2px solid var(--color-border);
+  border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-lg);
-  background: var(--color-bg);
+  background: var(--color-surface);
   color: var(--color-text);
-  transition: all 0.2s ease;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
   width: 100%;
 }
 
 .pin-input:focus {
   outline: none;
   border-color: var(--color-primary);
-  box-shadow:
-    0 0 0 3px var(--color-primary-tint),
-    0 0 20px -5px var(--color-primary);
-  background: var(--color-surface);
+  box-shadow: 0 0 0 3px var(--color-primary-tint);
 }
 
 .pin-input.input-error {
   border-color: var(--color-danger);
+  box-shadow: 0 0 0 3px var(--color-danger-tint);
   animation: shake 0.4s ease;
 }
 
@@ -3551,22 +3544,24 @@ textarea {
     border-radius: var(--radius-lg);
   }
   .login-brand {
-    margin-bottom: 20px;
+    margin-bottom: 16px;
+    grid-template-columns: 40px 1fr;
   }
   .login-logo {
-    width: 60px;
-    height: 60px;
+    grid-row: 1 / span 3;
+    width: 40px;
+    height: 40px;
+    padding: 6px;
   }
   .login-title {
-    font-size: 1.4rem;
+    font-size: 1.1rem;
   }
   .role-card {
-    padding: 16px;
+    padding: 12px 14px;
   }
   .role-card-icon {
-    width: 44px;
-    height: 44px;
-    font-size: 1.25rem;
+    width: 38px;
+    height: 38px;
   }
   .pin-input {
     font-size: 1.25rem;
@@ -3768,11 +3763,10 @@ textarea {
   color: var(--color-text-muted);
 }
 
-/* Role card: SVG do icone em branco sobre o fundo colorido */
+/* Role card: SVG do icone na cor do papel (a herda do tile, ver l.~3234) */
 .role-card-icon svg {
-  width: 26px;
-  height: 26px;
-  color: #fff;
+  width: 22px;
+  height: 22px;
 }
 
 /* Acessibilidade: quem nao quer movimento, nao recebe movimento */
