@@ -1338,3 +1338,27 @@ botão ghost "Terminar sessão" (hideLock+logout) como saída de
 emergência; `lockUser` = snapshot da sessão no bloqueio (nada de
 `<select>`). Verificado visualmente (claro+escuro, 412×915) e
 funcionalmente (unlock PIN, logout do lock, re-login).
+
+## 2026-11-10 — Reforma flat shadcn; 2 bugs de contraste latentes
+
+**Contexto:** remoção dos gradientes decorativos (9 locais: lock,
+login, avatares, CTAs) e dos glows violeta em box-shadow — visual
+profissional shadcn/ui (superfícies sólidas, borda zinc, shadow-sm).
+
+**Bug 1 — var de tema para dois propósitos:** `--color-primary` muda
+de violet-600 (claro) para violet-400 (escuro) por ser cor de
+TEXTO/borda legível. Qualquer FUNDO de botão/tile com `color:#fff`
+por cima fica ilegível no escuro. Regra: tokens semânticos de acento
+NÃO podem ser dual-purpose. Fix: hexes fixos (violet-600) para
+`.btn-primary`/`.btn-danger`/tiles de logo+avatar em `[data-theme]`.
+Se surgir terceiro caso, token novo (`--color-primary-solid`).
+
+**Bug 2 — toast usa `--color-header` como fundo + `color:#fff`:** no
+tema claro o header é BRANCO → toast branco com texto branco
+(invisível). E `.toast-success/error/warning` sobrescreviam o mesmo
+fundo. Fix: fundo `--color-secondary` (zinc-900/zinc-700), cor só na
+borda esquerda de accent.
+
+**Sobreviveram (funcionais, não decorativos):** grelha 1px do
+`.mini-map` (textura offline de tiles em falta) e shimmer do
+`.skeleton` (padrão shadcn). Zero gradiente decorativo no CSS.
