@@ -1362,3 +1362,28 @@ borda esquerda de accent.
 **Sobreviveram (funcionais, não decorativos):** grelha 1px do
 `.mini-map` (textura offline de tiles em falta) e shimmer do
 `.skeleton` (padrão shadcn). Zero gradiente decorativo no CSS.
+
+## 2026-11-11 — Rebranding esmeralda; pesquisas de design aplicadas
+
+**Por que sair do violeta:** pesquisa fintech UX (2025-26) — cores de
+confiança = azul/navy; cor de dinheiro/venda = verde/esmeralda. O
+violet-600 é o "accio default" das apps indie (vibecoding). Base
+neutra zinc mantida; um só acento com significado funcional.
+
+**Token dual-purpose outra vez:** `--color-primary` serve acentos
+(texto/bordas, claro no escuro: emerald-400 #34d399) E fundo de CTA
+(que precisa contraste com #fff): CTA usa hex fixo + escuro e claro;
+tokens de acento continuam mudando por tema.
+
+**Role colors despacho:** com primary em emerald, a cor de
+`lojista` (#059669) coincide — ok (consistência de marca), admin
+passou a indigo-600 (#4f46e5) e caixista cyan (#0891b2). O fallback
+inline em JS (login.js ROLE_META) TAMBÉM precisa da troca: var
+CSS + fallback hardcoded vivem em 2 ficheiros (não esquecer o
+fallback ao rebranding!).
+
+**Poppins → stack nativo:** 9 refs de font-family + 4 refs a
+`--font-heading` (var usada mas NUNCA definida — 2.ª var fantasma
+da codebase; a 1.ª foi --color-surface-elevated). Remover
+declaração inteira = herda o stack do sistema. Ampla sinalização
+de "app de sistema": não usar fontes fofas em CTA/labels.

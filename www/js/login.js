@@ -38,7 +38,7 @@
       label: 'Administrador',
       icon: ICON_SHIELD,
       description: 'Acesso total: configurações, usuários, backup, multi-loja, auditoria',
-      color: 'var(--color-admin, #7B2FF7)',
+      color: 'var(--color-admin, #4f46e5)',
       dashboardView: 'settings', // Admin cai direto em Settings
     },
     lojista: {
@@ -52,7 +52,7 @@
       label: 'Caixista / Operador',
       icon: ICON_BANKNOTE,
       description: 'Frente de caixa: vendas, clientes, entregas',
-      color: 'var(--color-caixista, #1E40AF)',
+      color: 'var(--color-caixista, #0891b2)',
       dashboardView: 'pdv', // Caixista cai no PDV
     },
   };

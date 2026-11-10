@@ -1,20 +1,21 @@
 /* =========================================================================
    NexFatura — app.css
-   Design language: "modern fintech" — deep purple for primary actions,
-   dark navy/black for header and depth, clean white surfaces.
+   Design language: "modern fintech" — emerald-600 para primary actions
+   (dinheiro, venda, crescimento), neutral zinc para superfícies e texto,
+   tipografia nativa do sistema (Segoe UI/SF/Roboto).
    Monospace numerals everywhere money is shown (receipt tape feel),
    moderate radii, professional and trustworthy aesthetic.
    ========================================================================= */
 
 :root {
-  /* Paleta shadcn/ui "neutral (zinc)" + accent violeta */
+  /* Paleta shadcn/ui "neutral (zinc)" + accent esmeralda (fintech) */
   --color-bg: #f4f4f5; /* zinc-100 base */
   --color-surface: #ffffff;
   --color-header: #ffffff; /* header claro com borda (estilo shadcn) */
   --color-header-text: #09090b;
-  --color-primary: #7c3aed; /* violet-600 accent */
-  --color-primary-dark: #6d28d9; /* violet-700 hover */
-  --color-primary-tint: #f5f3ff; /* violet-50 fundo suave */
+  --color-primary: #059669; /* emerald-600: dinheiro, venda, crescimento */
+  --color-primary-dark: #047857; /* emerald-700 hover */
+  --color-primary-tint: #ecfdf5; /* emerald-50 fundo suave */
   --color-secondary: #18181b; /* zinc-900 ações neutras */
   --color-secondary-tint: #fafafa;
   --color-danger: #dc2626; /* red-600 */
@@ -31,7 +32,7 @@
   --radius-lg: 12px;
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05);
   --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.08);
-  --ring: 0 0 0 2px rgba(124, 58, 237, 0.35);
+  --ring: 0 0 0 2px rgba(5, 150, 105, 0.35);
   --font-sans:
     -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
@@ -45,9 +46,9 @@
   --color-surface: #18181b; /* zinc-900 */
   --color-header: #09090b;
   --color-header-text: #fafafa;
-  --color-primary: #a78bfa; /* violet-400 legível no escuro */
-  --color-primary-dark: #8b5cf6; /* violet-500 hover */
-  --color-primary-tint: rgba(139, 92, 246, 0.14);
+  --color-primary: #34d399; /* emerald-400 legível no escuro */
+  --color-primary-dark: #059669; /* emerald-600 hover */
+  --color-primary-tint: rgba(16, 185, 129, 0.14);
   --color-secondary: #3f3f46; /* zinc-700 */
   --color-secondary-tint: rgba(250, 250, 250, 0.05);
   --color-danger: #f87171;
@@ -71,9 +72,9 @@
     --color-surface: #18181b;
     --color-header: #09090b;
     --color-header-text: #fafafa;
-    --color-primary: #a78bfa;
-    --color-primary-dark: #8b5cf6;
-    --color-primary-tint: rgba(139, 92, 246, 0.14);
+    --color-primary: #34d399;
+    --color-primary-dark: #059669;
+    --color-primary-tint: rgba(16, 185, 129, 0.14);
     --color-secondary: #3f3f46;
     --color-secondary-tint: rgba(250, 250, 250, 0.05);
     --color-danger: #f87171;
@@ -297,7 +298,6 @@ textarea {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  font-family: 'Poppins', sans-serif;
   transition:
     transform 0.1s ease,
     opacity 0.15s ease,
@@ -337,10 +337,10 @@ textarea {
    botão com texto #fff ficariam sem contraste (estilo shadcn: o
    background dos CTAs é constante entre temas) */
 [data-theme='dark'] .btn-primary {
-  background: #7c3aed;
+  background: #059669;
 }
 [data-theme='dark'] .btn-primary:hover {
-  background: #6d28d9;
+  background: #047857;
 }
 [data-theme='dark'] .btn-danger {
   background: #dc2626;
@@ -584,7 +584,6 @@ textarea {
   font-size: 11px;
   font-weight: 600;
   cursor: pointer;
-  font-family: 'Poppins', sans-serif;
   transition: color 0.15s ease;
 }
 .tab-icon svg {
@@ -729,7 +728,6 @@ textarea {
   font-size: 16px;
   font-weight: 700;
   margin: 0 0 4px;
-  font-family: 'Poppins', sans-serif;
 }
 .card-subtitle {
   font-size: 13px;
@@ -773,7 +771,6 @@ textarea {
   color: var(--color-text-muted);
   text-transform: uppercase;
   letter-spacing: 0.4px;
-  font-family: 'Poppins', sans-serif;
 }
 
 .movements-list {
@@ -961,7 +958,6 @@ textarea {
 .sheet-header h2 {
   font-size: 17px;
   margin: 0;
-  font-family: 'Poppins', sans-serif;
   font-weight: 700;
 }
 .sheet-scroll {
@@ -1082,7 +1078,6 @@ textarea {
 .modal-box-header h2 {
   font-size: 17px;
   margin: 0;
-  font-family: 'Poppins', sans-serif;
   font-weight: 700;
 }
 .modal-form {
@@ -1512,7 +1507,6 @@ textarea {
   font-size: 12.5px;
   font-weight: 700;
   cursor: pointer;
-  font-family: 'Poppins', sans-serif;
   transition: all 0.15s ease;
 }
 .tab-pill:hover {
@@ -2801,7 +2795,6 @@ textarea {
 }
 
 .lock-title {
-  font-family: 'Poppins', sans-serif;
   font-weight: 700;
   font-size: 1.5rem;
   color: var(--color-text);
@@ -2840,7 +2833,6 @@ textarea {
   height: 44px;
   border-radius: 50%;
   color: #fff;
-  font-family: 'Poppins', sans-serif;
   font-size: 0.95rem;
   font-weight: 700;
   letter-spacing: 0.02em;
@@ -2848,11 +2840,11 @@ textarea {
 }
 
 .lock-user-avatar.role-admin {
-  background: #6d28d9;
+  background: #4f46e5;
 }
 
 .lock-user-avatar.role-lojista {
-  background: #2563eb;
+  background: #059669;
 }
 
 .lock-user-avatar.role-caixista {
@@ -3122,13 +3114,12 @@ textarea {
   height: 80px;
   margin: 0 auto 16px;
   border-radius: var(--radius-lg);
-  background: #7c3aed; /* violet-600 fixo nos 2 temas */
+  background: #059669; /* esmeralda-600 fixo nos 2 temas */
   padding: 12px;
   box-shadow: var(--shadow-sm);
 }
 
 .login-title {
-  font-family: var(--font-heading);
   font-weight: 700;
   font-size: 1.75rem;
   color: var(--color-text);
@@ -3183,7 +3174,6 @@ textarea {
 }
 
 .login-section-title {
-  font-family: var(--font-heading);
   font-weight: 600;
   font-size: 1.15rem;
   color: var(--color-text);
@@ -3272,7 +3262,6 @@ textarea {
 }
 
 .role-card-label {
-  font-family: var(--font-heading);
   font-weight: 600;
   font-size: 1rem;
   color: var(--color-text);
@@ -3347,7 +3336,7 @@ textarea {
   width: 44px;
   height: 44px;
   border-radius: 50%;
-  background: #7c3aed; /* violet-600 fixo: contraste com texto branco nos 2 temas */
+  background: #059669; /* esmeralda-600 fixo: contraste com texto branco nos 2 temas */
   color: #fff;
   display: flex;
   align-items: center;
@@ -3411,7 +3400,6 @@ textarea {
 }
 
 .pin-username {
-  font-family: var(--font-heading);
   font-weight: 600;
   font-size: 1rem;
   color: var(--color-text);
@@ -3613,20 +3601,20 @@ textarea {
 
 /* Acentos por papel (RBAC) */
 :root {
-  --color-admin: #7c3aed; /* violet-600 */
+  --color-admin: #4f46e5; /* indigo-600 */
   --color-lojista: #059669; /* emerald-600 */
-  --color-caixista: #2563eb; /* blue-600 */
+  --color-caixista: #0891b2; /* cyan-600 */
 }
 [data-theme='dark'] {
-  --color-admin: #a78bfa;
+  --color-admin: #818cf8;
   --color-lojista: #34d399;
-  --color-caixista: #60a5fa;
+  --color-caixista: #22d3ee;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme]) {
-    --color-admin: #a78bfa;
+    --color-admin: #818cf8;
     --color-lojista: #34d399;
-    --color-caixista: #60a5fa;
+    --color-caixista: #22d3ee;
   }
 }
 
