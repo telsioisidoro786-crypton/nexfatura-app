@@ -366,7 +366,7 @@ input, textarea { -webkit-user-select: text; user-select: text; }
 /* ------------------------------------------------------------- Products */
 .products-toolbar { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; }
 .products-toolbar .input-field { margin-bottom: 0; }
-.products-list { display: flex; flex-direction: column; gap: 10px; }
+.products-list { display: flex; flex-direction: column; gap: 10px; position: relative; }
 .product-row {
   background: var(--color-surface); border: 1.5px solid var(--color-border);
   border-radius: var(--radius-md); padding: 12px 14px;
@@ -446,7 +446,7 @@ input, textarea { -webkit-user-select: text; user-select: text; }
 .diff-negative { color: var(--color-danger) !important; }
 
 /* -------------------------------------------------------------- Reports */
-.sales-list { display: flex; flex-direction: column; gap: 8px; }
+.sales-list { display: flex; flex-direction: column; gap: 8px; position: relative; }
 .sale-row {
   width: 100%; text-align: left; background: var(--color-surface);
   border: 1.5px solid var(--color-border); border-radius: var(--radius-md);
@@ -541,6 +541,11 @@ input, textarea { -webkit-user-select: text; user-select: text; }
   transition: background .2s ease;
 }
 .modal-overlay.modal-visible { background: rgba(18, 18, 18, .55); }
+/* Modal criado dentro do fluxo de login: .login-screen usa z-index 5000,
+   muito acima do 60 genérico — o overlay precisa vencê-lo sem tapar o
+   loading-overlay (6000). */
+.pin-change-overlay { z-index: 5100; }
+.pin-change-overlay .modal-box { z-index: 1; }
 .modal-box, .confirm-box, .receipt-box {
   background: var(--color-surface); border-radius: var(--radius-lg);
   width: 100%; max-width: 420px; max-height: 86vh; overflow-y: auto;
@@ -742,7 +747,7 @@ input, textarea { -webkit-user-select: text; user-select: text; }
   background: var(--color-primary);
   border-color: transparent; color: #fff;
 }
-.abc-list { display: flex; flex-direction: column; gap: 10px; }
+.abc-list { display: flex; flex-direction: column; gap: 10px; position: relative; }
 .abc-row { display: flex; align-items: center; gap: 10px; }
 .abc-row-rank {
   font-family: var(--font-mono); font-weight: 800; font-size: 12px;

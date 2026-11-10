@@ -74,7 +74,7 @@
     els.fieldCategory = document.getElementById('product-field-category');
     els.fieldNewCategory = document.getElementById('product-field-new-category');
     els.fieldPrice = document.getElementById('product-field-price');
-    els.fieldStock = document.get_elementById('product-field-stock');
+    els.fieldStock = document.getElementById('product-field-stock');
     els.fieldMinStock = document.getElementById('product-field-minstock');
     els.modalCloseBtn = document.getElementById('product-modal-close-btn');
     els.modalDeleteBtn = document.getElementById('product-modal-delete-btn');

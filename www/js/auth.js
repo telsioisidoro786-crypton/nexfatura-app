@@ -499,6 +499,9 @@
       els.chip.className = 'badge badge-closed hidden';
     }
   }
+  // Exposto para login.js (completeLogin) — sem isto o chip do header só
+  // aparecia no init (usuário null) e ficava escondido depois do login.
+  Auth.renderHeaderChip = renderHeaderChip;
 
   // -----------------------------------------------------------------------
   // Gestão de Usuários (Settings �?" apenas admin)

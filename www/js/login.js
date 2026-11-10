@@ -76,8 +76,9 @@
     // Limpa estado anterior
     currentRole = null;
     loginAttempts = 0;
-    hidePinSection();
-    hideUserSection();
+    // Repõe a etapa 1 (cartões de papel): selectRole esconde o container e,
+    // sem isto, o logout deixava os cartões invisíveis — só o título aparecia.
+    showRoleSelection();
     // Recarregar usuários caso tenham mudado (ex.: admin adicionou/removeu)
     loadUsersByRole()
       .then(renderRoleCards)
@@ -464,28 +465,36 @@
           var proceed = function () {
             completeLogin(user, role);
           };
+          var ensureHash = Promise.resolve();
           if (result.needsUpgrade) {
-            window.Security.hashPin(pin)
+            ensureHash = window.Security.hashPin(pin)
               .then(function (hash) {
+                user.pinHash = hash; // hash consistente para a verificação abaixo
                 return window.db.users.update(user.id, { pinHash: hash });
               })
-              .then(proceed)
               .catch(function (err) {
                 console.error('Migration failed:', err);
-                proceed(); // Continua mesmo se migração falhar
+                // Continua mesmo se migração falhar (hash legado ainda valida)
               });
-            return;
           }
-
-          // Força troca se PIN padrão
-          return window.Security.isDefaultPinHash(user.pinHash).then(function (isDefault) {
-            if (isDefault) {
-              setLoading(false);
-              showPinChangeModal(user, proceed);
-            } else {
+          ensureHash
+            .then(function () {
+              // Força troca se PIN padrão — verifica DEPOIS da migração: antes,
+              // o primeiro login (hash legado) saltava esta verificação e o
+              // PIN de fábrica nunca obrigava à troca no 1º acesso.
+              return window.Security.isDefaultPinHash(user.pinHash);
+            })
+            .then(function (isDefault) {
+              if (isDefault) {
+                setLoading(false);
+                showPinChangeModal(user, proceed);
+              } else {
+                proceed();
+              }
+            })
+            .catch(function () {
               proceed();
-            }
-          });
+            });
         });
       })
       .catch(function (err) {
@@ -520,6 +529,11 @@
     // Aplica UI do papel
     applyRoleUI(normalizedRole);
 
+    // Chip do header com o usuário logado (renderHeaderChip é privado do auth.js)
+    if (window.Auth && typeof window.Auth.renderHeaderChip === 'function') {
+      window.Auth.renderHeaderChip();
+    }
+
     // Navega para dashboard do papel
     var dashboardView = ROLE_META[normalizedRole].dashboardView;
     setTimeout(function () {
@@ -539,17 +553,23 @@
   }
 
   function showPinChangeModal(user, onSuccess) {
+    // Idempotente: se já existe um modal de troca aberto, reuse-o (o duplo
+    // submit do formulário de PIN pode disparar duas invocações em corrida)
+    var existing = document.querySelector('.modal-overlay.pin-change-overlay:not(.hidden)');
+    if (existing) return;
     var overlay = document.createElement('div');
-    overlay.className = 'modal-overlay';
+    // pin-change-overlay: z-index acima do .login-screen (5000) — sem isto o
+    // modal nasce por baixo do ecrã de login (z 60 vs 5000) e fica inatingível.
+    overlay.className = 'modal-overlay pin-change-overlay';
     overlay.innerHTML =
       '<div class="modal-box">' +
       '<div class="modal-box-header"><h2>Alterar PIN Padrão</h2></div>' +
       '<p class="card-subtitle">Por segurança, você deve definir um novo PIN diferente do padrão.</p>' +
       '<form class="modal-form">' +
       '<label class="field-label" for="pin-change-new">Novo PIN (4-12 dígitos)</label>' +
-      '<input id="pin-change-new" type="password" inputmode="numeric" autocomplete="off" maxlength="12" class="input-field" required>' +
+      '<input id="pin-change-new" type="password" inputmode="numeric" autocomplete="new-password" maxlength="12" class="input-field" required>' +
       '<label class="field-label" for="pin-change-confirm">Confirmar PIN</label>' +
-      '<input id="pin-change-confirm" type="password" inputmode="numeric" autocomplete="off" maxlength="12" class="input-field" required>' +
+      '<input id="pin-change-confirm" type="password" inputmode="numeric" autocomplete="new-password" maxlength="12" class="input-field" required>' +
       '<p id="pin-change-error" class="pin-change-error hidden"></p>' +
       '<button type="submit" class="btn btn-primary btn-block btn-lg">Continuar</button>' +
       '</form></div>';
