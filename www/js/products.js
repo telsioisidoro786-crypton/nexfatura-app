@@ -260,7 +260,7 @@
     // Initialize or update virtual list
     if (!productsVirtualList) {
       productsVirtualList = window.App.createVirtualList(els.list, filtered, renderProductRow, {
-        itemHeight: 72,
+        itemHeight: 88, // linha: stepper 32 + ferramentas 26 + gap 5 + padding 20 + borda
       });
     } else {
       productsVirtualList.update(filtered);
@@ -1225,29 +1225,43 @@
     var row = document.createElement('div');
     row.className = 'product-row';
     row.innerHTML =
+      // Tile neutro com inicial da categoria (fallback: nome) — âncora visual
+      // de varrimento, estilo lista shadcn (sem cor fake, sem emoji)
+      '<div class="product-row-tile" aria-hidden="true">' +
+      escapeHtml((product.category || product.name || '?').charAt(0).toUpperCase()) +
+      '</div>' +
       '<div class="product-row-main" data-action="edit">' +
       '<div class="product-row-name">' +
       escapeHtml(product.name) +
       (isLow ? ' <span class="tag-low">Stock baixo</span>' : '') +
       '</div>' +
       '<div class="product-row-meta">' +
-      escapeHtml(product.barcode || '—') +
-      ' · ' +
       escapeHtml(product.category || 'Sem categoria') +
+      (product.barcode
+        ? ' · <span class="product-row-barcode">' + escapeHtml(product.barcode) + '</span>'
+        : '') +
       '</div>' +
-      '<div class="product-row-meta">' +
+      // Preço em linha própria: é O dado do produto, em mono com peso
+      '<div class="product-row-price">' +
       App.formatKz(product.price) +
       '</div>' +
       '</div>' +
+      '<div class="product-row-side">' +
       '<div class="product-row-stock-controls">' +
-      // v1.10 (F2) — botão Histórico abre a trilha de movimentos.
-      '<button type="button" class="qty-btn qty-btn-disc" data-action="history" aria-label="Histórico de stock"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></button>' +
-      '<button type="button" class="qty-btn qty-btn-disc" data-action="label" aria-label="Imprimir etiquetas"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.83z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg></button>' +
-      '<button type="button" class="qty-btn" data-action="dec">−</button>' +
-      '<span class="qty-value">' +
+      '<button type="button" class="qty-btn" data-action="dec" aria-label="Diminuir stock">−</button>' +
+      '<span class="qty-value' +
+      (isLow ? ' qty-value-low' : '') +
+      '">' +
       product.stockQuantity +
       '</span>' +
-      '<button type="button" class="qty-btn" data-action="inc">+</button>' +
+      '<button type="button" class="qty-btn" data-action="inc" aria-label="Aumentar stock">+</button>' +
+      '</div>' +
+      '<div class="product-row-tools">' +
+      // v1.10 (F2) — botão Histórico abre a trilha de movimentos.
+      '<button type="button" class="row-tool" data-action="history" aria-label="Histórico de stock"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></button>' +
+      // v4 — impressão rápida de etiquetas a partir da lista
+      '<button type="button" class="row-tool" data-action="label" aria-label="Imprimir etiquetas"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.83z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg></button>' +
+      '</div>' +
       '</div>';
 
     row.querySelector('[data-action="edit"]').addEventListener('click', function () {

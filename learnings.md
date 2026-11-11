@@ -1454,3 +1454,12 @@ adivinhação de CSS.
 **Blindagem:** `ensureContainerStyles` agora força `position:relative`
 no container — itens absolutos sem ancestral posicionado ancoram
 onde não deve (bug silencioso que só aparece noutros layouts).
+
+**itemHeight tem de caber o row:** ao redesenhar os cards de
+produto (tile + preço em linha própria + ferramentas sob o stepper),
+a linha passou de 72 a 85px e o `itemHeight: 72` da lista virtual
+ia SOBREPOR linhas (absolute items são colocados a `i*itemHeight`
+fixo). Regra: mudou a anatomia do item → medir `rowHeight` no probe
+e sincronizar o itemHeight. Gap CSS entre itens é IRRELEVANTE para
+listas virtuais (itens absolutos fora do flow — o espaçamento real
+é itemHeight − rowHeight).
