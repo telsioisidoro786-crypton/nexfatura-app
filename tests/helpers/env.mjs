@@ -7,13 +7,17 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
-import FDB from 'fake-indexeddb';
+import * as FDBNS from 'fake-indexeddb';
+// v6 do fake-indexeddb: o default export NÃO é o namespace CJS — resolve
+// por whichever tiver .indexedDB (default object ou namespace)
+const FDB = FDBNS.default && FDBNS.default.indexedDB ? FDBNS.default : FDBNS;
 import { stripEsmExports } from './esm-shim.mjs';
 
 const require = createRequire(import.meta.url);
 
 // Instância global fake-indexeddb para compartilhar entre sandboxes
 globalThis.indexedDB = FDB.indexedDB;
+globalThis.IDBKeyRange = FDB.IDBKeyRange; // Dexie resolve p/ queries (where().equals)
 
 export const JS_DIR = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
