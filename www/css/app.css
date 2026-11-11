@@ -216,12 +216,18 @@ textarea {
 }
 
 /* --------------------------------------------------------------- Fields */
+/* Checkbox/radio nativos no accent do tema (Cordova WebView >= 93) */
+input[type='checkbox'],
+input[type='radio'] {
+  accent-color: var(--color-primary);
+}
+
 .input-field {
   width: 100%;
   font-family: var(--font-sans);
   font-size: 15px;
   padding: 12px 14px;
-  border: 1.5px solid var(--color-border);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-surface);
   color: var(--color-text);
@@ -265,7 +271,7 @@ textarea {
   min-width: 44px;
   min-height: 44px;
   border-radius: var(--radius-md);
-  border: 1.5px solid var(--color-border);
+  border: 1px solid var(--color-border);
   background: var(--color-surface);
   display: flex;
   align-items: center;
@@ -355,7 +361,7 @@ textarea {
 .btn-outline {
   background: var(--color-surface);
   color: var(--color-primary);
-  border: 1.5px solid var(--color-primary);
+  border: 1px solid var(--color-primary);
 }
 .btn-outline:hover {
   background: var(--color-primary-tint);
@@ -420,17 +426,21 @@ textarea {
   flex: 0 0 auto;
   padding: 8px 16px;
   border-radius: 999px;
-  border: 1.5px solid var(--color-border);
+  border: 1px solid var(--color-border);
   background: var(--color-surface);
   font-size: 13px;
   font-weight: 600;
   color: var(--color-text-muted);
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition:
+    border-color 0.15s ease,
+    background 0.15s ease,
+    color 0.15s ease;
 }
 .chip-active {
-  background: var(--color-primary);
-  border-color: transparent;
+  /* Neutro: verde fica reservado a CTAs de dinheiro (vender/finalizar) */
+  background: var(--color-secondary);
+  border-color: var(--color-secondary);
   color: #fff;
 }
 
@@ -444,7 +454,7 @@ textarea {
   position: relative;
   text-align: left;
   background: var(--color-surface);
-  border: 1.5px solid var(--color-border);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   padding: 14px;
   min-height: 96px;
@@ -475,7 +485,7 @@ textarea {
   font-family: var(--font-mono);
   font-size: 15px;
   font-weight: 700;
-  color: var(--color-primary-dark);
+  color: var(--color-text); /* preço é dado, não decoração */
 }
 .product-card-stock {
   font-size: 12px;
@@ -508,16 +518,18 @@ textarea {
 }
 
 /* --------------------------------------------------------- Floating bar */
+/* Barra de checkout flutuante: superfície + CTA primário (não "sopa verde") */
 .cart-bar {
   position: fixed;
   left: 14px;
   right: 14px;
   bottom: calc(70px + var(--safe-bottom));
   z-index: 25;
-  background: var(--color-primary);
-  color: #fff;
+  background: var(--color-surface);
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
-  padding: 12px 16px;
+  padding: 10px 12px 10px 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -544,6 +556,7 @@ textarea {
 .cart-bar-icon svg {
   width: 18px;
   height: 18px;
+  color: var(--color-text-muted);
 }
 .cart-bar-sep {
   opacity: 0.6;
@@ -551,11 +564,6 @@ textarea {
 #pdv-cart-total {
   font-family: var(--font-mono);
   font-weight: 700;
-}
-.cart-bar .btn-primary {
-  background: #fff;
-  color: var(--color-primary-dark);
-  box-shadow: none;
 }
 
 /* --------------------------------------------------------------- Tab bar */
@@ -606,7 +614,7 @@ textarea {
 }
 .metric-card {
   background: var(--color-surface);
-  border: 1.5px solid var(--color-border);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   padding: 16px;
   transition: box-shadow 0.15s ease;
@@ -648,7 +656,7 @@ textarea {
 }
 .product-row {
   background: var(--color-surface);
-  border: 1.5px solid var(--color-border);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   padding: 12px 14px;
   display: flex;
@@ -692,7 +700,7 @@ textarea {
   width: 32px;
   height: 32px;
   border-radius: 8px;
-  border: 1.5px solid var(--color-border);
+  border: 1px solid var(--color-border);
   background: var(--color-surface);
   font-size: 18px;
   font-weight: 700;
@@ -719,7 +727,7 @@ textarea {
 /* ------------------------------------------------------------- Register */
 .card {
   background: var(--color-surface);
-  border: 1.5px solid var(--color-border);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   padding: 16px;
   margin-bottom: 14px;
@@ -781,7 +789,7 @@ textarea {
 }
 .movement-row {
   background: var(--color-surface);
-  border: 1.5px solid var(--color-border);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   padding: 10px 14px;
   display: flex;
@@ -837,7 +845,7 @@ textarea {
   width: 100%;
   text-align: left;
   background: var(--color-surface);
-  border: 1.5px solid var(--color-border);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   padding: 12px 14px;
   display: flex;
@@ -1241,7 +1249,7 @@ textarea {
   height: 84px;
   object-fit: contain;
   background: var(--color-bg);
-  border: 1.5px solid var(--color-border);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   padding: 6px;
 }
@@ -1291,7 +1299,7 @@ textarea {
 }
 .printer-row {
   background: var(--color-bg);
-  border: 1.5px solid var(--color-border);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   padding: 12px 14px;
   display: flex;
@@ -1370,7 +1378,7 @@ textarea {
   width: 100%;
   text-align: left;
   background: var(--color-surface);
-  border: 1.5px solid var(--color-border);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   padding: 12px 14px;
   font-size: 14px;
@@ -1447,7 +1455,7 @@ textarea {
   align-items: center;
   gap: 10px;
   padding: 10px 12px;
-  border: 1.5px solid var(--color-border);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-bg);
   transition: border-color 0.15s ease;
@@ -1501,7 +1509,7 @@ textarea {
   flex: 1;
   padding: 8px 10px;
   border-radius: 999px;
-  border: 1.5px solid var(--color-border);
+  border: 1px solid var(--color-border);
   background: var(--color-surface);
   color: var(--color-text-muted);
   font-size: 12.5px;
@@ -1629,7 +1637,7 @@ textarea {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  border: 1.5px solid var(--color-border);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   padding: 10px;
   font-size: 13px;
@@ -2225,7 +2233,7 @@ textarea {
 .delivery-signature-img {
   width: 100%;
   max-width: 320px;
-  border: 1.5px solid var(--color-border);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   background: #ffffff;
 }
@@ -2476,7 +2484,7 @@ textarea {
   gap: 6px;
   padding: 10px;
   background: var(--color-surface);
-  border: 1.5px solid var(--color-border);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   box-shadow: 0 14px 36px rgba(15, 23, 42, 0.22);
   opacity: 0;
@@ -2507,8 +2515,8 @@ textarea {
   width: 12px;
   height: 12px;
   background: var(--color-surface);
-  border-right: 1.5px solid var(--color-border);
-  border-bottom: 1.5px solid var(--color-border);
+  border-right: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--color-border);
   transform: rotate(45deg);
   border-radius: 2px;
 }
@@ -2517,7 +2525,7 @@ textarea {
   gap: 6px;
   padding: 12px 4px 10px;
   border-radius: var(--radius-md);
-  border: 1.5px solid transparent;
+  border: 1px solid transparent;
   background: transparent;
   box-shadow: none;
   opacity: 0;

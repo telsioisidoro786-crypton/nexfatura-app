@@ -1407,3 +1407,28 @@ Procar `elementFromPoint`/screenshots só DEPOIS disso.
 (String `›`) em vez de SVG — dependem da fonte, não herdam cor do
 tema e quebram de escala de ícone. Chevrons Lucide inline 16×16 no
 lugar, com o mesmo tratamento de hover (translateX 3px).
+
+## 2026-11-11 — PDV checkout: hierarquia de cor com significado
+
+**Regra de ouro aplicada:** em app de dinheiro, a cor de acento tem
+de significar UMA coisa. Esmeralda agora = ação de dinheiro
+(vender/finalizar/pagar). Deleção de verde de: chips de categoria
+ativas (→ zinc-900 neutro), preço do produto (→ texto), cart-bar
+fundo (→ surface + CTA primário). Restam verde apenas nos CTAs,
+badge de qty e badges de estado (Aberto).
+
+**2.º caso de cascade override:** `.cart-bar .btn-primary
+{ background:#fff; color:primary-dark }` existia quando a barra era
+verde (botão "recortado" branco). Ao pintar a barra de branco, a
+regra venceu a base `.btn-primary` e o botão virou texto invisível
+em branco sobre branco. Lição reforçada: regra composta local
+(`.contexto .componente`) é a que sobrevive a mudanças de design —
+ou removê-la junto, ou deixá-la explicitamente documentada.
+
+**Hairlines:** 19× `1.5px solid` normalizados a 1px. Bordas "meia-
+marcha" (alguns 1px, outros 1.5/2px) são inconsistência silenciosa
+que grita amateur; decidir UMA espessura de borda e uma de foco.
+
+**accent-color:** checkbox/radio nativos com `accent-color: var()`
+- no dark o checkbox nativo é branco cru (jarring). Cordova WebView
+(Chromium >= 93) suporta; transpile não necessário.
