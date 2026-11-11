@@ -958,6 +958,11 @@ App.createVirtualList = function (container, items, renderItem, options) {
     if (style.overflowY === 'visible' || style.overflowY === '') {
       container.style.overflowY = 'auto';
     }
+    // Itens filhos sao position:absolute: o container PRECISA ser o ancestral
+    // posicionado (senao as linhas ancoram em .view/body e ficam fora do sítio)
+    if (style.position === 'static') {
+      container.style.position = 'relative';
+    }
   }
 
   function measure() {
@@ -984,11 +989,17 @@ App.createVirtualList = function (container, items, renderItem, options) {
 
     var fragment = document.createDocumentFragment();
 
-    var topSpacer = document.createElement('div');
-    topSpacer.className = 'virtual-spacer';
-    topSpacer.style.height = `${startIdx * itemHeight}px`;
-    topSpacer.style.pointerEvents = 'none';
-    fragment.appendChild(topSpacer);
+    // Os itens sao ABSOLUTOS (top = i * itemHeight), portanto nao dao altura
+    // ao container: o conteudo in-flow precisa de ter exatamente
+    // items.length * itemHeight para o scroll e o clip do overflow funcionarem.
+    // (Antes: spacerTop startIdx*h + spacerBottom (len-endIdx)*h somavam
+    // (len - visibleCount)*h -> com janela cheia a lista colapsava p/ ~0px
+    // e o overflow:auto escondia TODAS as linhas.)
+    var spacer = document.createElement('div');
+    spacer.className = 'virtual-spacer';
+    spacer.style.height = `${items.length * itemHeight}px`;
+    spacer.style.pointerEvents = 'none';
+    fragment.appendChild(spacer);
 
     for (var i = startIdx; i < endIdx; i++) {
       var item = items[i];
@@ -1003,12 +1014,6 @@ App.createVirtualList = function (container, items, renderItem, options) {
       div.dataset.virtualIndex = i;
       fragment.appendChild(div);
     }
-
-    var bottomSpacer = document.createElement('div');
-    bottomSpacer.className = 'virtual-spacer';
-    bottomSpacer.style.height = `${(items.length - endIdx) * itemHeight}px`;
-    bottomSpacer.style.pointerEvents = 'none';
-    fragment.appendChild(bottomSpacer);
 
     container.innerHTML = '';
     container.appendChild(fragment);

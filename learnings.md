@@ -1432,3 +1432,25 @@ que grita amateur; decidir UMA espessura de borda e uma de foco.
 **accent-color:** checkbox/radio nativos com `accent-color: var()`
 - no dark o checkbox nativo é branco cru (jarring). Cordova WebView
 (Chromium >= 93) suporta; transpile não necessário.
+
+## 2026-11-11 — Lista virtual: itens absolutos pedem spacer de altura TOTAL
+
+**Bug:** Products/Customers/Reports/Purchases não mostravam linha
+alguma — container com ~10px e `overflow:auto` a clipar tudo. No
+dark parecia "parte preta a tapar os produtos".
+
+**Modelo mental errado:** `createVirtualList` usava DOIS spacers
+in-flow (top = `startIdx*h`, bottom = `(len-endIdx)*h`) para dar
+altura ao container, mas os itens são `position:absolute` (não
+contam para a altura). A soma dava `(len - visibleCount)*h` — com
+janela cheia, 0. Só funciona se o conteúdo in-flow somar exatamente
+`len*h`: UM spacer de altura total, itens absolutos por cima.
+
+**Sinal de debug:** `listRect.h ≈ 10px` com 14 filhos +
+`elementFromPoint` a devolver o que está mesmo por baixo. Probe de
+geometria (getBoundingClientRect + computed overflow/position) >
+adivinhação de CSS.
+
+**Blindagem:** `ensureContainerStyles` agora força `position:relative`
+no container — itens absolutos sem ancestral posicionado ancoram
+onde não deve (bug silencioso que só aparece noutros layouts).
