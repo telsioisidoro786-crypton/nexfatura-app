@@ -1463,3 +1463,48 @@ fixo). Regra: mudou a anatomia do item → medir `rowHeight` no probe
 e sincronizar o itemHeight. Gap CSS entre itens é IRRELEVANTE para
 listas virtuais (itens absolutos fora do flow — o espaçamento real
 é itemHeight − rowHeight).
+
+
+## 2026-11-11 — Motor fiscal AGT/SAF-T (AO)
+
+**fake-indexeddb v6 em ESM:** `import FDB from 'fake-indexeddb'` devolve
+undefined (não há default útil) — resolver via namespace-or-default
+(`FDBNS.default && FDBNS.default.indexedDB ? FDBNS.default : FDBNS`).
+Dexie em Node precisa de AMBOS: `globalThis.indexedDB` E
+`globalThis.IDBKeyRange` ANTES do primeiro require de Dexie.
+
+**Realms (vm/iframe) quebram instanceof e deepEqual:** `x instanceof
+Uint8Array` falha entre realms (duck-typing com
+`Object.prototype.toString` resolve); objetos criados no sandbox falham
+`assert.deepEqual` contra literais do realm externo — espalhar antes
+(`assert.deepEqual({...r}, {...})`).
+
+**Vetores de teste: nunca os escrever de memória.** O «mistério» do
+SHA-256 de 56 bytes era isto: metade do digest de memória, metade
+alucinada — o primeiro terço coincidia e parecia «bug parcial».
+Gerar SEMPRE com `crypto.createHash` e colar.
+
+**Dexie v4 + hooks 'updating':** a diff de mods pode incluir chaves
+NÃO alteradas (o objeto é clonado antes de gravar → comparação por
+referência marca `lines` como mudança). Guards de imutabilidade
+têm de ser whitelist por chave + comparação de CONTEÚDO, não
+`keys.length === n`.
+
+**Token de exceção para hooks assíncronas:** `try { db.update() }
+finally { token=false }` NÃO funciona — a hook corre na transação,
+depois do finally. O token tem de viver até à promessa resolver
+(`.finally()` no encadeamento).
+
+**WebCrypto CryptoKey no IndexedDB:** alguns IDB (fake-indexeddb,
+WebViews antigas) corrompem a CryptoKey na clonagem — o erro só
+rebulta NO SIGN, depois do add ter «passado». Validar o par com
+test-sign+verify antes de o confiar; falhou ⇒ fallback JWK.
+
+**Assinatura fora da tx Dexie:** WebCrypto é promise fora do
+IndexedDB — dentro de `db.transaction()` aborta a tx. Padrão:
+grava `pending-sign` na tx, assina fora com exceção estreita na
+hook, completa no boot (`signPendingDocs`).
+
+**Fail-closed nos testes também:** regex de mensagens em português
+(`/inválido/`, não `/invalid/`) e índices únicos (`&docKey`) exigem
+re-seed com chaves novas entre testes do mesmo db.

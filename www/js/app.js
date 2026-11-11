@@ -250,9 +250,7 @@ function waitForDeviceReady() {
 function getAppStorageDirectoryEntry() {
   var dirUrl = window.cordova.file.externalDataDirectory || window.cordova.file.dataDirectory;
   if (!dirUrl)
-    return Promise.reject(
-      new Error('Diretório de armazenamento indisponível neste dispositivo.')
-    );
+    return Promise.reject(new Error('Diretório de armazenamento indisponível neste dispositivo.'));
   return new Promise(function (resolve, reject) {
     window.resolveLocalFileSystemURL(dirUrl, resolve, function () {
       reject(new Error('Não foi possível aceder ao armazenamento do dispositivo.'));
@@ -1338,6 +1336,22 @@ export function boot() {
           return window.Security.syncLockoutState();
         });
       }
+
+      // v1.13 — Motor fiscal AGT/SAF-T (AO): liga hooks de imutabilidade,
+      // completa assinaturas pendentes de arranques anteriores e ativa os
+      // gatilhos de sync. Blindado: o POS NUNCA deixa de arrancar por causa
+      // da conformidade fiscal.
+      chain = chain.then(function () {
+        try {
+          if (window.Fiscal && typeof window.Fiscal.init === 'function') {
+            var r = window.Fiscal.init(window.db);
+            return r && typeof r.then === 'function' ? r.catch(function () {}) : Promise.resolve();
+          }
+        } catch (e) {
+          console.warn('[Fiscal] init falhou (boot continua):', e && e.message);
+        }
+        return Promise.resolve();
+      });
 
       // Inicializar i18n
       chain = chain.then(function () {

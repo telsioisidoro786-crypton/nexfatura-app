@@ -1296,6 +1296,25 @@
         // aqui, o risco de venda duplicada fica reduzido a uma janela de ~ms.
         App.state.cart = [];
         persistCart();
+        // v1.13 — Motor fiscal AGT/SAF-T: emite a FT correspondente. NON-BLOCKING
+        // por design: a venda nunca depende da emissão; falhas ficam registadas
+        // no console (o documento fiscal é emitido/corrigido a partir do registo
+        // da venda imutável — nunca ao contrário).
+        if (window.Fiscal && window.Fiscal.store && window.Fiscal.store.issueForSale) {
+          window.Fiscal.store
+            .issueForSale(window.db, sale, window.FiscalConfig)
+            .then(function (doc) {
+              console.log(
+                '[Fiscal] FT emitida:',
+                doc.docNo,
+                'hash:',
+                String(doc.hash).slice(0, 12)
+              );
+            })
+            .catch(function (e) {
+              console.warn('[Fiscal] emissão de FT falhou (venda mantida):', e && e.message);
+            });
+        }
         // v7 — esquece o cliente fiado desta venda: a próxima tem de escolher
         // novamente (antes reaproveitava o cliente anterior silenciosamente).
         pendingFiadoCustomer = null;

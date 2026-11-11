@@ -25,6 +25,20 @@ import './crash-reporter.js';
 // 6. App (Router, utils globais, depende de db, crash-reporter)
 import './app.js';
 
+// 6b. Motor fiscal AGT/SAF-T (AO) — precisa de db + App; dependências raiz
+// (FiscalSha256, FiscalMoney, FiscalTaxRules, FiscalValidate, FiscalSequence,
+// FiscalHashChain) avaliadas aqui antes do index.
+import './fiscal/sha256.js';
+import './fiscal/money.js';
+import './fiscal/tax-rules.js';
+import './fiscal/validate.js';
+import './fiscal/sequence.js';
+import './fiscal/hashchain.js';
+import './fiscal/store.js';
+import './fiscal/sync.js';
+import './fiscal/saft-ao.js';
+import './fiscal/index.js';
+
 // 7. PDV Core (lógica pura, testável, sem DOM)
 import './pdv-core.js';
 

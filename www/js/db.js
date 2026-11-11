@@ -84,6 +84,17 @@
     users: '++id, &username, role, active, branchId',
   });
 
+  // v1.13 — Motor fiscal AGT/SAF-T (AO): documentos FISCAIS imutáveis
+  // (append-only: hooks em fiscal/store.js abortam update/delete), contadores
+  // por série/tipo/ano, fila de sincronização outbox e par de chaves RSA.
+  // Tabelas puramente aditivas — nada existente é alterado.
+  db.version(10).stores({
+    fiscalDocs: '++seq, &docKey, type, series, year, issuedAt, status, sigState',
+    fiscalCounters: '&key',
+    fiscalSyncQueue: '++id, docSeq, status, nextAttemptAt',
+    fiscalKeys: '++id, &name',
+  });
+
   // ---------------------------------------------------------------------
   // Helpers
   // ---------------------------------------------------------------------
