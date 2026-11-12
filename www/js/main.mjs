@@ -8,6 +8,7 @@
 import './boot-early.mjs';
 
 // 1. Database (base para tudo)
+import './db-guard.js';
 import './db.js';
 
 // 2. Security (usado por login, auth, settings)

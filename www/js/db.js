@@ -95,6 +95,14 @@
     fiscalKeys: '++id, &name',
   });
 
+  // v1.14 — Blindagem de escrita (db-guard.js): hooks creating/updating em
+  // TODAS as tabelas recusam proto-chaves (__proto__/constructor/prototype),
+  // NaN/Infinity e strings acima do teto (64 KB; settings/printers 3 MB para
+  // o logótipo base64). A BD é a última linha de defesa: mesmo um chamador
+  // malicioso não consegue gravar dados malformados. Tabelas fiscal* ficam
+  // de fora — têm regime próprio (imutabilidade + validação fail-closed).
+  if (window.DbGuard) window.DbGuard.bindDbGuards(db);
+
   // ---------------------------------------------------------------------
   // Helpers
   // ---------------------------------------------------------------------
@@ -560,7 +568,13 @@
       var json = decoder.decode(plaintextBuffer);
       var parsed;
       try {
-        parsed = JSON.parse(json);
+        if (window.DbGuard) {
+          var sp = window.DbGuard.safeParse(json);
+          if (!sp.ok) throw new Error(sp.error);
+          parsed = sp.value;
+        } else {
+          parsed = JSON.parse(json);
+        }
       } catch (e) {
         throw new Error('Falha ao descriptografar: PIN incorreto ou backup corrompido.');
       }
@@ -585,6 +599,22 @@
     });
     if (tablesToRestore.length === 0) {
       throw new Error('O ficheiro não contém dados reconhecíveis do Mini-PDV.');
+    }
+    // v1.14 — Blindagem do import (fail-closed): um ficheiro de backup é um
+    // input EXTERNO. Antes de tocar na BD, cada linha é validada contra
+    // proto-chaves (__proto__/constructor/prototype), NaN/Infinity e strings
+    // acima do teto (DoS de quota/freeze). Qualquer violação aborta o import
+    // inteiro — nunca se importa "o que der" (dados meio-importados corrompem).
+    if (window.DbGuard) {
+      try {
+        tablesToRestore.forEach(function (t) {
+          window.DbGuard.sanitizeRows(backup.data[t], { table: t });
+        });
+      } catch (guardErr) {
+        throw new Error(
+          'Ficheiro de backup recusado por segurança: ' + (guardErr && guardErr.message)
+        );
+      }
     }
     // Verificar checksum se presente (v1 com checksum ou v2 descriptografado)
     if (backup.checksum) {

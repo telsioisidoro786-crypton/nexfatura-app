@@ -1031,7 +1031,13 @@
     reader.onload = function () {
       var backup;
       try {
-        backup = JSON.parse(reader.result);
+        if (window.DbGuard) {
+          var sp = window.DbGuard.safeParse(reader.result);
+          if (!sp.ok) throw new Error(sp.error);
+          backup = sp.value;
+        } else {
+          backup = JSON.parse(reader.result);
+        }
       } catch (err) {
         App.toast(App.t('backup.import.invalid_json'), 'error');
         return;

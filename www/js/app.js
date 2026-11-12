@@ -596,6 +596,10 @@ var ERROR_LOG_MAX = 50;
 
 function readErrorLog() {
   try {
+    if (window.DbGuard) {
+      var sp = window.DbGuard.safeParse(localStorage.getItem(ERROR_LOG_KEY) || '[]');
+      return sp.ok && Array.isArray(sp.value) ? sp.value : [];
+    }
     return JSON.parse(localStorage.getItem(ERROR_LOG_KEY) || '[]') || [];
   } catch (e) {
     return [];

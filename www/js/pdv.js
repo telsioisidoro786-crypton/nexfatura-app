@@ -562,7 +562,16 @@
 
   function restorePersistedCart() {
     try {
-      var raw = JSON.parse(localStorage.getItem(CART_STORAGE_KEY) || '[]');
+      // v1.14 — localStorage é input hostil (XML/xtr attacks não, mas JSON
+      // malformado polui protótipos): parse sem proto-chaves.
+      var raw;
+      if (window.DbGuard) {
+        var sp = window.DbGuard.safeParse(localStorage.getItem(CART_STORAGE_KEY) || '[]');
+        if (!sp.ok) throw new Error(sp.error);
+        raw = sp.value;
+      } else {
+        raw = JSON.parse(localStorage.getItem(CART_STORAGE_KEY) || '[]');
+      }
       if (!Array.isArray(raw)) throw new Error('formato inválido');
       App.state.cart = raw
         .filter(function (i) {

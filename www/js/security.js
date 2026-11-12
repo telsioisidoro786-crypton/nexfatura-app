@@ -56,6 +56,10 @@
 
   function readState() {
     try {
+      if (window.DbGuard) {
+        var sp = window.DbGuard.safeParse(localStorage.getItem(STORE_KEY) || '{}');
+        return sp.ok && sp.value && typeof sp.value === 'object' ? sp.value : {};
+      }
       return JSON.parse(localStorage.getItem(STORE_KEY) || '{}') || {};
     } catch (e) {
       return {};
