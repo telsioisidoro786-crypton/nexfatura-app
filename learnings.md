@@ -1537,3 +1537,32 @@ senão o guard quebra funcionalidade real.
 **Import de backup valida ANTES da transação e fail-closed:** uma
 linha hostil aborta o import INTEIRO — nunca «importar o que der»
 (dados meio-importados são pior que nenhum).
+
+
+## 2026-11-12 — Release 1.13.0: reparação do pipeline de build Android
+
+**cordova-android 15 gera AAB por defeito em --release** — o fluxo OTA
+distribui APKs para sideload (fileOpener2). Fixar sempre
+`-- --packageType=apk` (já fixado no script build:android:release).
+
+**Cordova valida config.xml com parser XML estrito (elementtree/sax)**:
+sintaxe Gradle com `<<` dentro de <config-file target="build.gradle">
+tem de ser `&lt;&lt;`. O erro vem disfarçado ("Parsing config.xml
+failed") — reproduzir o parse com a mesma lib do cordova-common para ver
+a linha/coluna real.
+
+**Dívida de plugins**: phonegap-plugin-push puxava google-services
+(incompatível com Gradle 8 estrito) e bluetoothle duplicava
+BLUETOOTH_SCAN no manifest. Antes de remover um plugin, provar que não
+há referências no www/ (bluetoothle não era usado; es6-promise-plugin
+TINHA de ficar — o socialsharing depende dele).
+
+**Diagnóstico de build Cordova**: o tail do log mostra warnings
+(GoogleServicesTask annotations) que NÃO são o erro; procurar
+"What went wrong:" e o ficheiro de manifest merger. Ler sempre o
+disfarce do erro até à causa real.
+
+**Prova da chave OTA**: derivar SPKI da privada (header 12 bytes +
+raw 32) e comparar com a pública fixada no app.js; prova funcional =
+assinar blob de teste e verificar com a pública do app. Node:
+`crypto.createPublicKey(priv)` (priv.toPublicKey não existe).

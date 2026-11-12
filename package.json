@@ -1,7 +1,7 @@
 {
   "name": "com.minipdv.app",
   "displayName": "NexFatura",
-  "version": "1.12.0",
+  "version": "1.13.0",
   "description": "Sistema NexFatura — Ponto de Venda Offline com Login Estruturado por Papel",
   "main": "index.js",
   "scripts": {
@@ -21,7 +21,7 @@
     "bundle:analyze": "ANALYZE=true rollup -c rollup.config.mjs",
     "build:android": "npm run bundle && cordova build android",
     "build:android:dev": "npm run bundle:dev && cordova build android",
-    "build:android:release": "npm run bundle && cordova build android --release"
+    "build:android:release": "npm run bundle && cordova build android --release -- --packageType=apk"
   },
   "keywords": [
     "ecosystem:cordova"
@@ -55,7 +55,6 @@
     "http-server": "^14.1.1",
     "live-server": "^1.2.2",
     "phonegap-plugin-barcodescanner": "^8.1.0",
-    "phonegap-plugin-push": "^2.0.0",
     "prettier": "^3.9.6",
     "rollup": "^4.63.0",
     "rollup-plugin-css-only": "^4.5.5",
@@ -81,11 +80,7 @@
       "cordova-plugin-file-opener2": {},
       "cordova-plugin-geolocation": {
         "GPS_REQUIRED": "true"
-      },
-      "phonegap-plugin-push": {}
+      }
     }
-  },
-  "dependencies": {
-    "cordova-plugin-bluetoothle": "^6.7.4"
   }
 }

@@ -1,15 +1,15 @@
 {
-  "version": "1.11.0",
-  "versionCode": 11100,
-  "releaseDate": "2026-08-26",
-  "downloadUrl": "https://telsioisidoro786-crypton.github.io/nexfatura-updates/apks/nexfatura-1.11.0.apk",
-  "sha256": "ATUALIZAR_APOS_BUILD_RELEASE",
-  "fileSize": "ATUALIZAR_APOS_BUILD_RELEASE",
+  "version": "1.13.0",
+  "versionCode": 11300,
+  "releaseDate": "2026-11-12",
+  "downloadUrl": "https://telsioisidoro786-crypton.github.io/nexfatura-updates/apks/nexfatura-1.13.0.apk",
+  "sha256": "13ad7969665901bd3ae5c0bb94612584286e34f25a085a29e85c5b2631cfc519",
+  "fileSize": "4.47 MB",
   "changelog": [
-    "Infraestrutura: README.md completo com documentacao do projeto",
-    "Infraestrutura: ESLint + Prettier configurados para padronizacao de codigo",
-    "Infraestrutura: package-lock.json sincronizado com package.json",
-    "Infraestrutura: OTA sincronizado com versao 1.11.0"
+    "NOVO: Emissão de documentos fiscais (AGT/SAF-T AO): numeração por série, assinatura eletrónica e cadeia de hash à prova de alterações",
+    "NOVO: Motor de conformidade fiscal AGT (Angola) — exportação SAF-T (AO) disponível para auditoria",
+    "SEGURANÇA: blindagem da base de dados — backups importados são validados linha a linha e dados malformados são recusados",
+    "Melhorias de estabilidade e correções internas"
   ],
-  "signature": "F2OkSGs9ffVvnswyrqpNLrBCS6lg13xhIaKZo/03bJQvX2AKWn9ouUgLpXaAVzQ5uLaAV92GdbVKNxSCBgbxCQ=="
+  "signature": "TGNCZSAOCUArG58twnUsOvUqj1EUuPzGF0etlLP0OD1UUv2RXpch5AxgBoVSINCc6q0QQucFVAdLagJ6xIULAw=="
 }
