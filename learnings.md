@@ -1508,3 +1508,32 @@ hook, completa no boot (`signPendingDocs`).
 **Fail-closed nos testes também:** regex de mensagens em português
 (`/inválido/`, não `/invalid/`) e índices únicos (`&docKey`) exigem
 re-seed com chaves novas entre testes do mesmo db.
+
+
+## 2026-11-12 — Blindagem da camada de dados (anti-«SQL Injection»)
+
+**Dexie/IndexedDB não tem SQL Injection:** queries são parametrizadas
+(chaves comparadas como valores). Os vetores REAIS numa app offline são:
+poluição de protótipo via JSON.parse + merge, import de backup hostil
+(bulkAdd sem validação) e escrita malformada de qualquer fluxo.
+
+**JSON.parse sozinho não polui — mas cria propriedade própria
+__proto__** que sequestra a herança do alvo no primeiro
+Object.assign/spread. Defesa: reviver que descarta
+__proto__/constructor/prototype (return undefined) mata o vetor na
+origem — qualquer merge a jusante fica inofensivo.
+
+**Nos testes, literal JS \`{__proto__: x}\` define o protótipo (não
+cria propriedade própria)** — para modelar o vetor use JSON.parse ou
+defineProperty. E Object.assign com proto-chave própria troca o
+protótipo DO ALVO, não mete propriedade em Object.prototype.
+
+**A BD como última linha de defesa:** hooks creating/updating Dexie
+que rejeitam (throw → transação aborta) proto-chaves, NaN/Infinity e
+strings acima do teto. Tabela com campo grande legítimo (logo base64)
+precisa de teto próprio (settings/printers 3 MB; default 64 KB) —
+senão o guard quebra funcionalidade real.
+
+**Import de backup valida ANTES da transação e fail-closed:** uma
+linha hostil aborta o import INTEIRO — nunca «importar o que der»
+(dados meio-importados são pior que nenhum).
