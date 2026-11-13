@@ -1566,3 +1566,23 @@ disfarce do erro até à causa real.
 raw 32) e comparar com a pública fixada no app.js; prova funcional =
 assinar blob de teste e verificar com a pública do app. Node:
 `crypto.createPublicKey(priv)` (priv.toPublicKey não existe).
+---
+
+## 2026-11-13 [Design/i18n] Remoção da «cara de IA» — marca vetorial, roxo extinto, acentos pt-AO
+
+**Contexto:** A app tinha logo gerado por IA (glifo roxo, não-quadrado 332×238), acento índigo (#4f46e5) no papel admin, ring violeta no tema escuro e ~80 strings do `www/i18n/pt-AO.json` SEM acentos (`Definicoes`, `Grafico`, `nao`, `Historico`...). O `data-i18n` substitui o texto do HTML em runtime — por isso o JSON é que manda (o HTML já estava correto).
+
+**Solução (passo a passo):**
+1. **Marca em SVG** (`www/img/logo.svg`): quadrado esmeralda #059669 rx=115 + monograma N como path PREENCHIDO (`M140 392 V120 H196 L316 281 V120 H372 V392 H316 L196 231 V392 Z`). Cuidado: desenhar o N com `<path>` de stroke e `linecap=square` cria reentradas feias — usar path fill.
+2. **Rasterização**: Playwright (channel msedge) → screenshot 512×512 de HTML com o SVG inline → grava `www/img/icon.png`, `www/img/logo.png`, `res/icon.png`. Sem API de imagem (OPENAI_API_KEY não definido), SVG→screenshot é o pipeline offline.
+3. **Roxo extinto**: `--color-admin` índigo→zinc-700 (#3f3f46; dark zinc-400 #a1a1aa), `--ring` dark violeta→emerald rgba(52,211,153,.4), `.lock-user-avatar.role-admin` hardcoded #4f46e5→var(), fallback do `login.js` ROLE_META→#3f3f46.
+4. **Header**: `.app-header-logo img` 28×28 + `.app-header-wordmark` «NexFatura» (editar AMBOS os blocos CSS, light ~L155 e dark ~L2657 — o segundo sobrescreve o primeiro).
+5. **i18n**: dicionário de word-boundaries (80 substituições, 79 strings) em script Node + 2 fixes diretas (Aparência/Diagnóstico). Falsos positivos a ignorar: Categoria, Mercadoria, Sangria, Galeria (legítimos sem acento).
+6. **SW**: bump `CACHE_VERSION` → senão i18n/imagens antigas ficam em cache eterna. Para screenshots de dev, usar `newContext({ serviceWorkers: 'block' })` — o SW antigo serve assets velhos e mascara as edições.
+7. **Pills dos relatórios**: `.settings-printers-header` (flex space-between) espremia a linha de pills em 390px — fix: `flex-wrap: wrap` no header + `.tab-pill-row { margin-bottom:0; flex-shrink:0 }` (remover o style inline do HTML).
+
+**Regra do bundle**: `index.html` carrega `dist/app.bundle.js` — edições em `www/js/*.js` só aparecem depois de `npm run bundle` (~40s). CSS/HTML/JSON não precisam.
+
+**Verificação visual**: `http-server www -p 3849` + Playwright msedge com args anti-throttle do playwright.config.js (sem eles o PBKDF2 atrasa e o login não completa). Fluxo replicado do helper E2E: role-card → user-list-item → PIN 1234 + Enter → modal (fill 987654 ×2, submit UMA vez — re-fill durante o PBKDF2 causa corrida) → waitForFunction login-screen hidden.
+
+**Suite**: unit 512/512 ✓ · E2E smoke auth+settings+products ✓ (workers=1).

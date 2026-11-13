@@ -62,7 +62,7 @@
   --color-black: #fafafa;
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
   --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.5);
-  --ring: 0 0 0 2px rgba(167, 139, 250, 0.45);
+  --ring: 0 0 0 2px rgba(52, 211, 153, 0.4);
 }
 
 /* Tema escuro via SO (quando data-theme NÃO está definido = modo "Sistema") */
@@ -88,7 +88,7 @@
     --color-black: #fafafa;
     --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
     --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.5);
-    --ring: 0 0 0 2px rgba(167, 139, 250, 0.45);
+    --ring: 0 0 0 2px rgba(52, 211, 153, 0.4);
   }
 }
 
@@ -156,16 +156,22 @@ textarea {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: none !important; /* Remove o gradiente/fundo */
-  padding: 0 !important; /* Remove o espaçamento interno */
-  border-radius: 0 !important; /* Remove os cantos arredondados */
 }
 
-/* Opcional: ajustar o tamanho do ícone/logo */
+/* Marca vetorial quadrada + wordmark (compacto, estilo produto profissional) */
 .app-header-logo img {
-  height: 38px;
-  width: auto;
+  height: 28px;
+  width: 28px;
   object-fit: contain;
+  border-radius: 7px;
+}
+
+.app-header-wordmark {
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--color-text);
+  white-space: nowrap;
 }
 
 .badge {
@@ -1360,10 +1366,16 @@ input[type='radio'] {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap; /* ecrãs estreitos: a linha de pills cai por baixo do título */
   margin-bottom: 4px;
 }
 .settings-printers-header .card-title {
   margin: 0;
+}
+.settings-printers-header .tab-pill-row {
+  margin-bottom: 0;
+  flex-shrink: 0;
 }
 
 .printers-list {
@@ -2649,7 +2661,17 @@ input[type='radio'] {
   gap: 10px;
 }
 .app-header-logo img {
-  height: 30px;
+  height: 28px;
+  width: 28px;
+  border-radius: 7px;
+}
+
+.app-header-wordmark {
+  font-size: 0.95rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--color-header-text);
+  white-space: nowrap;
 }
 
 .app-header-actions {
@@ -2923,7 +2945,7 @@ input[type='radio'] {
 }
 
 .lock-user-avatar.role-admin {
-  background: #4f46e5;
+  background: var(--color-admin, #3f3f46);
 }
 
 .lock-user-avatar.role-lojista {
@@ -3202,8 +3224,8 @@ input[type='radio'] {
   height: 48px;
   margin: 0;
   border-radius: var(--radius-md);
-  background: #059669; /* esmeralda-600 fixo nos 2 temas */
-  padding: 8px;
+  background: none; /* a marca tem o próprio fundo esmeralda (logo.svg) */
+  padding: 0;
   box-shadow: none;
 }
 
@@ -3677,20 +3699,21 @@ input[type='radio'] {
    (adicionado na modernizacao visual v1.13)
    ========================================================================= */
 
-/* Acentos por papel (RBAC) */
+/* Acentos por papel (RBAC) — aço neutro para admin (sem índigo "IA"),
+   esmeralda e ciano mantêm-se como diferenciação funcional */
 :root {
-  --color-admin: #4f46e5; /* indigo-600 */
+  --color-admin: #3f3f46; /* zinc-700 */
   --color-lojista: #059669; /* emerald-600 */
   --color-caixista: #0891b2; /* cyan-600 */
 }
 [data-theme='dark'] {
-  --color-admin: #818cf8;
+  --color-admin: #a1a1aa; /* zinc-400 */
   --color-lojista: #34d399;
   --color-caixista: #22d3ee;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme]) {
-    --color-admin: #818cf8;
+    --color-admin: #a1a1aa;
     --color-lojista: #34d399;
     --color-caixista: #22d3ee;
   }

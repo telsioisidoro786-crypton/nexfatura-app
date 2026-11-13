@@ -38,7 +38,7 @@
       label: 'Administrador',
       icon: ICON_SHIELD,
       description: 'Acesso total: configurações, usuários, backup, multi-loja, auditoria',
-      color: 'var(--color-admin, #4f46e5)',
+      color: 'var(--color-admin, #3f3f46)',
       dashboardView: 'settings', // Admin cai direto em Settings
     },
     lojista: {

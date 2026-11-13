@@ -13,7 +13,7 @@
 (function () {
   'use strict';
 
-  var CACHE_VERSION = 'nexfatura-v1.11.0';
+  var CACHE_VERSION = 'nexfatura-v1.13.0';
   var CACHE_STATIC = CACHE_VERSION + ':static';
   var CACHE_NAV = CACHE_VERSION + ':navigation';
 
@@ -46,12 +46,13 @@
     '/i18n/es.json',
     '/img/icon.png',
     '/img/logo.png',
+    '/img/logo.svg',
     // Vendors (grandes — críticos para funcionamento offline)
     '/js/vendor/dexie.min.js',
     '/js/vendor/zxing.min.js',
     '/js/JsBarcode.all.min.js',
     '/lib/leaflet/leaflet.js',
-    '/lib/leaflet/leaflet.css'
+    '/lib/leaflet/leaflet.css',
   ];
 
   // -----------------------------------------------------------------------
@@ -59,16 +60,19 @@
   // -----------------------------------------------------------------------
   self.addEventListener('install', function (event) {
     event.waitUntil(
-      caches.open(CACHE_STATIC).then(function (cache) {
-        return cache.addAll(PRECACHE_ASSETS).catch(function (err) {
-          // Não bloqueia o SW por erro em asset individual
-          console.warn('[SW] Erro ao pré-cachear:', err);
-          return Promise.resolve();
-        });
-      }).then(function () {
-        // Força o SW a tornar-se ativo imediatamente
-        return self.skipWaiting();
-      })
+      caches
+        .open(CACHE_STATIC)
+        .then(function (cache) {
+          return cache.addAll(PRECACHE_ASSETS).catch(function (err) {
+            // Não bloqueia o SW por erro em asset individual
+            console.warn('[SW] Erro ao pré-cachear:', err);
+            return Promise.resolve();
+          });
+        })
+        .then(function () {
+          // Força o SW a tornar-se ativo imediatamente
+          return self.skipWaiting();
+        })
     );
   });
 
@@ -77,19 +81,24 @@
   // -----------------------------------------------------------------------
   self.addEventListener('activate', function (event) {
     event.waitUntil(
-      caches.keys().then(function (keys) {
-        return Promise.all(
-          keys.filter(function (key) {
-            // Remove caches que não começam com a versão atual
-            return key.indexOf(CACHE_VERSION) !== 0;
-          }).map(function (key) {
-            return caches.delete(key);
-          })
-        );
-      }).then(function () {
-        // Assume controle de todas as abas abertas
-        return self.clients.claim();
-      })
+      caches
+        .keys()
+        .then(function (keys) {
+          return Promise.all(
+            keys
+              .filter(function (key) {
+                // Remove caches que não começam com a versão atual
+                return key.indexOf(CACHE_VERSION) !== 0;
+              })
+              .map(function (key) {
+                return caches.delete(key);
+              })
+          );
+        })
+        .then(function () {
+          // Assume controle de todas as abas abertas
+          return self.clients.claim();
+        })
     );
   });
 
@@ -125,24 +134,26 @@
     // Serve do cache imediatamente, atualiza em background
     event.respondWith(
       caches.match(event.request).then(function (cached) {
-        var fetchPromise = fetch(event.request).then(function (response) {
-          // Não cacheia respostas de erro
-          if (!response || response.status !== 200) return response;
+        var fetchPromise = fetch(event.request)
+          .then(function (response) {
+            // Não cacheia respostas de erro
+            if (!response || response.status !== 200) return response;
 
-          // Só cacheia assets do mesmo domínio
-          if (url.origin !== self.location.origin) return response;
+            // Só cacheia assets do mesmo domínio
+            if (url.origin !== self.location.origin) return response;
 
-          // Clona e cacheia (atualização em background)
-          var responseClone = response.clone();
-          caches.open(CACHE_STATIC).then(function (cache) {
-            cache.put(event.request, responseClone);
+            // Clona e cacheia (atualização em background)
+            var responseClone = response.clone();
+            caches.open(CACHE_STATIC).then(function (cache) {
+              cache.put(event.request, responseClone);
+            });
+
+            return response;
+          })
+          .catch(function () {
+            // Offline: se não temos cache, retorna 503
+            return cached || new Response('', { status: 503, statusText: 'Offline' });
           });
-
-          return response;
-        }).catch(function () {
-          // Offline: se não temos cache, retorna 503
-          return cached || new Response('', { status: 503, statusText: 'Offline' });
-        });
 
         // Retorna cache imediatamente se existe, senão espera fetch
         return cached || fetchPromise;

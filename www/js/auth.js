@@ -531,7 +531,11 @@
     if (!els.chip) return;
     if (user) {
       var roleLabel = getRoleLabel(user.role);
-      els.chip.textContent = user.username + ' · ' + roleLabel;
+      // Chip limpo: "papel · nome" só quando distintos (evita "Admin · Admin")
+      els.chip.textContent =
+        roleLabel.toLowerCase() === String(user.username || '').toLowerCase()
+          ? roleLabel
+          : roleLabel + ' · ' + user.username;
       els.chip.className = 'badge badge-open user-chip role-' + normalizeRole(user.role);
     } else {
       els.chip.textContent = '';
