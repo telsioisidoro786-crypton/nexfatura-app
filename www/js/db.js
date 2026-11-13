@@ -658,6 +658,20 @@
   // ---------------------------------------------------------------------
   // Database ready promise — resolves when DB is opened and migrations done
   // ---------------------------------------------------------------------
+  // Diagnóstico de eventos de BD que antes passavam em silêncio:
+  //  • blocked: outra aba/janela segura a BD numa versão antiga e o upgrade
+  //    fica à espera — o utilizador não vê nada.
+  //  • close: a ligação morreu (ex.: outra tab apagou/recriou a BD) — as
+  //    leituras seguintes falham com «pdv.load_error» sem causa visível.
+  db.on('blocked', function () {
+    console.warn(
+      '[db] Upgrade bloqueado: outra aba/janela está a usar uma versão antiga da base de dados. Feche as outras abas do NexFatura e recarregue.'
+    );
+  });
+  db.on('close', function () {
+    console.warn('[db] Ligação à base de dados fechada (outra tab apagou ou recriou a BD).');
+  });
+
   window.dbReady = db
     .open()
     .then(function () {

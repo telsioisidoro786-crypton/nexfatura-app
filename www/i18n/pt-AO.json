@@ -445,5 +445,15 @@
   "settings.branch": "Loja/Filial",
   "settings.branch.desc": "Selecione a loja ou filial corrente.",
   "settings.branch_changed": "Loja alterada para {0}",
-  "settings.branch_error": "Erro ao alterar loja."
+  "settings.branch_error": "Erro ao alterar loja.",
+  "login.load_error": "Erro ao carregar os utilizadores.",
+  "pdv.load_error": "Erro ao carregar o PDV. Tente novamente.",
+  "products.load_error": "Erro ao carregar os produtos.",
+  "products.history.load_error": "Erro ao carregar o histórico de movimentos.",
+  "customers.load_error": "Erro ao carregar os clientes.",
+  "deliveries.load_error": "Erro ao carregar as entregas.",
+  "purchases.load_error": "Erro ao carregar as compras.",
+  "register.load_error": "Erro ao carregar a sessão de caixa.",
+  "settings.load_error": "Erro ao carregar as definições.",
+  "reports.load_error": "Erro ao carregar os relatórios."
 }
