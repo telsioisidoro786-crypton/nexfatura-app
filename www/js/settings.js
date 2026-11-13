@@ -68,6 +68,7 @@
 
     // v3 — backup automático diário
     els.autoBackupToggle = document.getElementById('settings-auto-backup-toggle');
+    els.lowStockDefaultInput = document.getElementById('settings-low-stock-default');
     els.autoBackupStatus = document.getElementById('settings-auto-backup-status');
     els.resetPinBtn = document.getElementById('settings-reset-pin-btn');
     els.backupShareStatus = document.getElementById('settings-backup-share-status'); // v1.4.1
@@ -311,6 +312,12 @@
           els.autoBackupToggle.checked = !!currentSettings.autoBackupEnabled;
           renderAutoBackupStatus(currentSettings.lastAutoBackupAt);
           renderBackupShareStatus(currentSettings.lastBackupSharedAt); // v1.4.1
+        }
+
+        // v1.14 — limiar padrão de stock baixo (0 = alertas desligados)
+        if (els.lowStockDefaultInput) {
+          els.lowStockDefaultInput.value =
+            currentSettings.lowStockDefault != null ? String(currentSettings.lowStockDefault) : '5';
         }
 
         // v1.11 — estado do toggle de tema
@@ -558,6 +565,11 @@
       paymentBankName: els.bankNameInput.value.trim(),
       paymentAccountHolder: els.accountHolderInput.value.trim(),
       paperWidth: paperWidth,
+      lowStockDefault: els.lowStockDefaultInput
+        ? Math.max(0, parseInt(els.lowStockDefaultInput.value, 10) || 0)
+        : currentSettings && currentSettings.lowStockDefault != null
+          ? currentSettings.lowStockDefault
+          : 5,
     };
     if (pendingLogoDataUrl !== undefined) {
       payload.companyLogo = pendingLogoDataUrl; // pode ser uma dataURL nova ou null (remover)

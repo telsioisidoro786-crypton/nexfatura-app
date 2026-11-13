@@ -303,7 +303,10 @@
         App.formatKz(p.price) +
         '</div>' +
         '<div class="product-card-stock' +
-        (p.stockQuantity <= (p.minStockThreshold || 0) ? ' product-card-stock-low' : '') +
+        (p.stockQuantity <=
+        (App.effectiveMinStock ? App.effectiveMinStock(p) : p.minStockThreshold || 0)
+          ? ' product-card-stock-low'
+          : '') +
         '">' +
         (outOfStock ? 'Esgotado' : 'Stock: ' + p.stockQuantity) +
         '</div>';
@@ -660,10 +663,12 @@
     vibrateTick();
     persistCart();
     // v4 — aviso imediato quando a venda aproxima o produto do stock mínimo
-    // ou o esgota por completo (o limiar 0 desativa o aviso).
-    // Nota: preview usa stockQuantity do produto no momento do add-to-cart;
-    // validação definitiva ocorre em startSale (com revalidação BD dentro de tx).
-    var minThreshold = product.minStockThreshold || 0;
+    // ou o esgota por completo.
+    // v1.14 — limiar EFETIVO: produto sem override usa o padrão global
+    // (settings.lowStockDefault); 0 global = avisos desligados.
+    var minThreshold = App.effectiveMinStock
+      ? App.effectiveMinStock(product)
+      : product.minStockThreshold || 0;
     if (minThreshold > 0) {
       var remainingAfter = product.stockQuantity - item.qty;
       if (remainingAfter <= 0) {
@@ -1305,6 +1310,9 @@
         // aqui, o risco de venda duplicada fica reduzido a uma janela de ~ms.
         App.state.cart = [];
         persistCart();
+        // v1.14 — a venda pode ter empurrado produtos para baixo do limiar:
+        // atualiza o badge e avisa (toast) se houver stock baixo agora.
+        if (window.App.refreshStockAlert) window.App.refreshStockAlert(true);
         // v1.13 — Motor fiscal AGT/SAF-T: emite a FT correspondente. NON-BLOCKING
         // por design: a venda nunca depende da emissão; falhas ficam registadas
         // no console (o documento fiscal é emitido/corrigido a partir do registo

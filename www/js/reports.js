@@ -502,6 +502,8 @@
               }
             )
             .then(function (adjusted) {
+              // v1.14 — stock reposto no cancelamento: atualiza o alerta de stock baixo
+              if (window.App.refreshStockAlert) window.App.refreshStockAlert(false);
               if (adjusted) {
                 App.toast(App.t('reports.sale_cancelled_cash_adjusted'), 'success');
               } else if (sale.paymentMethod === 'Dinheiro') {
@@ -880,6 +882,8 @@
                             })
                           : Promise.resolve(null);
                       return Promise.all(restocks).then(function () {
+                        // v1.14 — devolução repõe stock: atualiza o alerta de stock baixo
+                        if (window.App.refreshStockAlert) window.App.refreshStockAlert(false);
                         return Promise.all([cashMovement, creditEntry]);
                       });
                     });

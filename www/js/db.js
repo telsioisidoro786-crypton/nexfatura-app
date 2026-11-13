@@ -267,6 +267,8 @@
     themeMode: 'system', // v1.11 — 'light', 'dark' ou 'system'
     language: 'pt-AO', // v1.11 — lingua da interface ('pt-AO', 'en')
     branchId: null, // v1.12 — identificador da loja/filial
+    lowStockDefault: 5, // v1.14 — limiar global de stock baixo (0 = alertas off);
+    //   produto com minStockThreshold 0/undefined usa este padrão.
   };
 
   var DEFAULT_ADMIN_USER = {

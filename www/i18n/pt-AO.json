@@ -512,5 +512,8 @@
   "fiscal.saft.nonif": "NIF da empresa não configurado — defina-o em Definições.",
   "fiscal.copy.hash": "Copiar hash",
   "fiscal.copy.ok": "Hash copiado.",
-  "fiscal.copy.fail": "Não foi possível copiar."
+  "fiscal.copy.fail": "Não foi possível copiar.",
+  "stock.low_alert": "{0} produto(s) abaixo do limiar de stock baixo.",
+  "settings.lowStockDefault": "Limiar padrão de stock baixo",
+  "settings.lowStockDefault.desc": "Produtos sem limiar próprio usam este valor (0 = desativar alertas)."
 }

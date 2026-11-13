@@ -202,7 +202,11 @@
     }
     els.totalCount.textContent = allProducts.length;
     var alerts = allProducts.filter(function (p) {
-      return p.stockQuantity <= (p.minStockThreshold || 0);
+      // v1.14 — limiar efetivo: 0/undefined usa o padrão global de Definições
+      return (
+        p.stockQuantity <=
+        (App.effectiveMinStock ? App.effectiveMinStock(p) : p.minStockThreshold || 0)
+      );
     }).length;
     els.alertCount.textContent = alerts;
   }
@@ -234,7 +238,12 @@
     var query = els.searchInput ? els.searchInput.value.trim().toLowerCase() : '';
     var filtered = allProducts.filter(function (p) {
       // v4 — filtro "só reposição": apenas produtos no limiar de stock mínimo.
-      if (restockOnly && p.stockQuantity > (p.minStockThreshold || 0)) return false;
+      if (
+        restockOnly &&
+        p.stockQuantity >
+          (App.effectiveMinStock ? App.effectiveMinStock(p) : p.minStockThreshold || 0)
+      )
+        return false;
       if (!query) return true;
       return (
         (p.name + ' ' + (p.barcode || '') + ' ' + p.category).toLowerCase().indexOf(query) !== -1
@@ -292,6 +301,9 @@
         });
       })
       .then(refresh)
+      .then(function () {
+        if (window.App.refreshStockAlert) window.App.refreshStockAlert(false);
+      })
       .catch(function (err) {
         console.error(err);
         App.toast(App.t('products.stock.adjust_error'), 'error');

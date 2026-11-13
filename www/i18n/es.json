@@ -506,5 +506,8 @@
   "fiscal.saft.nonif": "NIF de la empresa sin configurar — defínelo en Ajustes.",
   "fiscal.copy.hash": "Copiar hash",
   "fiscal.copy.ok": "Hash copiado.",
-  "fiscal.copy.fail": "No se pudo copiar."
+  "fiscal.copy.fail": "No se pudo copiar.",
+  "stock.low_alert": "{0} producto(s) por debajo del umbral de stock bajo.",
+  "settings.lowStockDefault": "Umbral por defecto de stock bajo",
+  "settings.lowStockDefault.desc": "Los productos sin umbral propio usan este valor (0 = desactivar alertas)."
 }

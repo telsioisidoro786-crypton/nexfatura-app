@@ -1118,6 +1118,8 @@
                     : Promise.resolve(null);
                   return Promise.all([Promise.all(stockUps), payableAdd, movement]).then(
                     function () {
+                      // v1.14 — entrada de stock pela compra: atualiza o alerta de stock baixo
+                      if (window.App.refreshStockAlert) window.App.refreshStockAlert(false);
                       return !!live;
                     }
                   );

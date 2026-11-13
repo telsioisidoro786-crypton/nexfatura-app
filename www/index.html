@@ -726,6 +726,13 @@
       </div>
 
       <div class="card">
+        <h2 class="card-title" data-i18n="settings.lowStockDefault">Limiar padrão de stock baixo</h2>
+        <p class="card-subtitle" data-i18n="settings.lowStockDefault.desc">Produtos sem limiar próprio usam este valor (0 = desativar alertas de stock baixo).</p>
+        <label class="field-label" for="settings-low-stock-default">Limiar (unidades)</label>
+        <input id="settings-low-stock-default" type="number" class="input-field" min="0" step="1" placeholder="5">
+      </div>
+
+      <div class="card">
         <h2 class="card-title" data-i18n="settings.company">Dados da Empresa</h2>
         <p class="card-subtitle" data-i18n="settings.company.desc">Estes dados aparecem no cabeçalho dos recibos impressos e partilhados.</p>
         <form id="settings-company-form">

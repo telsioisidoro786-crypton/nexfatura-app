@@ -11,6 +11,7 @@ var App = {
     activeRegisterSession: null,
     currentUser: null,
     cart: [],
+    lowStockDefault: 5, // v1.14 — cache do settings.lowStockDefault (0 = alertas off)
   },
   views: [
     'pdv',
@@ -1175,13 +1176,41 @@ App.navigate = function (viewName) {
   window.scrollTo(0, 0);
 };
 
+/**
+ * v1.14 — Limiar EFETIVO de stock baixo de um produto:
+ *  - minStockThreshold > 0 → override do produto (regra antiga, intacta)
+ *  - 0/undefined           → padrão global (settings.lowStockDefault, 5)
+ * Isto resolve os produtos antigos com 0 (backfill v4) que nunca geravam
+ * alerta — passam a usar o padrão global.
+ */
+App.effectiveMinStock = function (product) {
+  var t = Number(product && product.minStockThreshold);
+  if (t > 0) return t;
+  var d = Number(App.state && App.state.lowStockDefault);
+  return d > 0 ? d : 0;
+};
+
 App.refreshStockAlert = function (withToast) {
   if (!window.db || !window.db.products) return Promise.resolve([]);
-  return window.db.products
-    .toArray()
+  // v1.14 — carrega o padrão global antes de avaliar (idempotente e barato)
+  var loadDefault =
+    window.getSettings && typeof window.getSettings === 'function'
+      ? window
+          .getSettings()
+          .then(function (s) {
+            if (s && s.lowStockDefault !== undefined) {
+              App.state.lowStockDefault = Number(s.lowStockDefault) || 0;
+            }
+          })
+          .catch(function () {})
+      : Promise.resolve();
+  return loadDefault
+    .then(function () {
+      return window.db.products.toArray();
+    })
     .then(function (products) {
       var low = products.filter(function (p) {
-        var min = Number(p.minStockThreshold);
+        var min = App.effectiveMinStock(p);
         return min > 0 && Number(p.stockQuantity) <= min;
       });
       var badge = document.getElementById('products-stock-badge');
