@@ -2,8 +2,8 @@
  * gate/rbac.spec.js — GATE Sprint 2: RBAC cross-role
  *
  * Valida a matriz de acesso Auth.ACCESS_BY_ROLE na UI real:
- * - admin:       todas as 8 views
- * - lojista:     tudoExcept 'settings'
+ * - admin:       todas as 9 views (incl. fiscal)
+ * - lojista:     tudo exceto 'settings'
  * - caixista:    apenas 'pdv', 'customers', 'deliveries'
  * Também valida os controlos admin-only do Register (sangria/suprimento/fecho)
  * e o fallback de navegação bloqueada.
@@ -19,6 +19,7 @@ const ALL_VIEWS = [
   'customers',
   'deliveries',
   'purchases',
+  'fiscal',
   'settings',
 ];
 
@@ -125,6 +126,7 @@ test.describe('GATE: RBAC cross-role', () => {
     expect(matrix.register).toBe(false);
     expect(matrix.reports).toBe(false);
     expect(matrix.purchases).toBe(false);
+    expect(matrix.fiscal).toBe(false);
     expect(matrix.settings).toBe(false);
 
     // UI: teclas de acesso restritas no barra de tabs

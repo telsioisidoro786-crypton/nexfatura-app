@@ -74,6 +74,23 @@
     if (!Number.isInteger(year)) year = new Date().getFullYear();
 
     var built = Tax.buildDocument(input.lines, { withholdingPct: input.withholdingPct });
+    // v1.14 — preserva os campos descritivos da linha crua: computeLine só
+    // devolve os campos CALCULADOS (netCents/taxCents/grossCents/rate), mas
+    // fiscalDocs e o exportador SAF-T precisam também de description,
+    // productCode, qtyMilli e unitPriceCents originais.
+    var lines = built.lines.map(function (cl, i) {
+      var raw = input.lines[i] || {};
+      return Object.assign(
+        {
+          description: raw.description,
+          productCode: raw.productCode,
+          unitPriceCents: raw.unitPriceCents,
+          qtyMilli: raw.qtyMilli,
+          discountPct: raw.discountPct,
+        },
+        cl
+      );
+    });
     var netCents = built.totals.netCents;
     var taxCents = built.totals.taxCents;
     var grossCents = built.totals.grossCents;
@@ -115,7 +132,7 @@
                 issuedAt: issuedAt,
                 systemEntryAt: systemEntryAt,
                 customer: input.customer || null,
-                lines: built.lines,
+                lines: lines,
                 netCents: netCents,
                 taxCents: taxCents,
                 grossCents: grossCents,

@@ -88,10 +88,10 @@ describe('Sistema de Auth/Login Estruturado v1.12', () => {
   });
 
   describe('Login.ACCESS_BY_ROLE (Matriz de Acesso RBAC)', () => {
-    it('admin tem acesso a todas as 8 vistas', () => {
+    it('admin tem acesso a todas as 9 vistas', () => {
       const { Auth } = win;
       const adminViews = Auth.ACCESS_BY_ROLE.admin;
-      assert.equal(adminViews.length, 8);
+      assert.equal(adminViews.length, 9);
       assert.ok(adminViews.includes('pdv'));
       assert.ok(adminViews.includes('products'));
       assert.ok(adminViews.includes('register'));
@@ -99,13 +99,14 @@ describe('Sistema de Auth/Login Estruturado v1.12', () => {
       assert.ok(adminViews.includes('customers'));
       assert.ok(adminViews.includes('deliveries'));
       assert.ok(adminViews.includes('purchases'));
+      assert.ok(adminViews.includes('fiscal'));
       assert.ok(adminViews.includes('settings'));
     });
 
-    it('lojista tem acesso a 7 vistas (sem settings)', () => {
+    it('lojista tem acesso a 8 vistas (sem settings)', () => {
       const { Auth } = win;
       const lojistaViews = Auth.ACCESS_BY_ROLE.lojista;
-      assert.equal(lojistaViews.length, 7);
+      assert.equal(lojistaViews.length, 8);
       assert.ok(lojistaViews.includes('pdv'));
       assert.ok(lojistaViews.includes('products'));
       assert.ok(lojistaViews.includes('register'));
@@ -113,6 +114,7 @@ describe('Sistema de Auth/Login Estruturado v1.12', () => {
       assert.ok(lojistaViews.includes('customers'));
       assert.ok(lojistaViews.includes('deliveries'));
       assert.ok(lojistaViews.includes('purchases'));
+      assert.ok(lojistaViews.includes('fiscal'));
       assert.ok(!lojistaViews.includes('settings'));
     });
 
@@ -127,6 +129,7 @@ describe('Sistema de Auth/Login Estruturado v1.12', () => {
       assert.ok(!caixistaViews.includes('register'));
       assert.ok(!caixistaViews.includes('reports'));
       assert.ok(!caixistaViews.includes('purchases'));
+      assert.ok(!caixistaViews.includes('fiscal'));
       assert.ok(!caixistaViews.includes('settings'));
     });
   });

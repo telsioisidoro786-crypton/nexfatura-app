@@ -3894,3 +3894,253 @@ input[type='radio'] {
     transition: none !important;
   }
 }
+
+/* ================================================================
+   v1.14 — UI «Documentos Fiscais» (.fiscal-*)
+   Painel em sincronia com o motor AGT/SAF-T: usa só tokens de tema,
+   logo herda claro/escuro automaticamente.
+   ================================================================ */
+
+/* Filtros de exercício/tipo */
+.fiscal-filters {
+  display: flex;
+  gap: 10px;
+  margin: 12px 0;
+}
+.fiscal-filters .select-field {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Ações: verificar cadeia / assinar / sincronizar / SAF-T */
+.fiscal-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 4px 0 10px;
+}
+.fiscal-actions-row .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.fiscal-actions-row .btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+/* Resultado da verificação da cadeia de hashes */
+.fiscal-verify-result {
+  font-size: 12.5px;
+  margin: 2px 0 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+}
+.fiscal-verify-result.ok {
+  background: var(--color-primary-tint);
+  color: var(--color-primary-dark);
+}
+.fiscal-verify-result.fail {
+  background: var(--color-danger-tint);
+  color: var(--color-danger);
+}
+
+/* Lista de documentos (append-only, mais recentes primeiro) */
+.fiscal-doc-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.fiscal-doc-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  cursor: pointer;
+}
+.fiscal-doc-row:active {
+  background: var(--color-primary-tint);
+}
+.fiscal-doc-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.fiscal-doc-no {
+  font-weight: 700;
+  font-size: 13.5px;
+  color: var(--color-text);
+}
+.fiscal-doc-no-lg {
+  font-size: 16px;
+}
+.fiscal-doc-customer {
+  font-size: 12px;
+  color: var(--color-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fiscal-doc-date {
+  font-size: 11px;
+  color: var(--color-text-muted);
+}
+.fiscal-doc-side {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.fiscal-amount {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+/* Badges de estado de assinatura (sigState) e de sincronização */
+.fiscal-badge {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+.fiscal-badge-signed {
+  background: var(--color-primary-tint);
+  color: var(--color-primary-dark);
+}
+.fiscal-badge-pending-sign {
+  background: var(--color-amber-tint);
+  color: var(--color-amber);
+}
+.fiscal-badge-unsigned {
+  background: var(--color-secondary-tint);
+  color: var(--color-text-muted);
+}
+.fiscal-sync-badge {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.fiscal-sync-done {
+  background: var(--color-primary-tint);
+  color: var(--color-primary-dark);
+}
+.fiscal-sync-pending {
+  background: var(--color-amber-tint);
+  color: var(--color-amber);
+}
+.fiscal-sync-failed {
+  background: var(--color-danger-tint);
+  color: var(--color-danger);
+}
+
+/* Pílulas de resumo da fila (outbox) */
+.fiscal-sync-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.fiscal-sync-pill {
+  font-size: 11.5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+}
+.fiscal-sync-pill b {
+  color: var(--color-text);
+}
+
+/* Modal de detalhe do documento */
+.fiscal-doc-modal-box {
+  max-width: 480px;
+  width: calc(100% - 32px);
+  max-height: 84vh;
+  overflow-y: auto;
+}
+.fiscal-doc-modal-body {
+  padding: 14px 16px 18px;
+}
+.fiscal-doc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.fiscal-doc-fields {
+  margin: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 14px;
+}
+.fiscal-doc-fields > div {
+  min-width: 0;
+}
+.fiscal-doc-fields dt {
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-muted);
+  font-weight: 700;
+}
+.fiscal-doc-fields dd {
+  margin: 1px 0 0;
+  font-size: 13px;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+.fiscal-doc-fields .mono {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+.fiscal-keyid {
+  color: var(--color-text-muted);
+  font-size: 10.5px;
+}
+.fiscal-doc-actions {
+  margin: 12px 0 4px;
+}
+.fiscal-lines-title {
+  font-size: 13px;
+  font-weight: 700;
+  margin: 14px 0 6px;
+  color: var(--color-text);
+}
+.fiscal-lines-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11.5px;
+}
+.fiscal-lines-table th {
+  text-align: left;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-muted);
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--color-border);
+}
+.fiscal-lines-table td {
+  padding: 5px 6px;
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+.fiscal-lines-table td.num {
+  text-align: right;
+  white-space: nowrap;
+}

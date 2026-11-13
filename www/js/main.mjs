@@ -40,6 +40,9 @@ import './fiscal/sync.js';
 import './fiscal/saft-ao.js';
 import './fiscal/index.js';
 
+// 6c. UI «Documentos Fiscais» (só define FiscalUI; toca em db no refresh)
+import './fiscal-ui.js';
+
 // 7. PDV Core (lógica pura, testável, sem DOM)
 import './pdv-core.js';
 

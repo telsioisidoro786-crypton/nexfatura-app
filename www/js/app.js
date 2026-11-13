@@ -19,6 +19,7 @@ var App = {
     'customers',
     'deliveries',
     'purchases',
+    'fiscal',
     'reports',
     'settings',
   ],
@@ -1072,7 +1073,7 @@ App.createVirtualList = function (container, items, renderItem, options) {
 // ================================================================
 // TAB BAR — SUBMENU "MAIS"
 // ================================================================
-App.MORE_TAB_VIEWS = ['register', 'reports', 'purchases', 'settings'];
+App.MORE_TAB_VIEWS = ['register', 'reports', 'purchases', 'fiscal', 'settings'];
 
 function closeTabSubmenu() {
   var menu = document.getElementById('tab-submenu');
@@ -1166,6 +1167,7 @@ App.navigate = function (viewName) {
   if (viewName === 'purchases' && window.Purchases) window.Purchases.onShow();
   if (viewName === 'deliveries' && window.Deliveries) window.Deliveries.onShow();
   if (viewName === 'reports' && window.Reports) window.Reports.onShow();
+  if (viewName === 'fiscal' && window.FiscalUI) window.FiscalUI.onShow();
   if (viewName === 'settings' && window.Settings) window.Settings.onShow();
 
   App.refreshStockAlert(false);
@@ -1382,6 +1384,7 @@ export function boot() {
           { name: 'Purchases', fn: window.Purchases },
           { name: 'Deliveries', fn: window.Deliveries },
           { name: 'Reports', fn: window.Reports },
+          { name: 'FiscalUI', fn: window.FiscalUI },
           { name: 'Settings', fn: window.Settings },
           { name: 'Login', fn: window.Login },
           { name: 'Auth', fn: window.Auth },
