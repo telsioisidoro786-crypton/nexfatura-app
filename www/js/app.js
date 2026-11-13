@@ -26,8 +26,8 @@ var App = {
   ],
   updateConfig: {
     manifestUrl: 'https://telsioisidoro786-crypton.github.io/nexfatura-updates/update.json',
-    version: '1.13.0',
-    versionCode: 11300,
+    version: '1.13.1',
+    versionCode: 11301,
     checkIntervalMs: 24 * 60 * 60 * 1000,
     otaPublicKey: 'TtSRisrkhtzYJnW35pnvZXjcz0AuDp/f9EZoe8vj2h4=',
   },
