@@ -1,513 +1,181 @@
-# NexFatura — Ponto de Venda Offline
+# 🧾 NexFatura — PDV Offline
 
-<p align="center">
-  <img src="www/img/logo.png" alt="NexFatura Logo" width="120"/>
-</p>
+> Sistema de ponto de venda offline para Angola — faturação AGT/SAF-T, gestão de stock, clientes, entregas, compras e relatórios, tudo sem depender da internet.
 
-<p align="center">
-  <strong>Sistema de Ponto de Venda offline para Android</strong><br>
-  <em>Feito em Angola, para o mercado angolano</em>
-</p>
-
-<p align="center">
-  <a href="#-funcionalidades">Funcionalidades</a> •
-  <a href="#-arquitetura">Arquitetura</a> •
-  <a href="#-instala%C3%A7%C3%A3o">Instalacao</a> •
-  <a href="#-estrutura-do-projeto">Estrutura</a> •
-  <a href="#-testes">Testes</a> •
-  <a href="#-build-e-release">Build</a> •
-  <a href="#-contribuindo">Contribuir</a>
-</p>
+[![Versão](https://img.shields.io/badge/versão-1.13.1-059669?style=for-the-badge)](https://github.com/telsioisidoro786-crypton/nexfatura-app/releases)
+[![Plataforma](https://img.shields.io/badge/plataforma-Cordova%20Android-059669?style=for-the-badge)](https://cordova.apache.org/)
+[![Licença](https://img.shields.io/badge/licença-MIT-059669?style=for-the-badge)](LICENSE)
 
 ---
 
-## Funcionalidades
+## 📖 Sobre
 
-### Ponto de Venda (PDV)
-- Carrinho de compras com busca e leitura de codigo de barras (ZXing)
-- Descontos por item (Kz fixo) e por venda (Kz ou percentual, ate 100%)
-- Multiplos metodos de pagamento: numerario, Multibanco, transferencia, taxa
-- Recibo termico com logo da empresa, reimpresao e partilha via WhatsApp
-- Vinculo opcional com encomenda de entrega a domicilio
+**NexFatura** é um PDV (Ponto de Venda) 100 % **offline-first** pensado para pequenos e médios negócios em Angola. Funciona inteiramente no aparelho — sem servidor, sem nuvem, sem mensalidade — e está preparado para a conformidade fiscal da **AGT (Direção Geral dos Impostos)** com emissão de documentos fiscais (FT/NC), cadeia de hash e exportação SAF-T (AO).
 
-### Produtos
-- CRUD completo com categorias, precos e codigo de barras
-- Geracao automatica de codigo de barras (Code128, verificacao de duplicados)
-- Gestao de estoque com alerta de estoque minimo
-- Ajuste manual de estoque com justificativa e historico completo (stock trail)
-- Impressao de etiquetas de codigo de barras
+### ✨ Destaques da versão 1.13.1
 
-### Registo de Caixa
-- Abertura de sessao com valor de fundo
-- Sangria (levantamento) e suprimento (injecao de fundo)
-- Fecho cego com reconciliacao: caixa digita o valor contado, o sistema revela o esperado
-- Relatorio Z (resumo do dia)
-
-### Clientes e Credito (Fiado)
-- Directorio de clientes com dados de contacto
-- Sistema de credito: registo de vendas a fiado, historico de pagamentos
-- Lembretes via WhatsApp com saldo devedor
-
-### Fornecedores e Compras
-- Directorio de fornecedores
-- Ordens de compra com entrada de estoque automatica
-- Actualizacao opcional do custo unitario dos produtos
-- Contas a pagar (payables): status open/partial/paid, pagamentos parciais
-
-### Entregas a Domicilio
-- Maquina de estados: pendente > em rota > entregue / falhada
-- Prova de entrega: GPS, assinatura digital, fotografia
-- Cash on Delivery (COD) com proteccao anti-duplicado
-- Mapa offline com cache de tiles (Leaflet + IndexedDB)
-- Partilha de estado via WhatsApp
-
-### Relatorios
-- Dashboard com metricas (total vendido, ticket medio, itens vendidos)
-- Grafico SVG com vista diaria (14 dias) e semanal (8 semanas)
-- Historico de vendas com filtro
-- Cancelamento e devolucao com repor estoque automatico
-- Exportacao CSV e PDF
-
-### Seguranca
-- PIN protegido com PBKDF2 (150.000 iteracoes, salt aleatorio)
-- Migracao automatica do formato legado no primeiro login
-- Bloqueio de 15 minutos apos 5 tentativas erradas (por utilizador)
-- Utilizadores com PIN padrao "1234" sao obrigados a mudar no primeiro acesso
-
-### Correcoes de Bug (v1.11.1)
-- **Race condition em stock**: Removida validacao immediata de stock no `addToCart()` — validao definitiva ocorre em `startSale` dentro de transacao DB (previne bloqueio falso e lost updates).
-- **Timezone relatorios**: Ajustado `getCutoff()` em `reports.js` para considerar offset timezone ao calcular "inicio do dia", evitando deslocamento de um dia em Angola (UTC+1).
-- **Timeout geolocation**: Refeito `getPosition()` em `deliveries.js` — remove corrida entre timeout nativo (12s) e safeguard (15s), adiciona cancelamento adequado do timeout quando posicao e obtida, e trata permissoes de forma isolada.
-
-### Impressao Termica
-- Suporte Bluetooth Classic (SPP), BLE Web API e WebUSB
-- Fila de impressao FIFO com isolamento de falhas
-- Impressao de recibos, etiquetas de codigo de barras e logotipo
+| Área | O que há de novo |
+|------|------------------|
+| **🧾 Documentos Fiscais** | Nova vista completa: lista de FT/NC emitidas, verificação da cadeia de hash, assinatura RSA-PSS, fila de sincronização e exportação SAF-T (AO). |
+| **📦 Alerta de stock baixo** | Badge no header dos produtos avisa quando o stock está abaixo do limiar (padrão: 5 unidades, configurável em Definições). |
+| **🔒 Imutabilidade fiscal** | Documentos fiscais são append-only: não se apagam nem se alteram — apenas assinam e sincronizam. |
+| **🎨 Marca própria** | Logótipo vetorial esmeralda, sem "cara de IA", sem roxo. Interface limpa e profissional. |
 
 ---
 
-## Arquitetura
+## 🚀 Funcionalidades
 
-```
-┌─────────────────────────────────────────────────────┐
-│                   CORDOVA SHELL                      │
-│  ┌───────────┐  ┌──────────┐  ┌──────────────────┐ │
-│  │  Plugins   │  │ WebViews │  │   Android/iOS    │ │
-│  │ (BT,Cam,   │  │          │  │   Native APIs    │ │
-│  │  GPS,File) │  │          │  │                  │ │
-│  └─────┬─────┘  └────┬─────┘  └────────┬─────────┘ │
-│        │              │                 │             │
-│  ┌─────┴──────────────┴─────────────────┴─────────┐ │
-│  │              CAMADA DE APLICACAO                │ │
-│  │                                                 │ │
-│  │  app.js (Router, Utilitarios Globais)           │ │
-│  │    ├── auth.js (Login, CRUD Utilizadores)       │ │
-│  │    ├── pdv.js + pdv-core.js (Ponto de Venda)    │ │
-│  │    ├── products.js (Produtos, Estoque)           │ │
-│  │    ├── register.js (Caixa, Sangria, Suprimento) │ │
-│  │    ├── customers.js (Clientes, Credito)          │ │
-│  │    ├── purchases.js (Fornecedores, Compras)     │ │
-│  │    ├── deliveries.js (Entregas, COD, GPS)       │ │
-│  │    ├── reports.js (Relatorios, Graficos)        │ │
-│  │    └── settings.js (Configuracoes, Logo)        │ │
-│  │                                                 │ │
-│  │  INFRAESTRUTURA                                 │ │
-│  │    ├── db.js (Dexie Schema, Migrations)         │ │
-│  │    ├── security.js (PBKDF2, Lockout)            │ │
-│  │    ├── printer.js (ESC/POS, BLE/USB)            │ │
-│  │    ├── print-queue.js (FIFO Serial)             │ │
-│  │    ├── pdf.js (Gerador PDF Custom)              │ │
-│  │    └── offline-map.js (Leaflet + Tile Cache)    │ │
-│  │                                                 │ │
-│  │  VENDOR                                         │ │
-│  │    ├── dexie.min.js (IndexedDB Wrapper)         │ │
-│  │    ├── zxing.min.js (Barcode Scanner)           │ │
-│  │    ├── JsBarcode.all.min.js (Barcode Generator) │ │
-│  │    └── leaflet/ (Mapa Offline)                  │ │
-│  └─────────────────────────────────────────────────┘ │
-│                                                     │
-│  ┌─────────────────────────────────────────────────┐ │
-│  │              CAMADA DE DADOS                    │ │
-│  │         IndexedDB via Dexie.js                  │ │
-│  │    16 tabelas: products, sales, users,          │ │
-│  │    customers, suppliers, deliveries, etc.       │ │
-│  └─────────────────────────────────────────────────┘ │
-└─────────────────────────────────────────────────────┘
-```
+### PDV (Caixa)
+- Venda rápida com código de barras (câmera ou digitação)
+- Carrinho persistente (sobrevive a fecho abrupto da app)
+- Múltiplos métodos de pagamento: dinheiro, Express, transferência, crédito ao cliente
+- Aviso imediato quando a venda esgota ou baixa o stock de um produto
 
-### Principios de Design
+### Fiscal AGT / SAF-T (Angola)
+- Emissão automática de **FT** (Fatura) e **NC** (Nota de Crédito) por série
+- Numeração sequencial sem gaps, com cadeia de hash (DP 312/18)
+- Assinatura digital RSA-PSS em cada documento
+- Verificação da integridade da cadeia (deteta adulterações)
+- Exportação de ficheiro **SAF-T (AO)** para auditoria da AGT
 
-- **Offline-first**: Todos os dados ficam em IndexedDB. Nenhum backend necessario.
-- **Zero dependencias externas em runtime**: Bibliotecas vendoradas localmente (Dexie, ZXing, JsBarcode, Leaflet).
-- **Sepacao de responsabilidades**: Logica de negocio (pdv-core.js) separada da UI (pdv.js).
-- **Seguranca em profundidade**: PBKDF2, lockout, migracao automatica, deteccao de PIN padrao.
+### Gestão
+- **Produtos**: cadastro, código de barras, preço, stock, limiar mínimo, categoria
+- **Clientes**: cadastro, NIF, contacto, saldo a crédito (fiado)
+- **Entregas**: acompanhamento de entregas a domicílio com pagamento na entrega
+- **Compras**: registo de entradas de stock por fornecedor, com geração de dívida a pagar
+- **Caixa (Register)**: abertura/fecho de sessão, sangria, suprimento, histórico de movimentos
 
-### Stack Tecnica
-
-| Camada | Tecnologia |
-|--------|-----------|
-| Plataforma | Apache Cordova (Android 23+) |
-| UI | HTML/CSS/JS vanilla (SPA, sem framework) |
-| Banco de Dados | IndexedDB via Dexie.js |
-| Seguranca | WebCrypto API (PBKDF2-SHA256) |
-| Impressao | ESC/POS via Bluetooth Serial / BLE / WebUSB |
-| Mapas | Leaflet com cache offline (IndexedDB) |
-| Testes | Node.js `node:test` com sandbox VM |
-| Build | Gradle (Cordova Android 15.1.0) |
-| OTA | GitHub Pages + manifest SHA256 |
+### Relatórios
+- Total vendido, nº de pedidos, descontos concedidos
+- Filtro por período (hoje, 7 dias, 30 dias, personalizado)
+- Top de produtos, repartição por método de pagamento
+- Exportação CSV e PDF (gerados localmente, sem bibliotecas externas)
 
 ---
 
-## Instalacao
+## 🛠️ Tecnologias
 
-### Pre-requisitos
-
-- [Node.js](https://nodejs.org/) >= 18
-- [Java JDK](https://adoptium.net/) >= 17
-- [Android SDK](https://developer.android.com/studio) (compileSdk 36)
-- [Apache Cordova CLI](https://cordova.apache.org/docs/en/latest/) >= 12
-- Git
-
-### Passo a Passo
-
-```bash
-# 1. Clonar o repositorio
-git clone https://github.com/TelsioIsidoro/nexfatura-app.git
-cd nexfatura-app
-
-# 2. Instalar dependencias
-npm install
-
-# 3. Instalar plataforma Android (so na primeira vez)
-cordova platform add android
-
-# 4. Build de desenvolvimento
-cordova build android
-
-# 5. Build de release (precisa de keystore)
-cordova build android --release -- --packageType=apk
-
-# 6. Instalar no dispositivo
-cordova run android
-```
-
-### Estrutura do Keystore (Release)
-
-O ficheiro `build.json` (excluido do git) deve conter:
-
-```json
-{
-  "android": {
-    "release": {
-      "keystore": "nexfatura-release.keystore",
-      "storePassword": "SUA_SENHA",
-      "alias": "nexfatura",
-      "password": "SUA_SENHA"
-    }
-  }
-}
-```
+- **Cordova** — embalagem para Android (APK)
+- **Dexie / IndexedDB** — base de dados local offline
+- **Rollup** — bundler único (`dist/app.bundle.js`), sem CDN
+- **Web Crypto API** — assinatura RSA-PSS e hash SHA-256
+- **Vanilla JavaScript** — sem frameworks pesados, arranque rápido em aparelhos modestos
 
 ---
 
-## Estrutura do Projeto
+## 📱 Como instalar
+
+### Via OTA (recomendado)
+Se já tem o NexFatura instalado:
+
+1. Abra a aplicação
+2. Vá a **Definições → Verificar atualizações**
+3. Se aparecer **Nova versão 1.13.1**, toque em **Atualizar**
+4. O APK é descarregado, verificado pela assinatura digital e instalado
+
+### Via APK direto
+Baixe o ficheiro em:  
+👉 `https://telsioisidoro786-crypton.github.io/nexfatura-updates/apks/nexfatura-1.13.1.apk`
+
+> ⚠️ No Android, ative a opção «Instalar aplicações de fontes desconhecidas» para o navegador que vai usar.
+
+---
+
+## 🏗️ Estrutura do projeto
 
 ```
 app-cordova/
-├── config.xml                    # Configuracao Cordova (plugins, permissoes, SDK)
-├── package.json                  # Metadados npm, versao, scripts
-├── build.json                    # Configuracao de assinatura (gitignored)
-├── bump-versao.ps1               # Script de sincronizacao de versao
-├── hooks/
-│   └── fix-gradle-memory.js      # Hook: corrige -Xmx para maquinas 4GB
-├── scripts/
-│   └── boot-smoke.mjs            # Smoke test de carregamento de modulos
-├── tests/
-│   ├── helpers/
-│   │   └── env.mjs               # Sandbox VM para testes Node.js
-│   └── *.test.mjs                # 14 suites de testes
-├── ota-publish/
-│   ├── update.json               # Manifesto de actualizacao OTA
-│   └── apks/                     # Historico de APKs
-├── www/                          # Assets web (deployed to Android)
-│   ├── index.html                # SPA shell (1200 linhas)
-│   ├── css/
-│   │   └── app.css               # Design system completo (1898 linhas)
-│   ├── img/
-│   │   ├── icon.png              # Icone da app
-│   │   └── logo.png              # Logotipo
-│   ├── lib/
-│   │   └── leaflet/              # Biblioteca de mapas (local)
+├── www/
+│   ├── index.html              # Shell da aplicação (SPA de página única)
+│   ├── dist/
+│   │   └── app.bundle.js       # Bundle único (gerado pelo Rollup)
+│   ├── img/                    # Logótipo e ícones (vetorial SVG + rasterizado)
+│   ├── i18n/                   # Traduções (pt-AO, en, es, fr)
+│   ├── css/app.css             # Tokens de tema (esmeralda, claro/escuro)
 │   └── js/
-│       ├── vendor/               # Dexie.js, ZXing
-│       ├── JsBarcode.all.min.js  # Geracao de codigo de barras
-│       ├── app.js                # Router SPA, utilitarios globais
-│       ├── db.js                 # Schema Dexie, migrations, helpers
-│       ├── auth.js               # Login, CRUD utilizadores
-│       ├── security.js           # PBKDF2, lockout
-│       ├── pdv-core.js           # Logica pura do PDV (testavel)
-│       ├── pdv.js                # Frontend do PDV
-│       ├── products.js           # Produtos e estoque
-│       ├── register.js           # Registo de caixa
-│       ├── customers.js          # Clientes e credito
-│       ├── purchases.js          # Fornecedores e compras
-│       ├── deliveries.js         # Entregas a domicilio
-│       ├── reports.js            # Relatorios e graficos
-│       ├── settings.js           # Configuracoes da empresa
-│       ├── printer.js            # Impressao termica (ESC/POS)
-│       ├── print-queue.js        # Fila de impressao FIFO
-│       ├── pdf.js                # Gerador PDF customizado
-│       └── offline-map.js        # Mapa offline (Leaflet + IndexedDB)
-└── NexFatura/                    # Vault Obsidian (gitignored)
+│       ├── app.js              # Router, utilitários globais, alerta de stock
+│       ├── db.js               # Dexie schema + migrações v1→v10
+│       ├── pdv.js              # Lógica do ponto de venda
+│       ├── products.js         # Catálogo e ajustes de stock
+│       ├── customers.js        # Clientes e crédito
+│       ├── deliveries.js       # Entregas
+│       ├── purchases.js        # Compras e fornecedores
+│       ├── reports.js          # Relatórios (CSV/PDF)
+│       ├── register.js         # Sessão de caixa
+│       ├── settings.js         # Definições (empresa, tema, língua, limiar stock)
+│       ├── login.js / auth.js  # Autenticação e RBAC (admin/lojista/caixista)
+│       ├── fiscal/             # Motor fiscal AGT/SAF-T
+│       │   ├── index.js        # Montagem → window.Fiscal
+│       │   ├── store.js        # Documentos append-only + assinatura
+│       │   ├── sync.js         # Fila de sincronização offline (outbox)
+│       │   ├── saft-ao.js      # Exportador SAF-T (AO)
+│       │   ├── hashchain.js    # Cadeia de hash (DP 312/18)
+│       │   ├── money.js / tax-rules.js / validate.js / sequence.js / sha256.js
+│       ├── fiscal-ui.js        # UI «Documentos Fiscais» (v1.14)
+│       └── vendor/             # Dexie, ZXing, JsBarcode (não bundlados)
+├── tests/                      # Testes unitários + E2E (Playwright)
+├── config.xml                  # Configuração Cordova
+├── package.json
+└── build-android.log           # Log do último build (temporário)
 ```
 
-### Ordene de Carregamento dos Scripts
+---
 
-Os scripts sao carregados no `index.html` nesta ordem exacta (dependencias primeiro):
+## 🔐 Segurança e conformidade
 
-1. `vendor/dexie.min.js`
-2. `vendor/zxing.min.js`
-3. `JsBarcode.all.min.js`
-4. `db.js`
-5. `print-queue.js`
-6. `printer.js`
-7. `app.js`
-8. `pdv-core.js`
-9. `pdv.js`
-10. `products.js`
-11. `register.js`
-12. `customers.js`
-13. `purchases.js`
-14. `leaflet.js`
-15. `offline-map.js`
-16. `deliveries.js`
-17. `pdf.js`
-18. `reports.js`
-19. `settings.js`
-20. `security.js`
-21. `auth.js`
+- **Documentos fiscais imutáveis**: hooks da base de dados recusam qualquer `UPDATE`/`DELETE` em `fiscalDocs` fora do fluxo oficial de assinatura
+- **Assinatura RSA-PSS**: cada documento fiscal é assinado com chave gerada localmente
+- **Cadeia de hash**: o hash de cada documento incorpora o hash do anterior — qualquer alteração retroativa é detetada pela verificação da cadeia
+- **OTA assinado**: o manifesto de atualização é assinado com Ed25519; a aplicação recusa atualizações com assinatura inválida
+- **Sem dados na nuvem**: tudo fica no aparelho. Backups manuais via «Exportar Backup» (com checksum)
 
 ---
 
-## Base de Dados
+## 🧪 Como contribuir / desenvolver
 
-16 tabelas Dexie/IndexedDB:
+### Pré-requisitos
+- Node.js (v18+)
+- Android Studio + SDK (para build do APK)
 
-| Tabela | Descricao |
-|--------|----------|
-| `products` | Produtos com estoque, barcode, minStockThreshold |
-| `categories` | Categorias de produtos |
-| `sales` | Transaccoes de venda |
-| `saleItems` | Itens individuais por venda |
-| `registerSessions` | Sesoes de caixa (abrir/fechar) |
-| `registerMovements` | Movimentos: venda, sangria, suprimento, compra, COD |
-| `settings` | Configuracao da empresa (singleton, id=1) |
-| `printers` | Configuracoes de impressoras salvas |
-| `users` | Utilizadores com roles (admin/cashier), pinHash PBKDF2 |
-| `customers` | Directorio de clientes |
-| `creditTx` | Transaccoes de credito (fiado) |
-| `suppliers` | Directorio de fornecedores |
-| `purchases` | Ordens de compra |
-| `purchaseItems` | Itens por compra |
-| `deliveries` | Encomendas de entrega a domicilio |
-| `deliveryItems` | Itens por entrega |
-| `stockTrails` | Auditoria de movimentacoes de estoque |
-| `payables` | Contas a pagar (fornecedores) |
-| `errorLogs` | Log de erros (ring buffer, 50 entradas) |
-
----
-
-## Testes
-
-### Executar Todos os Testes
+### Comandos úteis
 
 ```bash
+# Instalar dependências
+npm install
+
+# Rodar testes unitários
 npm test
+
+# Rodar testes E2E (Playwright)
+npm run test:e2e
+
+# Gerar o bundle (obrigatório após editar www/js/*.js)
+npm run bundle
+
+# Build do APK de release
+npm run build:android:release
+
+# Verificar formatação (ficheiro por ficheiro — nunca lint:fix global)
+npx prettier --write www/js/app.js
 ```
 
-### Suites de Teste
-
-| Suite | O que testa |
-|-------|-----------|
-| `pdv-core.test.mjs` | Totais, descontos (% e Kz), construtor de entrega, WhatsApp |
-| `auth-security.test.mjs` | PBKDF2 hash/verify, migracao legada, lockout |
-| `cod.test.mjs` | COD anti-duplicado, decisao de cobranca |
-| `print-queue.test.mjs` | Serializacao FIFO, isolamento de falhas |
-| `format-kz.test.mjs` | Formatacao de moeda pt-AO ("1.250,50 Kz") |
-| `escape-html.test.mjs` | Prevencao de XSS em atributos |
-| `csv.test.mjs` | Exportacao CSV pt-AO (ponto-e-virgula) |
-| `error-log.test.mjs` | Ring buffer de 50 entradas, deduplicacao |
-| `pdf-smoke.test.mjs` | Estrutura PDF valida, acentos, multi-pagina |
-| `payables.test.mjs` | Lifecycle open/partial/paid, pagamentos parciais |
-| `parse-currency.test.mjs` | Parsing de entrada de moeda pt-AO |
-| `stocktrail.test.mjs` | Construtor de movimentacao de estoque |
-| `db-migrations.test.mjs` | Migracoes: settings, admin, backfill, defaults |
-| `db-helpers.test.mjs` | hashPin, generateReceiptNumber, generateBarcode |
-| `stock-race-test.mjs` | Valida que addToCart nao bloqueia stock prematuramente |
-| `timezone-report-test.mjs` | Valida getCutoff() com fuso horario Angola (UTC+1) |
-| `geolocation-timeout-test.mjs` | Valida getPosition() handling de timeouts e permissoes |
-
-### Smoke Test de Boot
-
-```bash
-node scripts/boot-smoke.mjs
-```
-
-Carrega todos os 20 modulos na ordem exacta do `index.html` e verifica que nenhum lancar erro na inicializacao.
-
-### Como Funcionam os Testes
-
-Os testes rodam em Node.js (sem navegador) usando um sandbox VM que simula o `window` do browser:
-
-- `localStorage` e `sessionStorage` simulados com Map
-- `document.readyState = 'loading'` impede o boot automatico do `app.js`
-- `crypto` do Node.js e reutilizado para PBKDF2
-- Modulos sao carregados via `vm.runInNewContext`
+> ⚠️ **Regra de ouro**: nunca rode `lint:fix` global. Formate ficheiro por ficheiro com Prettier e rode `node --check` após cada edição de JS.
 
 ---
 
-## Build e Release
+## 📊 Versão atual
 
-### Build de Desenvolvimento
-
-```bash
-cordova build android
-```
-
-### Build de Release
-
-```bash
-cordova build android --release -- --packageType=apk
-```
-
-O APK e gerado em:
-```
-platforms/android/app/build/outputs/apk/release/app-release.apk
-```
-
-### Bump de Versao
-
-```bash
-# Bump de patch (1.11.0 -> 1.11.1)
-.\bump-versao.ps1
-
-# Bump de minor (1.11.0 -> 1.12.0)
-.\bump-versao.ps1 -Minor
-
-# Bump de major (1.11.0 -> 2.0.0)
-.\bump-versao.ps1 -Major
-
-# Definir versao explicitamente
-.\bump-versao.ps1 -Set 1.12.0
-```
-
-O script sincroniza a versao em 3 ficheiros:
-1. `package.json` -> `"version"`
-2. `config.xml` -> `widget version="X.Y.Z"`
-3. `www/js/app.js` -> `App.updateConfig.version` + `versionCode`
-
-### Actualizacao OTA
-
-1. Colocar o APK em `ota-publish/apks/`
-2. Actualizar `ota-publish/update.json` com a nova versao, SHA256 e changelog
-3. Fazer push para o GitHub (GitHub Pages serve o manifesto)
-
-```json
-{
-  "version": "1.11.0",
-  "versionCode": 11100,
-  "releaseDate": "2026-08-25",
-  "downloadUrl": "https://telsioisidoro786-crypton.github.io/nexfatura-updates/apks/nexfatura-1.11.0.apk",
-  "sha256": "...",
-  "changelog": ["Descricao da actualizacao"]
-}
-```
+**v1.13.1** — publicado via OTA  
+📅 Lançamento: 14 de novembro de 2026  
+📦 APK: 4.71 MB  
+🔑 Assinado com Ed25519
 
 ---
 
-## Plugins Cordova
+## 📞 Suporte
 
-| Plugin | Funcao |
-|--------|-------|
-| `cordova-plugin-bluetooth-serial` | Impressao via Bluetooth Classic |
-| `cordova-plugin-camera` | Captura de logo e fotografia de entrega |
-| `cordova-plugin-file` | Acesso a ficheiros (PDF, APK) |
-| `cordova-plugin-file-opener2` | Abrir PDFs e APKs |
-| `cordova-plugin-geolocation` | GPS para entregas |
-| `cordova-plugin-inappbrowser` | Links externos |
-| `cordova-plugin-splashscreen` | Tela de splash |
-| `cordova-plugin-x-socialsharing` | Partilha via WhatsApp |
-| `phonegap-plugin-barcodescanner` | Leitura de codigo de barras |
-| `cordova-plugin-android-permissions` | Permissoes Android em runtime |
+Problemas ou sugestões? Abra uma [issue](https://github.com/telsioisidoro786-crypton/nexfatura-app/issues) no repositório ou contacte o programador responsável.
 
 ---
 
-## Contribuindo
-
-### Padroes de Codigo
-
-- **IIFEs**: Cada modulo expoe uma unica global em `window` (ex: `window.PDV`, `window.Auth`)
-- **Ordem de dependencia**: scripts devem ser carregados na ordem listada acima
-- **Tratamento de erros**: sempre usar try/catch, registar em `App.pushErrorLog()`
-- **Formatacao de moeda**: sempre usar `App.formatKz()` para valores em Kz
-- **Escape HTML**: sempre usar `App.escapeHtml()` antes de inserir no DOM
-- **Nomenclatura**: camelCase para funcoes/variaveis, PascalCase para "classes" (Auth, Security)
-
-### Adicionar um Novo Modulo
-
-1. Criar o ficheiro em `www/js/meu-modulo.js`
-2. Seguir o padrao IIFE:
-   ```javascript
-   /* meu-modulo.js */
-   window.MeuModulo = (function () {
-     'use strict';
-     
-     function minhaFuncao() { /* ... */ }
-     
-     return { minhaFuncao };
-   })();
-   ```
-3. Adicionar o `<script>` no `index.html` (na posicao correcta de dependencia)
-4. Adicionar ao `scripts/boot-smoke.mjs`
-5. Criar teste em `tests/meu-modulo.test.mjs`
-
-### Adicionar um Novo Teste
-
-1. Criar `tests/meu-modulo.test.mjs`
-2. Usar o sandbox do `tests/helpers/env.mjs`:
-   ```javascript
-   import { describe, it } from 'node:test';
-   import assert from 'node:assert/strict';
-   import { createSandbox, loadModule } from './helpers/env.mjs';
-   
-   describe('MeuModulo', () => {
-     it('deve fazer algo', () => {
-       const sb = createSandbox();
-       loadModule(sb, 'db.js');
-       loadModule(sb, 'meu-modulo.js');
-       // testes...
-     });
-   });
-   ```
-3. Executar: `node --test tests/meu-modulo.test.mjs`
-
-### Commits
-
-- Usar mensagens em portugues ou ingles
-- Formato: `tipo: descricao curta` (ex: `fix: corrigir fecho de caixa com sangria pendente`)
-- Tipos: `feat`, `fix`, `refactor`, `test`, `docs`, `chore`
-
----
-
-## Licenca
-
-[Apache License 2.0](LICENSE)
-
----
-
-## Autor
-
-**NexFatura Team** — Telsio Isidoro
-
-- GitHub: [@TelsioIsidoro](https://github.com/TelsioIsidoro)
-- Email: dev@nexfatura.com
+**NexFatura** — O seu ponto de venda, sempre ligado ao negócio, mesmo sem internet.
