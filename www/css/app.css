@@ -4144,3 +4144,192 @@ input[type='radio'] {
   text-align: right;
   white-space: nowrap;
 }
+
+/* ================================================================
+   v1.14 — UI «Proformas» (.proforma-*)
+   Orçamentos comerciais não fiscais: número próprio PF YYYY/N,
+   estados (draft/sent/accepted/rejected/expired/converted) e
+   conversão em venda real.
+   ================================================================ */
+
+.proforma-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  margin-top: 8px;
+}
+.proforma-table th {
+  text-align: left;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-muted);
+  padding: 6px 8px;
+  border-bottom: 2px solid var(--color-border);
+}
+.proforma-table td {
+  padding: 8px;
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+.proforma-table tr:last-child td {
+  border-bottom: none;
+}
+.proforma-number {
+  font-weight: 700;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+.proforma-amount {
+  font-weight: 600;
+  color: var(--color-text);
+}
+.proforma-actions {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.proforma-btn-sm {
+  font-size: 10.5px;
+  padding: 3px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text);
+  cursor: pointer;
+}
+.proforma-btn-sm:hover {
+  background: var(--color-secondary-tint);
+}
+.proforma-btn-sm:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.proforma-btn-sent {
+  border-color: var(--color-amber);
+  color: var(--color-amber);
+}
+.proforma-btn-convert {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+.proforma-btn-delete-line {
+  font-size: 16px;
+  padding: 2px 6px;
+  line-height: 1;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-danger);
+  background: var(--color-danger-tint);
+  color: var(--color-danger);
+  cursor: pointer;
+}
+.proforma-btn-delete-line:hover {
+  background: var(--color-danger);
+  color: #fff;
+}
+.proforma-line-row {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 6px;
+  align-items: center;
+}
+.proforma-line-row input {
+  flex: 1;
+  min-width: 0;
+}
+.proforma-badge {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+.proforma-badge-draft {
+  background: var(--color-secondary-tint);
+  color: var(--color-text-muted);
+}
+.proforma-badge-sent {
+  background: var(--color-amber-tint);
+  color: var(--color-amber);
+}
+.proforma-badge-accepted {
+  background: var(--color-primary-tint);
+  color: var(--color-primary-dark);
+}
+.proforma-badge-rejected {
+  background: var(--color-danger-tint);
+  color: var(--color-danger);
+}
+.proforma-badge-expired {
+  background: var(--color-danger-tint);
+  color: var(--color-danger);
+}
+.proforma-badge-converted {
+  background: var(--color-secondary-tint);
+  color: var(--color-secondary);
+}
+.proforma-detail-modal-box {
+  max-width: 520px;
+  width: calc(100% - 32px);
+}
+.proforma-detail-modal-box .modal-box-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.proforma-doc-fields {
+  margin: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 14px;
+}
+.proforma-doc-fields > div {
+  min-width: 0;
+}
+.proforma-doc-fields dt {
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-muted);
+  font-weight: 700;
+}
+.proforma-doc-fields dd {
+  margin: 1px 0 0;
+  font-size: 13px;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+.proforma-lines-title {
+  font-size: 13px;
+  font-weight: 700;
+  margin: 14px 0 6px;
+  color: var(--color-text);
+}
+.proforma-lines-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11.5px;
+}
+.proforma-lines-table th {
+  text-align: left;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-muted);
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--color-border);
+}
+.proforma-lines-table td {
+  padding: 5px 6px;
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+.proforma-lines-table td.num {
+  text-align: right;
+  white-space: nowrap;
+}

@@ -43,6 +43,10 @@ import './fiscal/index.js';
 // 6c. UI «Documentos Fiscais» (só define FiscalUI; toca em db no refresh)
 import './fiscal-ui.js';
 
+// 6d. Proforma (orçamento/fatura pro-forma): lógica + UI
+import './proforma.js';
+import './proforma-ui.js';
+
 // 7. PDV Core (lógica pura, testável, sem DOM)
 import './pdv-core.js';
 

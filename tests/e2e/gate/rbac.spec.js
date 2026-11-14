@@ -20,6 +20,7 @@ const ALL_VIEWS = [
   'deliveries',
   'purchases',
   'fiscal',
+  'proforma',
   'settings',
 ];
 
@@ -127,6 +128,7 @@ test.describe('GATE: RBAC cross-role', () => {
     expect(matrix.reports).toBe(false);
     expect(matrix.purchases).toBe(false);
     expect(matrix.fiscal).toBe(false);
+    expect(matrix.proforma).toBe(false);
     expect(matrix.settings).toBe(false);
 
     // UI: teclas de acesso restritas no barra de tabs

@@ -75,6 +75,7 @@
       'deliveries',
       'purchases',
       'fiscal',
+      'proforma',
       'settings',
     ],
     lojista: [
@@ -86,6 +87,7 @@
       'deliveries',
       'purchases',
       'fiscal',
+      'proforma',
       // settings apenas para perfil próprio
     ],
     caixista: ['pdv', 'customers', 'deliveries'],

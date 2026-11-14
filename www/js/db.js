@@ -95,12 +95,22 @@
     fiscalKeys: '++id, &name',
   });
 
+  // v1.14 — Proforma (orçamento/fatura pro-forma): documento comercial NÃO
+  // fiscal — sem hash chain, sem assinatura, sem numeração fiscal. Tem
+  // contador próprio (proformaCounters) e pode ser convertido numa venda
+  // real que dispara a emissão da FT via Fiscal.store.issueForSale.
+  db.version(11).stores({
+    proformaDocs: '++id, &number, customerId, status, createdAt, validUntil, convertedSaleId',
+    proformaCounters: '&key',
+  });
+
   // v1.14 — Blindagem de escrita (db-guard.js): hooks creating/updating em
   // TODAS as tabelas recusam proto-chaves (__proto__/constructor/prototype),
   // NaN/Infinity e strings acima do teto (64 KB; settings/printers 3 MB para
   // o logótipo base64). A BD é a última linha de defesa: mesmo um chamador
-  // malicioso não consegue gravar dados malformados. Tabelas fiscal* ficam
-  // de fora — têm regime próprio (imutabilidade + validação fail-closed).
+  // malicioso não consegue gravar dados malformados. Tabelas fiscal* e
+  // proforma* ficam de fora — têm regime próprio. Tabelas fiscal* têm
+  // imutabilidade + validação fail-closed; proforma* é mutável até converter.
   if (window.DbGuard) window.DbGuard.bindDbGuards(db);
 
   // ---------------------------------------------------------------------
@@ -395,6 +405,14 @@
         if (u.role !== newRole || u.branchId === undefined) {
           await db.users.update(u.id, { role: newRole, branchId: u.branchId || null });
         }
+      }
+    },
+
+    /** v1.14 — Garante que existe um contador de pro-forma inicial. */
+    async ensureProformaCounters(db) {
+      var existing = await db.proformaCounters.where('key').equals('proforma').first();
+      if (!existing) {
+        await db.proformaCounters.add({ key: 'proforma', nextN: 1 });
       }
     },
   };
@@ -697,6 +715,9 @@
         })
         .then(function () {
           return DbUpgrades.migrateRolesStructured(db);
+        })
+        .then(function () {
+          return DbUpgrades.ensureProformaCounters(db);
         });
     })
     .catch(function (err) {

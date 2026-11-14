@@ -663,6 +663,57 @@
       </div>
     </section>
 
+    <!-- ---------- VIEW: PROFORMA (Orçamentos / Faturas Pro-forma) ----------
+         v1.14 — Documentos comerciais não fiscais: criar, listar, editar e
+         converter em venda real (que dispara a FT via motor fiscal AGT). -->
+    <section id="view-proforma" class="view hidden">
+      <div class="metric-row">
+        <div class="metric-card">
+          <div class="metric-card-value" id="proforma-metric-total">0,00 Kz</div>
+          <div class="metric-card-label" data-i18n="proforma.metric.total">Total pro-formas</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-card-value" id="proforma-metric-draft">0</div>
+          <div class="metric-card-label" data-i18n="proforma.metric.draft">Rascunhos</div>
+        </div>
+        <div class="metric-card metric-card-alert">
+          <div class="metric-card-value" id="proforma-metric-sent">0</div>
+          <div class="metric-card-label" data-i18n="proforma.metric.sent">Enviadas</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2 class="card-title" data-i18n="proforma.list.title">Proformas</h2>
+        <p class="card-subtitle" data-i18n="proforma.list.subtitle">Orçamentos comerciais que podem ser convertidos em venda (FT) quando aceites.</p>
+
+        <div class="fiscal-actions-row" style="margin-bottom: 10px;">
+          <button id="proforma-new-btn" type="button" class="btn btn-primary">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="12" y1="5" x2="12" y2="19"/>
+              <line x1="5" y1="12" x2="19" y2="12"/>
+            </svg>
+            <span data-i18n="proforma.action.new">Nova pro-forma</span>
+          </button>
+        </div>
+
+        <table class="proforma-table">
+          <thead>
+            <tr>
+              <th data-i18n="proforma.col.number">Nº</th>
+              <th data-i18n="proforma.col.customer">Cliente</th>
+              <th data-i18n="proforma.col.date">Data</th>
+              <th data-i18n="proforma.col.total">Total</th>
+              <th data-i18n="proforma.col.valid_until">Validade</th>
+              <th data-i18n="proforma.col.status">Estado</th>
+              <th data-i18n="proforma.col.actions">Ações</th>
+            </tr>
+          </thead>
+          <tbody id="proforma-list"></tbody>
+        </table>
+        <p id="proforma-empty" class="empty-hint hidden" data-i18n="proforma.doc.no_docs">Sem pro-formas.</p>
+      </div>
+    </section>
+
     <!-- ---------- VIEW: SETTINGS (Definições) ---------- -->
     <section id="view-settings" class="view hidden">
       <div class="card">
@@ -983,6 +1034,16 @@
             </svg>
           </span>
           <span class="tab-label" data-i18n="nav.purchases">Compras</span>
+        </button>
+        <!-- v1.14 — Proforma / Orçamento: admin + lojista -->
+        <button type="button" class="tab-btn submenu-item" role="menuitem" data-view="proforma">
+          <span class="tab-icon">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/>
+              <polyline points="13 2 13 9 20 9"/>
+            </svg>
+          </span>
+          <span class="tab-label" data-i18n="nav.proforma">Proformas</span>
         </button>
         <!-- v1.14 — Documentos Fiscais (AGT/SAF-T): admin + lojista -->
         <button type="button" class="tab-btn submenu-item" role="menuitem" data-view="fiscal">
