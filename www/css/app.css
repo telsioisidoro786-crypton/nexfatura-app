@@ -4333,3 +4333,16 @@ input[type='radio'] {
   text-align: right;
   white-space: nowrap;
 }
+
+.btn-success {
+  background: var(--color-primary);
+  color: #fff;
+  border: none;
+}
+.btn-success:hover {
+  background: var(--color-primary-dark);
+}
+.btn-success:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

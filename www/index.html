@@ -712,6 +712,37 @@
         </table>
         <p id="proforma-empty" class="empty-hint hidden" data-i18n="proforma.doc.no_docs">Sem pro-formas.</p>
       </div>
+
+      <!-- Formulário de criação/edição de pro-forma -->
+      <div id="proforma-form-wrap" class="card hidden">
+        <h2 class="card-title" id="proforma-form-title" data-i18n="proforma.action.new">Nova pro-forma</h2>
+        <form id="proforma-form">
+          <label class="field-label" for="proforma-customer-select" data-i18n="proforma.doc.customer">Cliente</label>
+          <select id="proforma-customer-select" class="input-field"></select>
+
+          <h3 class="proforma-lines-title" data-i18n="proforma.doc.lines">Linhas</h3>
+          <div id="proforma-lines-wrap"></div>
+          <button type="button" id="proforma-add-line-btn" class="btn btn-ghost" style="margin-bottom: 10px;">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="12" y1="5" x2="12" y2="19"/>
+              <line x1="5" y1="12" x2="19" y2="12"/>
+            </svg>
+            <span data-i18n="proforma.action.new">Adicionar linha</span>
+          </button>
+
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 10px;">
+            <span><strong data-i18n="proforma.doc.total">Total:</strong> <span id="proforma-total-display">0,00 Kz</span></span>
+            <span id="proforma-number-display" style="font-family: var(--font-mono); font-size: 11px; color: var(--color-text-muted);">—</span>
+          </div>
+
+          <div style="margin-top: 12px; display: flex; gap: 8px;">
+            <button type="button" id="proforma-cancel-btn" class="btn btn-ghost">Cancelar</button>
+            <button type="button" id="proforma-delete-btn" class="btn btn-danger" style="display: none;">Excluir</button>
+            <button type="submit" id="proforma-save-btn" class="btn btn-primary">Guardar</button>
+            <button type="button" id="proforma-convert-btn" class="btn btn-success" style="display: none;">Converter em venda</button>
+          </div>
+        </form>
+      </div>
     </section>
 
     <!-- ---------- VIEW: SETTINGS (Definições) ---------- -->

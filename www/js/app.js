@@ -1416,6 +1416,7 @@ export function boot() {
           { name: 'Deliveries', fn: window.Deliveries },
           { name: 'Reports', fn: window.Reports },
           { name: 'FiscalUI', fn: window.FiscalUI },
+          { name: 'ProformaUI', fn: window.ProformaUI },
           { name: 'Settings', fn: window.Settings },
           { name: 'Login', fn: window.Login },
           { name: 'Auth', fn: window.Auth },
