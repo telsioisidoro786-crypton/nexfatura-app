@@ -556,5 +556,8 @@
   "proforma.error.convert": "Error al convertir:",
   "proforma.error.delete": "Error al eliminar:",
   "proforma.confirm.delete": "¿Está seguro de que desea eliminar esta proforma?",
-  "proforma.msg.converted": "Convertida en venta #"
+  "proforma.msg.converted": "Convertida en venta #",
+  "pdv.proforma": "Guardar como proforma",
+  "pdv.proforma_saved": "Proforma {0} guardada",
+  "pdv.proforma_save_error": "Error al guardar proforma"
 }

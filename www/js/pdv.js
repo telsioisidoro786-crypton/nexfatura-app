@@ -85,6 +85,7 @@
     els.subtotalDisplay = document.getElementById('pdv-subtotal-display');
     els.grandTotalDisplay = document.getElementById('pdv-grandtotal-display');
     els.finalizeBtn = document.getElementById('pdv-finalize-btn');
+    els.proformaBtn = document.getElementById('pdv-proforma-btn');
 
     // v3 — venda fiado: linha de escolha de cliente no checkout
     els.customerRow = document.getElementById('pdv-customer-row');
@@ -148,6 +149,7 @@
     if (els.paymentMethod) els.paymentMethod.addEventListener('change', onPaymentMethodChange);
     if (els.cashReceived) els.cashReceived.addEventListener('input', renderCartTotals);
     if (els.finalizeBtn) els.finalizeBtn.addEventListener('click', requestFinalize);
+    if (els.proformaBtn) els.proformaBtn.addEventListener('click', saveAsProforma);
 
     // v1.6 — desmarcar a entrega descarta dados já confirmados (ex.: mudou de ideias)
     if (els.deliveryCheck) {
@@ -1095,6 +1097,49 @@
       }
       closeOverlay();
       onConfirm(data);
+    });
+  }
+
+  // v1.14 — Guardar carrinho como pro-forma
+  function saveAsProforma() {
+    if (App.state.cart.length === 0) {
+      App.toast(App.t('pdv.cart_empty'), 'error');
+      return;
+    }
+    if (!window.Proforma) {
+      App.toast(App.t('pdv.proforma_module_missing'), 'error');
+      return;
+    }
+
+    var lines = App.state.cart.map(function (item) {
+      var gross = item.price * item.qty;
+      var discountPct = item.discount && gross > 0 ? Math.round((item.discount / gross) * 100) : 0;
+      return {
+        description: item.name,
+        productCode: item.productCode || item.barcode || null,
+        unitPriceCents: Math.round(item.price * 100),
+        qtyMilli: Math.round(item.qty * 1000),
+        discountPct: discountPct,
+        rateKey: 'IVA_NOR',
+      };
+    });
+
+    window.Proforma.create({
+      customerId: pendingFiadoCustomer ? pendingFiadoCustomer.id : null,
+      customerName: pendingFiadoCustomer ? pendingFiadoCustomer.name : null,
+      customerTaxId: pendingFiadoCustomer ? pendingFiadoCustomer.taxId : null,
+      lines: lines,
+      status: 'draft',
+    }).then(function (result) {
+      App.toast(App.tf('pdv.proforma_saved', result.number), 'success');
+      App.state.cart = [];
+      persistCart();
+      renderCartBar();
+      renderGrid();
+      closeCartSheet();
+    }).catch(function (err) {
+      console.error('[Proforma] Erro ao salvar:', err);
+      App.toast(App.t('pdv.proforma_save_error'), 'error');
     });
   }
 
