@@ -463,7 +463,7 @@
 
           // Migração legado → PBKDF2 se necessário
           var proceed = function () {
-            completeLogin(user, role);
+            completeLogin(user, role, pin);
           };
           var ensureHash = Promise.resolve();
           if (result.needsUpgrade) {
@@ -504,12 +504,19 @@
       });
   }
 
-  function completeLogin(user, role) {
+  function completeLogin(user, role, pin) {
     var normalizedRole = normalizeRole(role);
     var now = new Date().toISOString();
 
     // Atualiza lastLogin
     window.db.users.update(user.id, { lastLoginAt: now }).catch(function () {});
+
+    // Inicializa criptografia de dados em repouso com o PIN do usuário logado
+    if (window.CryptoNexFatura && typeof window.CryptoNexFatura.init === 'function') {
+      window.CryptoNexFatura.init(pin).catch(function (err) {
+        console.warn('[Crypto] Falha ao inicializar criptografia:', err);
+      });
+    }
 
     // Cria sessão no App.state
     window.App.state.currentUser = {
@@ -734,6 +741,10 @@
   };
 
   Login.logout = function () {
+    // Limpa chave de criptografia da memória
+    if (window.CryptoNexFatura && typeof window.CryptoNexFatura.destroy === 'function') {
+      window.CryptoNexFatura.destroy();
+    }
     window.App.state.currentUser = null;
     localStorage.removeItem('nexfatura_last_role');
     localStorage.removeItem('nexfatura_last_user');

@@ -329,6 +329,7 @@
   "backup.auto.enabled": "Automatic backup enabled.",
   "backup.auto.disabled": "Automatic backup disabled.",
   "backup.auto.executed": "Automatic backup executed.",
+  "backup.auto.encrypted_executed": "Automatic backup executed (encrypted).",
   "backup.auto.failed": "Automatic backup failed.",
   "settings.appearance": "Appearance",
   "settings.appearance.desc": "Choose the application visual theme.",

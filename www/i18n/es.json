@@ -329,6 +329,7 @@
   "backup.auto.enabled": "Copia automática activada.",
   "backup.auto.disabled": "Copia automática desactivada.",
   "backup.auto.executed": "Copia automática ejecutada.",
+  "backup.auto.encrypted_executed": "Copia automática ejecutada (cifrada).",
   "backup.auto.failed": "Copia automática falló.",
   "settings.appearance": "Apariencia",
   "settings.appearance.desc": "Elija el tema visual de la aplicación.",

@@ -104,6 +104,12 @@
     proformaCounters: '&key',
   });
 
+  // v1.15 — Auditoria de acesso (quem acessou o quê, quando e que ação)
+  // Tabela puramente de registro, imutável após escrita.
+  db.version(12).stores({
+    auditLog: '++id, userId, username, userRole, action, viewName, table, recordId, createdAt',
+  });
+
   // v1.14 — Blindagem de escrita (db-guard.js): hooks creating/updating em
   // TODAS as tabelas recusam proto-chaves (__proto__/constructor/prototype),
   // NaN/Infinity e strings acima do teto (64 KB; settings/printers 3 MB para
@@ -112,6 +118,128 @@
   // proforma* ficam de fora — têm regime próprio. Tabelas fiscal* têm
   // imutabilidade + validação fail-closed; proforma* é mutável até converter.
   if (window.DbGuard) window.DbGuard.bindDbGuards(db);
+
+  // ---------------------------------------------------------------------
+  // v1.15 — Criptografia de dados em repouso (dados sensíveis)
+  //
+  // Campos marcados como sensíveis são criptografados automaticamente antes
+  // de gravar (creating/updating) e descriptografados ao ler (reading).
+  // Usa App.escapeHtml-safe JSON + AES-GCM-256 via CryptoNexFatura.
+  //
+  // AVISO: campos criptografados NÃO podem ser usados em índices/filtros do
+  // Dexie (não são pesquisáveis). Use apenas para campos de exibição.
+  // ---------------------------------------------------------------------
+  var SENSITIVE_FIELDS = {
+    customers: ['name', 'phone'],
+    suppliers: ['name', 'phone'],
+    deliveries: ['customerName', 'customerPhone', 'address'],
+    sales: ['customerName'],
+    purchases: ['supplierName'],
+    proformaDocs: ['customerName'],
+    settings: ['companyName', 'companyNIF', 'companyAddress', 'companyPhone'],
+  };
+
+  function isCryptoReady() {
+    return window.CryptoNexFatura && window.CryptoNexFatura.isReady();
+  }
+
+  async function encryptSensitiveFields(tableName, record) {
+    if (!isCryptoReady()) return record;
+    var fields = SENSITIVE_FIELDS[tableName];
+    if (!fields) return record;
+    var modified = false;
+    var result = Object.assign({}, record);
+    for (var i = 0; i < fields.length; i++) {
+      var field = fields[i];
+      if (result[field] != null && result[field] !== '' && typeof result[field] === 'string') {
+        // Só criptografa se ainda não estiver criptografado (deteta por prefixo)
+        var val = result[field];
+        if (typeof val === 'string' && val.startsWith('{') && val.includes('"ct"')) {
+          continue; // já criptografado
+        }
+        var enc = await CryptoNexFatura.encryptObject({ v: val });
+        result[field] = JSON.stringify(enc);
+        modified = true;
+      }
+    }
+    return modified ? result : record;
+  }
+
+  async function decryptSensitiveFields(tableName, record) {
+    if (!isCryptoReady()) return record;
+    var fields = SENSITIVE_FIELDS[tableName];
+    if (!fields) return record;
+    var result = Object.assign({}, record);
+    for (var i = 0; i < fields.length; i++) {
+      var field = fields[i];
+      if (result[field] != null && result[field] !== '') {
+        var val = result[field];
+        if (typeof val === 'string' && val.startsWith('{') && val.includes('"ct"')) {
+          try {
+            var parsed = JSON.parse(val);
+            var dec = await CryptoNexFatura.decryptObject(parsed);
+            result[field] = dec && dec.v !== undefined ? dec.v : val;
+          } catch (e) {
+            // Se falhar a descriptografia, deixa o valor original
+            console.warn('[Crypto] Falha ao descriptografar ' + tableName + '.' + field, e);
+          }
+        }
+      }
+    }
+    return result;
+  }
+
+  // Aplica hooks nas tabelas sensíveis
+  Object.keys(SENSITIVE_FIELDS).forEach(function (tableName) {
+    if (!db[tableName] || typeof db[tableName].hook !== 'function') return;
+    db[tableName].hook('creating', async function (primKey, obj) {
+      return encryptSensitiveFields(tableName, obj);
+    });
+    db[tableName].hook('updating', async function (mods, primKey, oldObj) {
+      return encryptSensitiveFields(tableName, mods);
+    });
+    db[tableName].hook('reading', async function (obj) {
+      return decryptSensitiveFields(tableName, obj);
+    });
+
+    // v1.15 — Auditoria automática de create/update/delete em tabelas sensíveis
+    db[tableName].hook('creating', function (primKey, obj) {
+      if (window.Audit && typeof window.Audit.log === 'function') {
+        window.Audit.log({
+          action: 'create',
+          table: tableName,
+          recordId: primKey,
+          details: obj,
+        }).catch(function () {
+          /* falha silenciosa na auditoria */
+        });
+      }
+    });
+    db[tableName].hook('updating', function (mods, primKey, oldObj) {
+      if (window.Audit && typeof window.Audit.log === 'function') {
+        window.Audit.log({
+          action: 'update',
+          table: tableName,
+          recordId: primKey,
+          details: mods,
+        }).catch(function () {
+          /* falha silenciosa na auditoria */
+        });
+      }
+    });
+    db[tableName].hook('deleting', function (primKey, oldObj) {
+      if (window.Audit && typeof window.Audit.log === 'function') {
+        window.Audit.log({
+          action: 'delete',
+          table: tableName,
+          recordId: primKey,
+          details: oldObj,
+        }).catch(function () {
+          /* falha silenciosa na auditoria */
+        });
+      }
+    });
+  });
 
   // ---------------------------------------------------------------------
   // Helpers
@@ -279,6 +407,7 @@
     branchId: null, // v1.12 — identificador da loja/filial
     lowStockDefault: 5, // v1.14 — limiar global de stock baixo (0 = alertas off);
     //   produto com minStockThreshold 0/undefined usa este padrão.
+    autoBackupEncrypted: false, // v1.15 — backup automático criptografado com PIN
   };
 
   var DEFAULT_ADMIN_USER = {

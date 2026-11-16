@@ -329,6 +329,7 @@
   "backup.auto.enabled": "Sauvegarde automatique activée.",
   "backup.auto.disabled": "Sauvegarde automatique désactivée.",
   "backup.auto.executed": "Sauvegarde automatique exécutée.",
+  "backup.auto.encrypted_executed": "Sauvegarde automatique exécutée (chiffrée).",
   "backup.auto.failed": "Sauvegarde automatique échouée.",
   "settings.appearance": "Apparence",
   "settings.appearance.desc": "Choisissez le thème visuel de l'application.",

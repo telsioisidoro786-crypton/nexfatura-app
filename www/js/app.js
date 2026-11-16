@@ -1151,6 +1151,16 @@ App.navigate = function (viewName) {
 
   App.state.currentView = viewName;
 
+  // Registra navegação na auditoria
+  if (window.Audit && typeof window.Audit.log === 'function') {
+    window.Audit.log({
+      action: 'view',
+      viewName: viewName,
+    }).catch(function () {
+      /* falha silenciosa na auditoria */
+    });
+  }
+
   App.views.forEach(function (v) {
     var section = document.getElementById(`view-${v}`);
     if (section) section.classList.toggle('hidden', v !== viewName);

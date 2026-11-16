@@ -406,28 +406,59 @@
       if (!s.autoBackupEnabled) return false;
       var last = s.lastAutoBackupAt ? new Date(s.lastAutoBackupAt).getTime() : 0;
       if (Date.now() - last < 24 * 60 * 60 * 1000) return false;
-      return window
-        .exportBackupWithChecksum()
-        .then(function (backup) {
-          var json = JSON.stringify(backup);
-          var filename = `nexfatura-auto-${App.localDateStamp()}.json`;
-          return App.saveFileSilent('backups', filename, json, 'application/json');
-        })
-        .then(function (saved) {
-          // v7 — o carimbo só é atualizado quando a gravação teve um desfecho
-          // conhecido: true (gravou) ou false (browser dev, nada a gravar —
-          // atualiza para não repetir a tentativa a cada arranque).
+
+      var doExport = function () {
+        if (s.autoBackupEncrypted && window.CryptoNexFatura && window.CryptoNexFatura.isReady()) {
+          // Backup automático CRIPTOGRAFADO com AES-GCM + PIN
+          return window
+            .exportBackupData()
+            .then(function (backup) {
+              return CryptoNexFatura.encryptObject(backup);
+            })
+            .then(function (enc) {
+              return {
+                app: 'Mini-PDV Offline',
+                backupFormatVersion: 2,
+                exportedAt: new Date().toISOString(),
+                encrypted: true,
+                data: JSON.stringify(enc),
+                salt: localStorage.getItem('nexfatura_crypto_salt') || '',
+              };
+            })
+            .then(function (encBackup) {
+              var json = JSON.stringify(encBackup, null, 2);
+              var filename = `nexfatura-auto-enc-${App.localDateStamp()}.json`;
+              return App.saveFileSilent('backups', filename, json, 'application/json');
+            });
+        } else {
+          // Backup automático normal (sem criptografia)
+          return window
+            .exportBackupWithChecksum()
+            .then(function (backup) {
+              var json = JSON.stringify(backup);
+              var filename = `nexfatura-auto-${App.localDateStamp()}.json`;
+              return App.saveFileSilent('backups', filename, json, 'application/json');
+            });
+        }
+      };
+
+      return doExport()
+        .then(function () {
           var atIso = new Date().toISOString();
           return window.db.settings
             .update(1, { lastAutoBackupAt: atIso })
             .then(function () {
-              if (saved === true) App.toast(App.t('backup.auto.executed'), 'info');
+              if (s.autoBackupEncrypted) {
+                App.toast(App.t('backup.auto.encrypted_executed'), 'info');
+              } else {
+                App.toast(App.t('backup.auto.executed'), 'info');
+              }
               renderAutoBackupStatus(atIso);
               // v1.11 — Rotacao: limpar backups automaticos com mais de 7 dias
               return Settings.cleanupOldAutoBackups();
             })
             .then(function () {
-              return saved;
+              return true;
             });
         })
         .catch(function (err) {

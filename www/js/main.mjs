@@ -9,7 +9,13 @@ import './boot-early.mjs';
 
 // 1. Database (base para tudo)
 import './db-guard.js';
+
+// 1b. Criptografia de dados em repouso (depois de security, antes de db para hooks)
+import './crypto.js';
 import './db.js';
+
+// 1c. Auditoria de acesso (depois de db para usar window.db.auditLog)
+import './audit.js';
 
 // 2. Security (usado por login, auth, settings)
 import './security.js';
