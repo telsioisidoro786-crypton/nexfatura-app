@@ -1,15 +1,18 @@
 {
-  "version": "1.13.0",
-  "versionCode": 11300,
-  "releaseDate": "2026-11-12",
-  "downloadUrl": "https://telsioisidoro786-crypton.github.io/nexfatura-updates/apks/nexfatura-1.13.0.apk",
-  "sha256": "13ad7969665901bd3ae5c0bb94612584286e34f25a085a29e85c5b2631cfc519",
-  "fileSize": "4.47 MB",
+  "version": "1.14.0",
+  "versionCode": 11400,
+  "releaseDate": "2026-11-16",
+  "downloadUrl": "https://telsioisidoro786-crypton.github.io/nexfatura-updates/apks/nexfatura-1.14.0.apk",
+  "sha256": "75a15f0da6bc5ca5b6aa7432b14e64c8820689ba05f5d06f989466a4281cd05d",
+  "fileSize": "5.45 MB",
   "changelog": [
-    "NOVO: Emissão de documentos fiscais (AGT/SAF-T AO): numeração por série, assinatura eletrónica e cadeia de hash à prova de alterações",
-    "NOVO: Motor de conformidade fiscal AGT (Angola) — exportação SAF-T (AO) disponível para auditoria",
-    "SEGURANÇA: blindagem da base de dados — backups importados são validados linha a linha e dados malformados são recusados",
+    "NOVO: Fatura pro-forma — criar, editar, listar e converter orçamentos em venda (FT) (v1.14)",
+    "NOVO: Notificações locais e geofencing para entregas (v1.15)",
+    "SEGURANÇA: criptografia de dados em repouso (AES-GCM-256 + PIN) em clientes, fornecedores, vendas, compras, proformas e definições",
+    "SEGURANÇA: auditoria de acesso — registo de quem acedeu a que tela/documento, quando e que ação",
+    "SEGURANÇA: backup automático encriptado opcional (AES-GCM + PIN)",
+    "SEGURANÇA: blindagem de PIN (PBKDF2 + lockout após 5 falhas, 15 min) com sincronização localStorage + IndexedDB",
     "Melhorias de estabilidade e correções internas"
   ],
-  "signature": "TGNCZSAOCUArG58twnUsOvUqj1EUuPzGF0etlLP0OD1UUv2RXpch5AxgBoVSINCc6q0QQucFVAdLagJ6xIULAw=="
+  "signature": "gU9iSXmCFafRxzcJuz47evLKeUWSMjQSttmWXspzl1Ns9U7tMfHx9QPOEYkMq56C1KpKw1NVozPz8rQ0HNKiAA=="
 }
