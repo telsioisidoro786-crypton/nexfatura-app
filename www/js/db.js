@@ -283,7 +283,7 @@
 
   var DEFAULT_ADMIN_USER = {
     username: 'Administrador',
-    pinHash: hashPin('1234'), // PIN inicial: 1234 — deve ser alterado em Definições → Utilizadores
+    pinHash: hashPin('1234'), // PIN inicial: 1234 — troca forçada no 1º login (isDefaultPinHash)
     role: 'admin',
     active: 1, // 1/0 em vez de boolean: o IndexedDB não indexa valores booleanos
     createdAt: new Date().toISOString(),

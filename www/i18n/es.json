@@ -143,6 +143,8 @@
   "deliveries.confirmed": "Entrega confirmada. ¡Buen trabajo!",
   "deliveries.on_route": "Entrega despachada.",
   "deliveries.route_error": "Error al despachar. Intente de nuevo.",
+  "deliveries.notify.near_title": "Cerca del cliente",
+  "deliveries.notify.near_body": "Está a {0} m de la dirección de {1}.",
   "deliveries.cod.confirm": "Pago contra entrega (COD): ¿el cliente pagó %1$s por este pedido?",
   "deliveries.cod.confirm_charge": "¿Confirmar el cobro de %1$s al cliente %2$s?",
   "deliveries.cod.confirmed_no_charge": "Entrega confirmada SIN pago COD — regístrelo en los detalles.",

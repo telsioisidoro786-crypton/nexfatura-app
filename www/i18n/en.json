@@ -143,6 +143,8 @@
   "deliveries.confirmed": "Delivery confirmed. Good job!",
   "deliveries.on_route": "Delivery dispatched.",
   "deliveries.route_error": "Error dispatching delivery. Please try again.",
+  "deliveries.notify.near_title": "Near customer",
+  "deliveries.notify.near_body": "You are {0} m from {1}'s address.",
   "deliveries.cod.confirm": "Cash on delivery (COD): did the customer pay %1$s for this order?",
   "deliveries.cod.confirm_charge": "Confirm charging %1$s to customer %2$s?",
   "deliveries.cod.confirmed_no_charge": "Delivery confirmed WITHOUT COD payment — record it in delivery details.",

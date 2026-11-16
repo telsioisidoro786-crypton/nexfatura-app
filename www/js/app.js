@@ -1445,6 +1445,24 @@ export function boot() {
         }, Promise.resolve());
       });
 
+      // v1.15 — Callback de clique na notificação: navega para a entrega
+      chain = chain.then(function () {
+        if (window.Notifications && typeof window.Notifications.onClick === 'function') {
+          window.Notifications.onClick(function (data) {
+            if (data && data.deliveryId && window.Deliveries) {
+              if (typeof window.App.navigate === 'function') {
+                window.App.navigate('deliveries');
+              }
+              setTimeout(function () {
+                if (typeof window.Deliveries.openDetailModal === 'function') {
+                  window.Deliveries.openDetailModal({ id: data.deliveryId });
+                }
+              }, 300);
+            }
+          });
+        }
+      });
+
       // Inicializar onboarding
       chain = chain.then(function () {
         try {

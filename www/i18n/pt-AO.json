@@ -143,6 +143,8 @@
   "deliveries.confirmed": "Entrega confirmada. Bom trabalho!",
   "deliveries.on_route": "Entrega saiu para rota.",
   "deliveries.route_error": "Erro ao colocar em rota. Tente novamente.",
+  "deliveries.notify.near_title": "Perto do cliente",
+  "deliveries.notify.near_body": "Está a {0} m do endereço de {1}.",
   "deliveries.cod.confirm": "Cobrança na entrega (COD): o cliente pagou os %1$s desta encomenda?",
   "deliveries.cod.confirm_charge": "Confirmar a cobrança de %1$s ao cliente %2$s?",
   "deliveries.cod.confirmed_no_charge": "Entrega confirmada SEM cobrança do COD — registe-a no detalhe da entrega.",

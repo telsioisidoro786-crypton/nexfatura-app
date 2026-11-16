@@ -186,7 +186,7 @@
           escapeHtml(
             (p.items || [])
               .map(function (i) {
-                return i.name;
+                return escapeHtml(i.name);
               })
               .join(', ')
               .slice(0, 60)

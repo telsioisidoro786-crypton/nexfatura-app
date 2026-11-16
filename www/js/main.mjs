@@ -67,7 +67,10 @@ import './purchases.js';
 
 // 13. Offline Map — carregado via script tag no index.html (evita tree-shaking agressivo do Rollup)
 
-// 14. Deliveries (depende de App, db, OfflineMap, Customers, PdvCore)
+// 14. Notificações locais (Cordova plugin + Web API fallback)
+import './notifications.js';
+
+// 15. Deliveries (depende de App, db, OfflineMap, Customers, PdvCore, Notifications)
 import './deliveries.js';
 
 // 15. PDF Generator (independente)

@@ -337,13 +337,14 @@
         // v1.12 — branch/store selector
         if (els.branchSelect) {
           var currentBranch = currentSettings.branchId || '';
+          var safeBranch = App.escapeHtml(currentBranch);
           els.branchSelect.innerHTML =
             `` +
-            `<option value=""${currentBranch === '' ? ' selected' : ''}>Loja padrão</option>` +
-            `<option value="loja1"${currentBranch === 'loja1' ? ' selected' : ''}>Loja 1</option>` +
-            `<option value="loja2"${currentBranch === 'loja2' ? ' selected' : ''}>Loja 2</option>` +
+            `<option value=""${safeBranch === '' ? ' selected' : ''}>Loja padrão</option>` +
+            `<option value="loja1"${safeBranch === 'loja1' ? ' selected' : ''}>Loja 1</option>` +
+            `<option value="loja2"${safeBranch === 'loja2' ? ' selected' : ''}>Loja 2</option>` +
             `<option value="central"${
-              currentBranch === 'central' ? ' selected' : ''
+              safeBranch === 'central' ? ' selected' : ''
             }>Central</option>`;
         }
 

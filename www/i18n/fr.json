@@ -143,6 +143,8 @@
   "deliveries.confirmed": "Livraison confirmée. Bon travail !",
   "deliveries.on_route": "Livraison lancée.",
   "deliveries.route_error": "Erreur lors du lancement. Veuillez réessayer.",
+  "deliveries.notify.near_title": "Près du client",
+  "deliveries.notify.near_body": "Vous êtes à {0} m de l'adresse de {1}.",
   "deliveries.cod.confirm": "Paiement à la livraison (COD) : le client a-t-il payé %1$s pour cette commande ?",
   "deliveries.cod.confirm_charge": "Confirmer la facturation de %1$s au client %2$s ?",
   "deliveries.cod.confirmed_no_charge": "Livraison confirmée SANS paiement COD — enregistrez-le dans les détails.",

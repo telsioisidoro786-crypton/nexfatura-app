@@ -1115,6 +1115,27 @@
           detailModal.close();
           detailModal = null;
         }
+        // v1.15 — Geofencing: notificar quando o entregador está perto do cliente
+        // (endereço de referência e GPS da entrega no mesmo lugar, dentro do raio).
+        if (gps && gps.ok && d.refLat !== null && d.refLng !== null) {
+          var dist = Notifications.haversineMeters(
+            { lat: gps.lat, lng: gps.lng },
+            { lat: d.refLat, lng: d.refLng }
+          );
+          if (dist !== null && dist <= 50) {
+            Notifications.notify({
+              title: App.t('deliveries.notify.near_title', 'Perto do cliente'),
+              body: App.tf(
+                'deliveries.notify.near_body',
+                'Está a {0} m do endereço de {1}.',
+                dist,
+                d.customerName || 'cliente'
+              ),
+              tag: 'delivery-near-' + d.id,
+              data: { deliveryId: d.id, action: 'view_delivery' },
+            });
+          }
+        }
       }
 
       // v1.8 — cobrança COD no momento da entrega (só encomendas sem venda).

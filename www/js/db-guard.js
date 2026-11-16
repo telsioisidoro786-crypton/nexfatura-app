@@ -192,7 +192,6 @@
     if (db.__dbGuardsBound) return db;
     db.__dbGuardsBound = true;
     db.tables.forEach(function (table) {
-      if (/^fiscal/.test(table.name) && !opts.includeFiscal) return;
       var ms = maxStringFor(table.name);
       table.hook('creating', function (primKey, obj) {
         assertSafeRecord(obj, { maxString: ms, label: table.name + ' (create)' });

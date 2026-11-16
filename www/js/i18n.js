@@ -26,6 +26,17 @@
   var _translations = {};
   var _currentLang = 'pt-AO';
 
+  // Escapa HTML para evitar XSS em valores interpolados
+  function escapeHtml(str) {
+    if (str == null) return '';
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#039;');
+  }
+
   // Idiomas suportados
   var LANGUAGES = [
     { code: 'pt-AO', label: 'Português (Angola)' },
@@ -72,7 +83,7 @@
     var text = i18n.t(key);
     var args = Array.prototype.slice.call(arguments, 1);
     args.forEach(function (val, i) {
-      text = text.replace(new RegExp(`\\{${i}\\}`, 'g'), val != null ? String(val) : '');
+      text = text.replace(new RegExp(`\\{${i}\\}`, 'g'), val != null ? escapeHtml(String(val)) : '');
     });
     return text;
   };
