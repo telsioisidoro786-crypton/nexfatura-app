@@ -32,6 +32,7 @@
     autoBackup: false,    // backup automático diário desligado por padrão
     autoBackupTime: '02:00', // HH:MM hora do backup automático
     lastAutoBackupAt: null,
+    modoProducao: true,   // ativa logs e bloqueios rígidos apenas em produção
   };
   var _timer = null;
 
@@ -52,6 +53,12 @@
       if (v && v !== key) return v;
     }
     return fallback || key;
+  }
+
+  function logSeguro(msg) {
+    if (!_config.modoProducao) {
+      console.log('[CloudSync] ' + msg);
+    }
   }
 
   // -----------------------------------------------------------------------
@@ -257,6 +264,119 @@
       clearTimeout(_timer);
       _timer = null;
     }
+  };
+
+  // -----------------------------------------------------------------------
+  // Histórico de backups (armazenado no IndexedDB)
+  // -----------------------------------------------------------------------
+  CloudSync.getHistory = function () {
+    if (!root.db || !root.db.cloudBackupHistory) return Promise.resolve([]);
+    return root.db.cloudBackupHistory
+      .orderBy('timestamp')
+      .reverse()
+      .toArray();
+  };
+
+  CloudSync.recordBackupHistory = function (entry) {
+    if (!root.db || !root.db.cloudBackupHistory) return Promise.resolve();
+    entry.timestamp = entry.timestamp || nowIso();
+    return root.db.cloudBackupHistory
+      .add(entry)
+      .then(function () {
+        // Manter apenas os 50 mais recentes
+        return root.db.cloudBackupHistory
+          .orderBy('timestamp')
+          .toArray()
+          .then(function (all) {
+            if (all.length > 50) {
+              var toDelete = all.slice(50).map(function (e) { return e.id; });
+              return root.db.cloudBackupHistory.bulkDelete(toDelete);
+            }
+          });
+      });
+  };
+
+  // -----------------------------------------------------------------------
+  // Retry automático com backoff exponencial
+  // -----------------------------------------------------------------------
+  CloudSync.backupWithRetry = function (pin, maxRetries) {
+    maxRetries = maxRetries || 3;
+    var attempt = 0;
+
+    function attemptBackup() {
+      attempt++;
+      return CloudSync.backupNow(pin)
+        .catch(function (err) {
+          if (attempt < maxRetries) {
+            var delay = Math.pow(2, attempt) * 5000; // 5s, 10s, 20s...
+            logSeguro('Backup falhou (tentativa ' + attempt + '/' + maxRetries + '). Retentando em ' + delay + 'ms.');
+            return new Promise(function (resolve) {
+              setTimeout(resolve, delay);
+            }).then(attemptBackup);
+          }
+          throw err;
+        });
+    }
+
+    return attemptBackup();
+  };
+
+  // -----------------------------------------------------------------------
+  // Backup automático com retry e registro no histórico
+  // -----------------------------------------------------------------------
+  CloudSync.runScheduledBackup = function (pin) {
+    if (!window.CryptoNexFatura || !window.CryptoNexFatura.isReady()) {
+      logSeguro('Backup automático adiado: criptografia não inicializada.');
+      CloudSync.scheduleAutoBackup();
+      return;
+    }
+
+    CloudSync.backupWithRetry(pin, 3)
+      .then(function (res) {
+        return CloudSync.recordBackupHistory({
+          success: true,
+          remoteId: res.remoteId,
+          error: null,
+        }).then(function () { return res; });
+      })
+      .catch(function (err) {
+        return CloudSync.recordBackupHistory({
+          success: false,
+          remoteId: null,
+          error: err && err.message,
+        }).then(function () {
+          throw err;
+        });
+      })
+      .then(function () {
+        // Reagenda para o próximo dia
+        CloudSync.scheduleAutoBackup();
+      })
+      .catch(function () {
+        // Reagenda mesmo em caso de falha
+        CloudSync.scheduleAutoBackup();
+      });
+  };
+
+  // -----------------------------------------------------------------------
+  // Limpeza de backups antigos no servidor (opcional)
+  // -----------------------------------------------------------------------
+  CloudSync.cleanupRemoteBackups = function (keepDays) {
+    if (!_config.enabled || !_config.serverUrl) return Promise.resolve();
+    keepDays = keepDays || 30;
+
+    return fetch(_config.serverUrl + '/api/backups/cleanup', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ keepDays: keepDays }),
+    }).then(function (resp) {
+      if (!resp.ok) {
+        logSeguro('Limpeza de backups remotos falhou: ' + resp.status);
+      }
+      return resp.json().catch(function () { return {}; });
+    }).catch(function (err) {
+      logSeguro('Erro na limpeza de backups remotos: ' + (err && err.message));
+    });
   };
 
   // -----------------------------------------------------------------------
