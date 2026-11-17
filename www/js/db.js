@@ -110,6 +110,13 @@
     auditLog: '++id, userId, username, userRole, action, viewName, table, recordId, createdAt',
   });
 
+  // v1.16 — LGPD/GDPR: consentimento de processamento de dados pessoais
+  // Armazena o consentimento do utilizador para cada finalidade, com data e
+  // versão da política. Permite retirar consentimento (direito de oposição).
+  db.version(13).stores({
+    privacyConsent: '++id, userId, purpose, granted, grantedAt, withdrawnAt, policyVersion',
+  });
+
   // v1.14 — Blindagem de escrita (db-guard.js): hooks creating/updating em
   // TODAS as tabelas recusam proto-chaves (__proto__/constructor/prototype),
   // NaN/Infinity e strings acima do teto (64 KB; settings/printers 3 MB para

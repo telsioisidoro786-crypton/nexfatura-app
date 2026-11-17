@@ -17,6 +17,9 @@ import './db.js';
 // 1c. Auditoria de acesso (depois de db para usar window.db.auditLog)
 import './audit.js';
 
+// 1d. Privacidade LGPD/GDPR (consentimento, esquecimento, anonimização, portabilidade)
+import './privacy.js';
+
 // 2. Security (usado por login, auth, settings)
 import './security.js';
 
