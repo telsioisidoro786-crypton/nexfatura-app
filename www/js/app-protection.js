@@ -287,7 +287,7 @@
   }
 
   // -----------------------------------------------------------------------
-  // 6. Anti-tamper: verifica se o APK está assinado (via Cordova, se disponível)
+  // 6. Anti-tamper: verifica se o APK está assinado com a chave de release
   // -----------------------------------------------------------------------
   function verificarAssinaturaAPK() {
     if (!_config.modoProducao || !root.cordova || !root.cordova.exec) return;
@@ -295,17 +295,37 @@
     try {
       root.cordova.exec(
         function (resultado) {
-          if (resultado === false || resultado === 'false') {
-            registrarViolacao('assinatura', 'APK não assinado com a chave de release esperada');
+          try {
+            var res = typeof resultado === 'string' ? JSON.parse(resultado) : resultado;
+            var valido = res && res.valido === true;
+            var sha = res && res.certSha256 ? res.certSha256 : 'desconhecido';
+            var esperado = res && res.esperado ? res.esperado : 'desconhecido';
+
+            if (!valido) {
+              registrarViolacao('assinatura', 'APK não assinado com a chave de release esperada (sha256=' + sha + ', esperado=' + esperado + ')');
+              bloquearApp('APK não assinado com a chave de release esperada. A aplicação será encerrada.');
+            }
+          } catch (e) {
+            registrarViolacao('assinatura', 'Erro ao verificar assinatura do APK: ' + (e && e.message));
+            bloquearApp('Erro ao verificar assinatura do APK. A aplicação será encerrada.');
           }
         },
-        function () { /* ignora erro: plugin não disponível */ },
+        function () {
+          // Plugin não disponível - em produção, isso é suspeito
+          if (_config.modoProducao) {
+            registrarViolacao('assinatura', 'Plugin de verificação de assinatura não disponível');
+            bloquearApp('Plugin de verificação de assinatura não disponível. A aplicação será encerrada.');
+          }
+        },
         'AppProtection',
         'verificarAssinatura',
         []
       );
     } catch (e) {
-      // ignora
+      if (_config.modoProducao) {
+        registrarViolacao('assinatura', 'Exceção ao verificar assinatura: ' + (e && e.message));
+        bloquearApp('Exceção ao verificar assinatura do APK. A aplicação será encerrada.');
+      }
     }
   }
 
