@@ -31,6 +31,9 @@
         <preference name="android-targetSdkVersion" value="36" />
         <preference name="android-minSdkVersion" value="23" />
         <preference name="android-buildToolsVersion" value="36.0.0" />
+        <!-- Segurança: desabilita depuração de WebView e backup via ADB -->
+        <preference name="Debuggable" value="false" />
+        <preference name="BackupWebStorage" value="none" />
         <icon src="res/icon.png" />
         <config-file parent="/manifest" target="AndroidManifest.xml">
             <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
@@ -55,6 +58,16 @@
         <config-file parent="/manifest/application" target="AndroidManifest.xml">
             <uses-library android:name="org.apache.http.legacy" android:required="false" />
         </config-file>
+        <!-- Segurança: desabilita debug, backup e tráfego claro no AndroidManifest -->
+        <edit-config parent="/manifest/application" target="android:debuggable" mode="set" overwrite="true">
+            <application android:debuggable="false" />
+        </edit-config>
+        <edit-config parent="/manifest/application" target="android:allowBackup" mode="set" overwrite="true">
+            <application android:allowBackup="false" />
+        </edit-config>
+        <edit-config parent="/manifest/application" target="android:usesCleartextTraffic" mode="set" overwrite="true">
+            <application android:usesCleartextTraffic="false" />
+        </edit-config>
         <config-file parent="// Top-level build file" target="build.gradle">
             
             allprojects {

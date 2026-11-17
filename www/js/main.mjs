@@ -46,7 +46,11 @@ import './fiscal/sync.js';
 import './fiscal/saft-ao.js';
 import './fiscal/index.js';
 
-// 6c. UI «Documentos Fiscais» (só define FiscalUI; toca em db no refresh)
+// 6c. Proteção da aplicação (anti-extração, anti-debug, integridade do bundle)
+// Carrega ANTES do fiscal-ui e de tudo o que toca no DOM, para bloquear cedo.
+import './app-protection.js';
+
+// 6d. UI «Documentos Fiscais» (só define FiscalUI; toca em db no refresh)
 import './fiscal-ui.js';
 
 // 6d. Proforma (orçamento/fatura pro-forma): lógica + UI
@@ -106,6 +110,22 @@ if (typeof window !== 'undefined') {
   boot().catch(function (err) {
     console.error('[main] Boot falhou:', err);
   });
+
+  // Inicializa proteção da aplicação (após o boot, quando Cordova está disponível)
+  if (window.AppProtection) {
+    window.AppProtection.init({
+      hashBundle: null, // desabilitado: hash auto-referencial não é viável
+      modoProducao: true,
+      verificarIntegridade: false,
+      antiInspecao: true,
+      antiDebug: true,
+      telaSegura: true,
+      maxViolacoes: 3,
+    }).catch(function () {
+      /* falha silenciosa na proteção */
+    });
+  }
+
   window.dispatchEvent(new CustomEvent('nexfatura:bundle:ready'));
 }
 

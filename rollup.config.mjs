@@ -19,7 +19,7 @@ const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf-8'));
 const isDev = process.env.NODE_ENV === 'development';
 const isAnalyze = process.env.ANALYZE === 'true';
 
-const banner = `/* NexFatura v${pkg.version} — ${new Date().toISOString()} */`;
+const banner = `/* NexFatura v${pkg.version} */`;
 
 export default {
   input: 'www/js/main.mjs',
