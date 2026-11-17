@@ -20,6 +20,9 @@ import './audit.js';
 // 1d. Privacidade LGPD/GDPR (consentimento, esquecimento, anonimização, portabilidade)
 import './privacy.js';
 
+// 1e. Backup e sincronização com servidor remoto (opcional)
+import './cloud-sync.js';
+
 // 2. Security (usado por login, auth, settings)
 import './security.js';
 
