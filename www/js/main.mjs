@@ -56,6 +56,9 @@ import './fiscal/index.js';
 // Carrega ANTES do fiscal-ui e de tudo o que toca no DOM, para bloquear cedo.
 import './app-protection.js';
 
+// 6d. Detecção de dispositivo rootado (root detection Android nativo)
+import './root-detection.js';
+
 // 6d. UI «Documentos Fiscais» (só define FiscalUI; toca em db no refresh)
 import './fiscal-ui.js';
 
@@ -129,6 +132,37 @@ if (typeof window !== 'undefined') {
       maxViolacoes: 3,
     }).catch(function () {
       /* falha silenciosa na proteção */
+    });
+  }
+
+  // Verificação de dispositivo rootado (root detection Android)
+  if (window.RootDetection) {
+    window.RootDetection.check().then(function (result) {
+      if (result.rooted) {
+        // Dispositivo rootado: bloquear a aplicação com mensagem de segurança
+        var overlay = document.getElementById('app-root-block');
+        if (!overlay) {
+          overlay = document.createElement('div');
+          overlay.id = 'app-root-block';
+          overlay.style.cssText =
+            'position:fixed; top:0; left:0; width:100%; height:100%; ' +
+            'background:#09090B; color:#ff6b6b; z-index:2147483647; ' +
+            'display:flex; align-items:center; justify-content:center; ' +
+            'flex-direction:column; text-align:center; padding:20px; font-family:system-ui;';
+          document.body.appendChild(overlay);
+        }
+        overlay.innerHTML =
+          '<h2 style="margin:0 0 10px 0;">Dispositivo não seguro</h2>' +
+          '<p style="margin:0 0 20px 0; font-size:14px;">' +
+          'Este dispositivo está rootado. Por razões de segurança, ' +
+          'a aplicação NexFatura não pode ser executada em dispositivos ' +
+          'com acesso de root.' +
+          '</p>' +
+          '<div style="font-size:12px; opacity:0.7;">NexFatura — Proteção de Dados</div>';
+        overlay.style.display = 'flex';
+      }
+    }).catch(function () {
+      /* falha silenciosa na verificação de root */
     });
   }
 

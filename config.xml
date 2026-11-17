@@ -68,6 +68,7 @@
         <edit-config parent="/manifest/application" target="android:usesCleartextTraffic" mode="set" overwrite="true">
             <application android:usesCleartextTraffic="false" />
         </edit-config>
+        <plugin name="cordova-plugin-root-detection" spec="plugins/cordova-plugin-root-detection" />
         <config-file parent="// Top-level build file" target="build.gradle">
             
             allprojects {
