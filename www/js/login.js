@@ -557,6 +557,11 @@
       if (normalizedRole === 'admin' && window.Settings) window.Settings.onShow();
       if (window.App.refreshStockAlert) window.App.refreshStockAlert(true);
     }, 300);
+
+    // Inicia temporizador de inatividade para timeout de sessão
+    if (window.Auth && typeof window.Auth.startSessionTimeout === 'function') {
+      window.Auth.startSessionTimeout();
+    }
   }
 
   function showPinChangeModal(user, onSuccess) {

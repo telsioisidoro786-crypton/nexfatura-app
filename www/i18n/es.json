@@ -19,6 +19,7 @@
   "auth.pin_length": "El PIN debe tener entre 4 y 6 dígitos.",
   "auth.pin_incorrect": "PIN incorrecto. Quedan {0} intentos.",
   "auth.locked": "Bloqueado por intentos excesivos. Intente en {0} min.",
+  "session.timeout": "Sesión bloqueada por inactividad.",
   "auth.user_unavailable": "Usuario no disponible.",
   "auth.error_verify": "Error al verificar credenciales.",
   "auth.welcome": "¡Bienvenido, {0}!",

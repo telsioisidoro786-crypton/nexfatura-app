@@ -28,6 +28,18 @@
   var lockUser = null;
 
   // -----------------------------------------------------------------------
+  // Timeout de sessão por inatividade (Sprint 3 — proteção)
+  // -----------------------------------------------------------------------
+  /** Tempo padrão de inatividade antes do bloqueio automático (15 min) */
+  var DEFAULT_SESSION_TIMEOUT_MIN = 15;
+  /** Intervalo de verificação do timer (1 min) */
+  var SESSION_CHECK_INTERVAL_MS = 60 * 1000;
+  var sessionTimeoutMs = DEFAULT_SESSION_TIMEOUT_MIN * 60 * 1000; // 0 = desligado
+  var sessionTimer = null;
+  var lastActivity = Date.now();
+  var sessionTimeoutActive = false;
+
+  // -----------------------------------------------------------------------
   // Estado e Helpers
   // -----------------------------------------------------------------------
   function getUser() {
@@ -125,6 +137,8 @@
       console.error('Auth.init: erro inesperado:', err);
       showInitError('Erro de inicialização da autenticação: ' + err.message);
     }
+    // Liga detecção de inatividade para timeout de sessão
+    bindActivityListeners();
     // Retornar promise resolvida para consistência com outros módulos
     return Promise.resolve();
   };
@@ -452,8 +466,76 @@
     els.pinInput.value = '';
     Auth.hideLock();
     window.App.toast('Sessão desbloqueada', 'success');
+    // Reinicia temporizador de inatividade
+    resetSessionTimer();
+    startSessionTimeout();
     // Atualiza badge de estoque
     if (window.App.refreshStockAlert) window.App.refreshStockAlert(false);
+  }
+
+  // -----------------------------------------------------------------------
+  // Timeout de sessão por inatividade
+  // -----------------------------------------------------------------------
+  /** Reseta o temporizador de inatividade. Chamado em qualquer ação do usuário. */
+  function resetSessionTimer() {
+    lastActivity = Date.now();
+  }
+
+  /** Para o temporizador de inatividade (logout ou app em background). */
+  function stopSessionTimeout() {
+    if (sessionTimer) {
+      clearInterval(sessionTimer);
+      sessionTimer = null;
+    }
+    sessionTimeoutActive = false;
+  }
+
+  /** Inicia o temporizador de inatividade (após login bem-sucedido). */
+  function startSessionTimeout() {
+    stopSessionTimeout();
+    if (sessionTimeoutMs <= 0) return; // desligado
+    sessionTimeoutActive = true;
+    sessionTimer = setInterval(function () {
+      if (!isLogged()) {
+        stopSessionTimeout();
+        return;
+      }
+      if (lockScreenShown) return; // já bloqueado
+      var agora = Date.now();
+      if (agora - lastActivity >= sessionTimeoutMs) {
+        stopSessionTimeout();
+        lockScreenShown = true; // evita reentrada
+        Auth.showLock();
+        window.App.toast(
+          window.App.t
+            ? window.App.t('session.timeout', 'Sessão bloqueada por inatividade.')
+            : 'Sessão bloqueada por inatividade.',
+          'warning'
+        );
+      }
+    }, SESSION_CHECK_INTERVAL_MS);
+  }
+
+  /** Liga os listeners de atividade do usuário (idempotente). */
+  function bindActivityListeners() {
+    var events = ['mousemove', 'keydown', 'click', 'touchstart', 'scroll'];
+    events.forEach(function (ev) {
+      document.addEventListener(
+        ev,
+        function () {
+          resetSessionTimer();
+        },
+        true
+      );
+    });
+    // Visibilidade da aba: pausa o timer quando o app vai para background
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) {
+        stopSessionTimeout();
+      } else if (isLogged()) {
+        startSessionTimeout();
+      }
+    });
   }
 
   // -----------------------------------------------------------------------
@@ -466,6 +548,7 @@
   // Logout Completo (Troca de Usuário)
   // -----------------------------------------------------------------------
   Auth.logout = function () {
+    stopSessionTimeout(); // para o temporizador de inatividade
     window.App.state.currentUser = null;
     localStorage.removeItem('nexfatura_last_role');
     localStorage.removeItem('nexfatura_last_user');
@@ -903,6 +986,8 @@
   Auth.normalizeRole = normalizeRole;
   Auth.ACCESS_BY_ROLE = ACCESS_BY_ROLE;
   Auth.getCurrentRole = getCurrentRole;
+  Auth.startSessionTimeout = startSessionTimeout;
+  Auth.stopSessionTimeout = stopSessionTimeout;
 
   window.Auth = Auth;
 })(window);
