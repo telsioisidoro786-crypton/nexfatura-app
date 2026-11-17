@@ -110,32 +110,55 @@
   }
 
   // -----------------------------------------------------------------------
-  // 2. Verificação de integridade do bundle
+  // 2. Verificação de integridade do bundle (hash em arquivo separado)
   // -----------------------------------------------------------------------
   async function verificarIntegridade() {
-    if (!_config.verificarIntegridade || !_config.hashBundle) return true;
+    if (!_config.verificarIntegridade) return true;
 
     try {
-      // Lê o próprio bundle via fetch e compara hash
-      var resposta = await fetch(root.location.origin + root.location.pathname.replace(/[^/]*$/, '') + 'dist/app.bundle.js', { cache: 'no-store' });
-      if (!resposta.ok) {
-        // fallback: se não conseguir ler (ex. file://), verifica via código já carregado
+      // Lê o hash esperado do arquivo separado (não está dentro do bundle)
+      var hashResposta = await fetch(root.location.origin + root.location.pathname.replace(/[^/]*$/, '') + 'dist/app.bundle.hash', { cache: 'no-store' });
+      if (!hashResposta.ok) {
+        // Se não há arquivo de hash, não podemos verificar. Em produção, isso é suspeito.
+        if (_config.modoProducao) {
+          registrarViolacao('integridade', 'Arquivo de hash do bundle não encontrado');
+          bloquearApp('Arquivo de integridade do bundle não encontrado.');
+          return false;
+        }
         return true;
       }
-      var dados = await resposta.arrayBuffer();
+      var hashEsperado = (await hashResposta.text()).trim();
+
+      // Lê o próprio bundle via fetch e calcula o hash
+      var bundleResposta = await fetch(root.location.origin + root.location.pathname.replace(/[^/]*$/, '') + 'dist/app.bundle.js', { cache: 'no-store' });
+      if (!bundleResposta.ok) {
+        if (_config.modoProducao) {
+          registrarViolacao('integridade', 'Não foi possível ler o bundle para verificação');
+          bloquearApp('Não foi possível verificar integridade do bundle.');
+          return false;
+        }
+        return true;
+      }
+      var dados = await bundleResposta.arrayBuffer();
       var hashBuffer = await crypto.subtle.digest('SHA-256', dados);
       var hashArray = Array.from(new Uint8Array(hashBuffer));
-      var hashHex = hashArray.map(function (b) {
+      var hashCalculado = hashArray.map(function (b) {
         return b.toString(16).padStart(2, '0');
       }).join('');
 
-      if (hashHex !== _config.hashBundle) {
+      if (hashCalculado !== hashEsperado) {
         registrarViolacao('integridade', 'hash do bundle alterado (possível modificação do código)');
+        bloquearApp('Integridade do código comprometida. A aplicação será encerrada.');
         return false;
       }
     } catch (e) {
-      // Em file:// o fetch pode falhar; não bloqueia por isso sozinho
-      logSeguro('Não foi possível verificar integridade via rede: ' + (e && e.message));
+      // Em file:// o fetch pode falhar
+      if (_config.modoProducao) {
+        logSeguro('Não foi possível verificar integridade: ' + (e && e.message));
+        // Não bloqueia por erro de rede em file://, apenas registra
+      } else {
+        logSeguro('Não foi possível verificar integridade via rede: ' + (e && e.message));
+      }
     }
     return true;
   }
