@@ -10,6 +10,7 @@ import resolve from '@rollup/plugin-node-resolve';
 import commonjs from '@rollup/plugin-commonjs';
 import replace from '@rollup/plugin-replace';
 import css from 'rollup-plugin-css-only';
+import obfuscateStrings from './scripts/obfuscate-plugin.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -84,6 +85,9 @@ export default {
       module: true,
       toplevel: true,
     }),
+
+    // Ofuscação de strings literais (após minificação, só em produção)
+    !isDev && obfuscateStrings({ threshold: 10 }),
   ].filter(Boolean),
   // Tree-shaking padrão (OfflineMap carregado separadamente via script tag)
   treeshake: {
