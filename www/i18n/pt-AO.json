@@ -20,6 +20,7 @@
   "auth.pin_incorrect": "PIN incorreto. Restam {0} tentativas.",
   "auth.locked": "Bloqueado por tentativas excessivas. Tente dentro de {0} min.",
   "session.timeout": "Sessão bloqueada por inatividade.",
+  "session.timeout_absolute": "Sessão expirada por tempo máximo. Faça login novamente.",
   "auth.user_unavailable": "Utilizador indisponível.",
   "auth.error_verify": "Erro ao verificar credenciais.",
   "auth.welcome": "Bem-vindo, {0}!",

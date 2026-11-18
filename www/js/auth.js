@@ -40,6 +40,20 @@
   var sessionTimeoutActive = false;
 
   // -----------------------------------------------------------------------
+  // Timeout absoluto de sessão (Sprint 4 — proteção)
+  // Força reautenticação após tempo máximo desde o login, independentemente
+  // de atividade. Independente do timeout de inatividade.
+  // -----------------------------------------------------------------------
+  /** Tempo máximo absoluto de sessão antes de forçar novo login (8 horas) */
+  var DEFAULT_SESSION_ABSOLUTE_TIMEOUT_HOURS = 8;
+  /** Intervalo de verificação do timer absoluto (5 min) */
+  var SESSION_ABSOLUTE_CHECK_INTERVAL_MS = 5 * 60 * 1000;
+  var sessionAbsoluteTimeoutMs = DEFAULT_SESSION_ABSOLUTE_TIMEOUT_HOURS * 60 * 60 * 1000; // 0 = desligado
+  var sessionAbsoluteTimer = null;
+  var sessionStartTime = null; // timestamp do login mais recente
+  var sessionAbsoluteTimeoutActive = false;
+
+  // -----------------------------------------------------------------------
   // Estado e Helpers
   // -----------------------------------------------------------------------
   function getUser() {
@@ -514,6 +528,8 @@
         );
       }
     }, SESSION_CHECK_INTERVAL_MS);
+    // Inicia também o timeout absoluto
+    startAbsoluteSessionTimeout();
   }
 
   /** Liga os listeners de atividade do usuário (idempotente). */
@@ -538,6 +554,42 @@
     });
   }
 
+  /** Para o temporizador absoluto de sessão. */
+  function stopAbsoluteSessionTimeout() {
+    if (sessionAbsoluteTimer) {
+      clearInterval(sessionAbsoluteTimer);
+      sessionAbsoluteTimer = null;
+    }
+    sessionAbsoluteTimeoutActive = false;
+  }
+
+  /** Inicia o temporizador absoluto de sessão (após login bem-sucedido). */
+  function startAbsoluteSessionTimeout() {
+    stopAbsoluteSessionTimeout();
+    if (sessionAbsoluteTimeoutMs <= 0) return; // desligado
+    sessionAbsoluteTimeoutActive = true;
+    sessionStartTime = Date.now();
+    sessionAbsoluteTimer = setInterval(function () {
+      if (!isLogged()) {
+        stopAbsoluteSessionTimeout();
+        return;
+      }
+      if (lockScreenShown) return; // já bloqueado
+      var agora = Date.now();
+      if (agora - sessionStartTime >= sessionAbsoluteTimeoutMs) {
+        stopAbsoluteSessionTimeout();
+        lockScreenShown = true; // evita reentrada
+        Auth.showLock();
+        window.App.toast(
+          window.App.t
+            ? window.App.t('session.timeout_absolute', 'Sessão expirada por tempo máximo. Faça login novamente.')
+            : 'Sessão expirada por tempo máximo. Faça login novamente.',
+          'warning'
+        );
+      }
+    }, SESSION_ABSOLUTE_CHECK_INTERVAL_MS);
+  }
+
   // -----------------------------------------------------------------------
   // Bloquear Sessão (Logout temporário)
   // -----------------------------------------------------------------------
@@ -549,6 +601,7 @@
   // -----------------------------------------------------------------------
   Auth.logout = function () {
     stopSessionTimeout(); // para o temporizador de inatividade
+    stopAbsoluteSessionTimeout(); // para o temporizador absoluto
     window.App.state.currentUser = null;
     localStorage.removeItem('nexfatura_last_role');
     localStorage.removeItem('nexfatura_last_user');
