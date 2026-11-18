@@ -142,6 +142,18 @@
     return await signJwt({ alg: JWT_ALG, typ: 'JWT' }, payload);
   }
 
+  /** Verifica se o token JWT da sessão é válido. Chamado em cada navegação. */
+  async function verifySessionToken() {
+    try {
+      var token = localStorage.getItem(JWT_TOKEN_KEY);
+      if (!token) return false;
+      var payload = await verifyJwt(token);
+      return !!payload;
+    } catch (e) {
+      return false;
+    }
+  }
+
   // -----------------------------------------------------------------------
   // Estado e Helpers
   // -----------------------------------------------------------------------
@@ -1130,6 +1142,7 @@
   Auth.getCurrentRole = getCurrentRole;
   Auth.startSessionTimeout = startSessionTimeout;
   Auth.stopSessionTimeout = stopSessionTimeout;
+  Auth.verifySessionToken = verifySessionToken;
 
   window.Auth = Auth;
 })(window);

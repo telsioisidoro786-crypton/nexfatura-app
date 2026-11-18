@@ -24,7 +24,7 @@
         <hook src="hooks/fix-gradle-memory.js" type="after_prepare" />
         <hook src="hooks/bundle-before-build.js" type="before_build" />
         <preference name="AllowInlineMediaPlayback" value="true" />
-        <preference name="AndroidInsecureFileAccessEnabled" value="true" />
+        <preference name="AndroidInsecureFileAccessEnabled" value="false" />
         <preference name="AndroidXEnabled" value="true" />
         <preference name="GradlePluginKotlinEnabled" value="true" />
         <preference name="android-compileSdkVersion" value="36" />

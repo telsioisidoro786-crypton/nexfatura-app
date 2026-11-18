@@ -123,9 +123,9 @@ if (typeof window !== 'undefined') {
   // Inicializa proteção da aplicação (após o boot, quando Cordova está disponível)
   if (window.AppProtection) {
     window.AppProtection.init({
-      hashBundle: null, // desabilitado: hash auto-referencial não é viável
+      hashBundle: null, // desabilitado: usa arquivo separado app.bundle.hash
       modoProducao: true,
-      verificarIntegridade: false,
+      verificarIntegridade: true, // verifica hash do bundle contra arquivo separado
       antiInspecao: true,
       antiDebug: true,
       telaSegura: true,

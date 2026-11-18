@@ -1128,6 +1128,18 @@ function initTabSubmenu() {
 App.navigate = function (viewName) {
   if (App.views.indexOf(viewName) === -1) viewName = 'pdv';
 
+  // Verificar token de sessão JWT antes de permitir navegação
+  if (window.Auth && typeof window.Auth.verifySessionToken === 'function') {
+    var tokenValido = window.Auth.verifySessionToken();
+    if (!tokenValido) {
+      console.warn('[App] Sessão JWT inválida ou expirada. Redirecionando para login.');
+      if (window.Login && typeof window.Login.showLoginScreen === 'function') {
+        window.Login.showLoginScreen();
+      }
+      return;
+    }
+  }
+
   if (window.Auth && typeof window.Auth.canAccess === 'function') {
     if (!window.Auth.canAccess(viewName)) {
       console.warn(

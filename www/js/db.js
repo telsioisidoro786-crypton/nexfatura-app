@@ -144,6 +144,7 @@
     purchases: ['supplierName'],
     proformaDocs: ['customerName'],
     settings: ['companyName', 'companyNIF', 'companyAddress', 'companyPhone'],
+    auditLog: ['details'],
   };
 
   function isCryptoReady() {
