@@ -23,6 +23,12 @@ import './privacy.js';
 // 1e. Backup e sincronização com servidor remoto (opcional)
 import './cloud-sync.js';
 
+// 1f. Câmbio (Frankfurter API) — taxas de moeda com cache offline
+import './fx.js';
+
+// 1g. Geocoding híbrido (offline cache + online Nominatim)
+import './geocoding.js';
+
 // 2. Security (usado por login, auth, settings)
 import './security.js';
 

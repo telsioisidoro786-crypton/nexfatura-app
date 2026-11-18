@@ -117,6 +117,14 @@
     privacyConsent: '++id, userId, purpose, granted, grantedAt, withdrawnAt, policyVersion',
   });
 
+  // v1.17 — Câmbio (Frankfurter) + Geocoding híbrido (offline/online)
+  // fxRates: cache de taxas de câmbio (moeda base → alvo, taxa, data da cotação)
+  // geocodeCache: cache de resultados de geocoding (chave → lat/lon/endereço)
+  db.version(14).stores({
+    fxRates: '++id, &pair, base, target, rate, fetchedAt',
+    geocodeCache: '++id, &key, lat, lon, displayName, fetchedAt',
+  });
+
   // v1.14 — Blindagem de escrita (db-guard.js): hooks creating/updating em
   // TODAS as tabelas recusam proto-chaves (__proto__/constructor/prototype),
   // NaN/Infinity e strings acima do teto (64 KB; settings/printers 3 MB para
