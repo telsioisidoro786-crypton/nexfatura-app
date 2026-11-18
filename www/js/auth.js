@@ -54,6 +54,95 @@
   var sessionAbsoluteTimeoutActive = false;
 
   // -----------------------------------------------------------------------
+  // JWT Session Token (Sprint 4 — proteção)
+  // Emite e valida um token JWT assinado com HMAC-SHA256 para sessão ativa.
+  // O token é armazenado em localStorage e verificado em cada navegação.
+  // Chave secreta é gerada uma vez e persistida em localStorage.
+  // -----------------------------------------------------------------------
+  var JWT_SECRET_KEY = 'nexfatura_jwt_secret'; // chave armazenada em localStorage
+  var JWT_ALG = 'HS256';
+  var JWT_ISSUER = 'nexfatura';
+  var JWT_TOKEN_KEY = 'nexfatura_session_token';
+
+  function b64urlEncode(buf) {
+    return btoa(String.fromCharCode.apply(null, new Uint8Array(buf)))
+      .replace(/\+/g, '-')
+      .replace(/\//g, '_')
+      .replace(/=+$/, '');
+  }
+
+  function b64urlDecode(str) {
+    str = str.replace(/-/g, '+').replace(/_/g, '/');
+    while (str.length % 4) str += '=';
+    return decodeURIComponent(
+      Array.prototype.map.call(atob(str), function (c) {
+        return '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2);
+      }).join('')
+    );
+  }
+
+  async function deriveJwtSecret() {
+    var stored = localStorage.getItem(JWT_SECRET_KEY);
+    if (stored) return stored;
+    var secret = b64urlEncode(crypto.getRandomValues(new Uint8Array(32)));
+    try { localStorage.setItem(JWT_SECRET_KEY, secret); } catch (_) {}
+    return secret;
+  }
+
+  async function signJwt(headerObj, payloadObj) {
+    var header = b64urlEncode(new TextEncoder().encode(JSON.stringify(headerObj)));
+    var payload = b64urlEncode(new TextEncoder().encode(JSON.stringify(payloadObj)));
+    var signingInput = header + '.' + payload;
+
+    var secret = await deriveJwtSecret();
+    var key = await crypto.subtle.importKey(
+      'raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' },
+      false, ['sign']
+    );
+    var sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(signingInput));
+    return signingInput + '.' + b64urlEncode(new Uint8Array(sig));
+  }
+
+  async function verifyJwt(token) {
+    var parts = token.split('.');
+    if (parts.length !== 3) return null;
+    try {
+      var header = JSON.parse(b64urlDecode(parts[0]));
+      var payload = JSON.parse(b64urlDecode(parts[1]));
+      if (header.alg !== JWT_ALG) return null;
+      if (payload.iss !== JWT_ISSUER) return null;
+      if (payload.exp && payload.exp * 1000 < Date.now()) return null; // expirado
+
+      var key = await crypto.subtle.importKey(
+        'raw', new TextEncoder().encode(await deriveJwtSecret()),
+        { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']
+      );
+      var valid = await crypto.subtle.verify(
+        'HMAC', key,
+        new Uint8Array(atob(parts[2].replace(/-/g, '+').replace(/_/g, '/')).split('').map(function(c){return c.charCodeAt(0);})),
+        new TextEncoder().encode(parts[0] + '.' + parts[1])
+      );
+      return valid ? payload : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  async function createSessionToken(user) {
+    var now = Math.floor(Date.now() / 1000);
+    var payload = {
+      iss: JWT_ISSUER,
+      sub: user.id,
+      username: user.username,
+      role: user.role,
+      branchId: user.branchId || null,
+      iat: now,
+      exp: now + sessionAbsoluteTimeoutMs / 1000,
+    };
+    return await signJwt({ alg: JWT_ALG, typ: 'JWT' }, payload);
+  }
+
+  // -----------------------------------------------------------------------
   // Estado e Helpers
   // -----------------------------------------------------------------------
   function getUser() {

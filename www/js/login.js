@@ -562,6 +562,17 @@
     if (window.Auth && typeof window.Auth.startSessionTimeout === 'function') {
       window.Auth.startSessionTimeout();
     }
+
+    // Gera e armazena JWT de sessão
+    if (window.Auth && typeof window.Auth.createSessionToken === 'function') {
+      window.Auth.createSessionToken(window.App.state.currentUser).then(function (token) {
+        try {
+          localStorage.setItem(JWT_TOKEN_KEY, token);
+        } catch (_) {}
+      }).catch(function () {
+        // falha silenciosa na criação do token
+      });
+    }
   }
 
   function showPinChangeModal(user, onSuccess) {
