@@ -1,18 +1,22 @@
 {
-  "version": "1.14.0",
-  "versionCode": 11400,
-  "releaseDate": "2026-11-16",
-  "downloadUrl": "https://telsioisidoro786-crypton.github.io/nexfatura-updates/apks/nexfatura-1.14.0.apk",
-  "sha256": "75a15f0da6bc5ca5b6aa7432b14e64c8820689ba05f5d06f989466a4281cd05d",
-  "fileSize": "5.45 MB",
+  "version": "1.16.0",
+  "versionCode": 11600,
+  "releaseDate": "2026-11-18",
+  "downloadUrl": "https://telsioisidoro786-crypton.github.io/nexfatura-updates/apks/nexfatura-1.16.0.apk",
+  "sha256": "6b78ac3ac21c47a3c0a8c9c9c7e2bb134d9a75e4b293e4c1fa5105c3f607e42d",
+  "fileSize": "5.50 MB",
   "changelog": [
-    "NOVO: Fatura pro-forma — criar, editar, listar e converter orçamentos em venda (FT) (v1.14)",
-    "NOVO: Notificações locais e geofencing para entregas (v1.15)",
-    "SEGURANÇA: criptografia de dados em repouso (AES-GCM-256 + PIN) em clientes, fornecedores, vendas, compras, proformas e definições",
-    "SEGURANÇA: auditoria de acesso — registo de quem acedeu a que tela/documento, quando e que ação",
-    "SEGURANÇA: backup automático encriptado opcional (AES-GCM + PIN)",
-    "SEGURANÇA: blindagem de PIN (PBKDF2 + lockout após 5 falhas, 15 min) com sincronização localStorage + IndexedDB",
-    "Melhorias de estabilidade e correções internas"
+    "SEGURANÇA: verificação de integridade do bundle ativada (hash separado em app.bundle.hash)",
+    "SEGURANÇA: validação real da assinatura do APK (compara SHA-256 do certificado com valor esperado)",
+    "SEGURANÇA: AndroidInsecureFileAccessEnabled definido como false",
+    "SEGURANÇA: keystore de release regenerado com senha forte",
+    "SEGURANÇA: auditLog.details criptografado em repouso (AES-GCM-256)",
+    "SEGURANÇA: token JWT de sessão verificado em cada navegação (App.navigate)",
+    "SEGURANÇA: timeout de sessão absoluto (8h) e inatividade (15 min)",
+    "SEGURANÇA: rate limiting de login (lockout após 5 falhas, 15 min)",
+    "CORREÇÃO: android:debuggable removido do AndroidManifest.xml (lint release)",
+    "CORREÇÃO: senhas do build.json e release-signing.properties atualizadas",
+    "Versão 1.16.0 — blindagem de segurança completa para PDV offline"
   ],
-  "signature": "gU9iSXmCFafRxzcJuz47evLKeUWSMjQSttmWXspzl1Ns9U7tMfHx9QPOEYkMq56C1KpKw1NVozPz8rQ0HNKiAA=="
+  "signature": "Qcn2NW9ataL0Vo0pRR1jDITjpPw/FyVA3hDpI1WPdONoJBb+/Y4qAsHnX0uwruGcNkdGQO5GSl/eIAyFcDdoCQ=="
 }
