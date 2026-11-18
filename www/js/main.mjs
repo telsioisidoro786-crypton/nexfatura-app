@@ -95,6 +95,12 @@ import './purchases.js';
 // 14. Notificações locais (Cordova plugin + Web API fallback)
 import './notifications.js';
 
+// 14b. Impressora térmica ESC/POS via Bluetooth (plugin Cordova dedicado)
+import './printer-escpos.js';
+
+// 14c. Leitor de código de barras via Google ML Kit (plugin Cordova)
+import './scanner-mlkit.js';
+
 // 15. Deliveries (depende de App, db, OfflineMap, Customers, PdvCore, Notifications)
 import './deliveries.js';
 
