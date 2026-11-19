@@ -1,10 +1,10 @@
 {
   "version": "1.16.0",
   "versionCode": 11600,
-  "releaseDate": "2026-11-18",
+  "releaseDate": "2026-11-19",
   "downloadUrl": "https://telsioisidoro786-crypton.github.io/nexfatura-updates/apks/nexfatura-1.16.0.apk",
-  "sha256": "6b78ac3ac21c47a3c0a8c9c9c7e2bb134d9a75e4b293e4c1fa5105c3f607e42d",
-  "fileSize": "5.50 MB",
+  "sha256": "f9ba51a1edeb5baa3cb3f555c7291a464e4bfa92a1a5587e9ca670096a3ee9d4",
+  "fileSize": "15.60 MB",
   "changelog": [
     "SEGURANÇA: verificação de integridade do bundle ativada (hash separado em app.bundle.hash)",
     "SEGURANÇA: validação real da assinatura do APK (compara SHA-256 do certificado com valor esperado)",
@@ -14,9 +14,13 @@
     "SEGURANÇA: token JWT de sessão verificado em cada navegação (App.navigate)",
     "SEGURANÇA: timeout de sessão absoluto (8h) e inatividade (15 min)",
     "SEGURANÇA: rate limiting de login (lockout após 5 falhas, 15 min)",
+    "NOVO: Câmbio de moeda via Frankfurter API (AOA → USD, EUR) com cache offline",
+    "NOVO: Geocoding híbrido (online via Nominatim + cache offline em IndexedDB)",
+    "NOVO: Impressora térmica ESC/POS via Bluetooth (plugin Cordova dedicado)",
+    "NOVO: Leitor de código de barras via Google ML Kit (mais rápido e preciso)",
     "CORREÇÃO: android:debuggable removido do AndroidManifest.xml (lint release)",
     "CORREÇÃO: senhas do build.json e release-signing.properties atualizadas",
-    "Versão 1.16.0 — blindagem de segurança completa para PDV offline"
+    "Versão 1.16.0 — blindagem de segurança completa + novos recursos de hardware"
   ],
-  "signature": "Qcn2NW9ataL0Vo0pRR1jDITjpPw/FyVA3hDpI1WPdONoJBb+/Y4qAsHnX0uwruGcNkdGQO5GSl/eIAyFcDdoCQ=="
+  "signature": "z/TZESND7mlCOpHTckPljkeXkqTWIPeyp1nTQGfx+bpCDrLYDvGrCHylkCfs2KZUGWjkJAmmMTDaZNx+XpqjCw=="
 }
