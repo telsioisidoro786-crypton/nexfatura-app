@@ -1,0 +1,28 @@
+// build-extras.gradle — Configurações de release para Cordova Android
+// Este arquivo é incluído automaticamente pelo Gradle quando existe.
+
+// 1. Verificação de assinatura do APK (release) com keystore forte
+android {
+    signingConfigs {
+        release {
+            storeFile file("../nexfatura-release.keystore")
+            storePassword "N3xf4tur4S3cur3K3y!"
+            keyAlias "nexfatura"
+            keyPassword "N3xf4tur4S3cur3K3y!"
+        }
+    }
+    buildTypes {
+        release {
+            signingConfig signingConfigs.release
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+}
+
+// 2. Forçar versão estável do androidx.core:core para evitar erro no jcenter (1.6.+ não resolvível)
+android {
+    configurations.all {
+        resolutionStrategy.force 'androidx.core:core:1.12.0'
+    }
+}
