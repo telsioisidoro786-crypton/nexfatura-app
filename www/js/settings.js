@@ -91,6 +91,7 @@
     els.chooseStep = document.getElementById('printer-add-choose-step');
     els.chooseBluetoothBtn = document.getElementById('printer-add-choose-bluetooth');
     els.chooseUsbBtn = document.getElementById('printer-add-choose-usb');
+    els.chooseEscposBtn = document.getElementById('printer-add-choose-escpos');
     els.scanningStep = document.getElementById('printer-add-scanning-step');
     els.devicesStep = document.getElementById('printer-add-devices-step');
     els.devicesList = document.getElementById('printer-add-devices-list');
@@ -121,6 +122,10 @@
     if (els.chooseUsbBtn)
       els.chooseUsbBtn.addEventListener('click', function () {
         startScan('usb');
+      });
+    if (els.chooseEscposBtn)
+      els.chooseEscposBtn.addEventListener('click', function () {
+        startScan('escpos');
       });
     if (els.nameConfirmBtn) els.nameConfirmBtn.addEventListener('click', confirmAddPrinter);
 
@@ -816,7 +821,19 @@
 
   function startScan(type) {
     showStep('scanning');
-    var scanFn = type === 'bluetooth' ? window.Printer.scanBluetooth : window.Printer.scanUsb;
+    // v1.16.1 — impressoras térmicas ESC/POS são descobertas via plugin
+    // BTPrinter (conexão por nome), não pelo socket SPP genérico.
+    var scanFn;
+    if (type === 'escpos') {
+      if (!window.EscposPrinter || !window.EscposPrinter.isAvailable()) {
+        App.toast('Plugin de impressora térmica não disponível neste dispositivo.', 'error');
+        showStep('choose');
+        return;
+      }
+      scanFn = window.EscposPrinter.list;
+    } else {
+      scanFn = type === 'bluetooth' ? window.Printer.scanBluetooth : window.Printer.scanUsb;
+    }
     scanFn()
       .then(function (devices) {
         if (!devices || devices.length === 0) {
@@ -864,6 +881,7 @@
         name: name,
         type: pendingDevice.type,
         identifier: pendingDevice.identifier,
+        transport: pendingDevice.transport || null,
         isDefault: allPrinters.length === 0, // primeira impressora torna-se padrão automaticamente
         addedAt: new Date().toISOString(),
       })

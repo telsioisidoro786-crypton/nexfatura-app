@@ -93,6 +93,91 @@
   }
 
   // -----------------------------------------------------------------------
+  // v1.16.1 — Reimpressão de documento fiscal
+  // -----------------------------------------------------------------------
+  /** Constrói o texto ESC/POS/termico de um documento fiscal imutável. */
+  function buildFiscalDocText(doc, settings) {
+    settings = settings || {};
+    var cols =
+      window.Printer && window.Printer.columnsForPaperWidth
+        ? window.Printer.columnsForPaperWidth(settings.paperWidth)
+        : 32;
+    var rule = new Array(cols + 1).join('=');
+    var center = function (s) {
+      s = String(s || '');
+      if (s.length >= cols) return s;
+      var pad = Math.floor((cols - s.length) / 2);
+      return new Array(pad + 1).join(' ') + s;
+    };
+    var linhas = [rule, center(settings.companyName || 'NexFatura')];
+    if (settings.companyNIF) linhas.push(center('NIF: ' + settings.companyNIF));
+    linhas.push(rule, center(doc.type + ' ' + (doc.docNo || '')), center('DOCUMENTO FISCAL'));
+    if (doc.customer) {
+      if (doc.customer.taxId) linhas.push('Contribuinte: ' + doc.customer.taxId);
+      if (doc.customer.name) linhas.push('Nome: ' + doc.customer.name);
+    }
+    linhas.push('Data: ' + (doc.issuedAt || ''));
+    linhas.push(new Array(cols + 1).join('-'));
+    (doc.lines || []).forEach(function (l) {
+      linhas.push(String(l.description || ''));
+      linhas.push(
+        '  ' +
+          (l.qtyMilli / 1000 || 0) +
+          ' x ' +
+          (l.unitPriceCents / 100 || 0).toFixed(2) +
+          ' = ' +
+          (l.grossCents / 100 || 0).toFixed(2)
+      );
+    });
+    linhas.push(new Array(cols + 1).join('-'));
+    linhas.push('Net: ' + ((doc.netCents || 0) / 100).toFixed(2));
+    linhas.push('IVA: ' + ((doc.taxCents || 0) / 100).toFixed(2));
+    linhas.push('TOTAL: ' + ((doc.grossCents || 0) / 100).toFixed(2));
+    linhas.push(rule);
+    if (doc.hash) linhas.push('Hash AGT: ' + String(doc.hash).slice(0, 16));
+    linhas.push(doc.sigState === 'signed' ? 'Assinado digitalmente' : 'Por assinar');
+    linhas.push(rule);
+    return linhas.join('\n');
+  }
+
+  /** Imprime um documento fiscal pela impressora configurada (via PrintQueue). */
+  function printFiscalDoc(doc) {
+    Promise.all([
+      window.getSettings ? window.getSettings() : Promise.resolve({}),
+      window.db && window.db.printers && window.db.settings
+        ? window.db.settings
+            .get(1)
+            .then(function (s) {
+              if (!s || !s.defaultPrinterId) return null;
+              return window.db.printers.get(s.defaultPrinterId);
+            })
+            .catch(function () {
+              return null;
+            })
+        : Promise.resolve(null),
+    ])
+      .then(function (r) {
+        var settings = r[0];
+        var printer = r[1];
+        var texto = buildFiscalDocText(doc, settings);
+        return window.Printer.print(printer, texto, {
+          logoDataUrl: settings.companyLogo,
+          paperWidth: settings.paperWidth,
+        });
+      })
+      .then(function () {
+        toast(t('fiscal.print.ok', 'Documento enviado para impressão.'), 'success');
+      })
+      .catch(function (err) {
+        var detalhe =
+          window.Printer && window.Printer.describeError
+            ? window.Printer.describeError(err)
+            : String((err && err.message) || err);
+        toast(detalhe, 'error');
+      });
+  }
+
+  // -----------------------------------------------------------------------
   // Init (cache + binds) — só corre uma vez, no boot
   // -----------------------------------------------------------------------
   function init() {
@@ -436,6 +521,9 @@
       '<button type="button" class="btn btn-ghost" id="fiscal-copy-hash-btn">' +
       esc(t('fiscal.copy.hash', 'Copiar hash')) +
       '</button>' +
+      '<button type="button" class="btn btn-outline" id="fiscal-print-doc-btn">' +
+      esc(t('fiscal.print.doc', 'Imprimir documento')) +
+      '</button>' +
       '</div>' +
       '<h3 class="fiscal-lines-title">' +
       esc(t('fiscal.doc.lines', 'Linhas')) +
@@ -459,6 +547,14 @@
       '</tr></thead><tbody>' +
       (lines || '<tr><td colspan="5">—</td></tr>') +
       '</tbody></table>';
+
+    // v1.16.1 — reimpressão do documento fiscal diretamente do detalhe.
+    var printBtn = els.modalBody.querySelector('#fiscal-print-doc-btn');
+    if (printBtn) {
+      printBtn.addEventListener('click', function () {
+        printFiscalDoc(doc);
+      });
+    }
 
     var copyBtn = els.modalBody.querySelector('#fiscal-copy-hash-btn');
     if (copyBtn) {
@@ -619,6 +715,7 @@
     // helpers expostos p/ testes de cobertura
     _fmtDateTime: fmtDateTime,
     _sigBadgeKey: sigBadgeKey,
+    _buildFiscalDocText: buildFiscalDocText,
     _state: state,
   };
   root.FiscalUI = api;

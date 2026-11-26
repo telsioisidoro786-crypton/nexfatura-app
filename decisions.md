@@ -30,6 +30,25 @@
 
 ---
 
+## 2026-11-26 Decisão: Impressora térmica funcional + recibo fiscal (v1.17.0)
+
+**Contexto:** A impressora não conectava/imprimia na v1.16.1. Causas: `printer.js` chamava `discoverUnpairedDevices` (método inexistente — o correto é `discoverUnpaired`), e `printer-escpos.js` chamava `printText`/`printQRCode`/`printBarcode` com assinaturas inventadas (o plugin real expõe `print(success, error, str)`, `printPOSCommand(success, error, hex)` e `connect(success, error, name)`). Além disso, os documentos fiscais AGT nunca eram impressos.
+
+**Alternativas consideradas:**
+1. Só corrigir `printer.js` — deixaria a impressora ESC/POS dedicada quebrada e sem QR fiscal.
+2. Reescrever `printer-escpos.js` para a API real + integrar recibo fiscal no PDV e na UI fiscal — escolhida.
+3. Trocar de plugin de impressora — descartada (plugin TruewindIT já instalado e funcional).
+
+**Decisão:** `printer.js` usa `discoverUnpaired`. `printer-escpos.js` reescrito com a API real do `BTPrinter`, com geração de QR (GS ( k) e CODE128 (GS k) em hex via `printPOSCommand`. `Printer.print` delega impressoras `transport === 'escpos-bluetooth'` ao `EscposPrinter`. O recibo do PDV passa a incluir n.º do documento fiscal, NIF, IVA e hash AGT (aguardando a emissão assíncrona da FT); a UI «Documentos Fiscais» ganha botão «Imprimir documento». Plugin declarado no `config.xml`. `productVersion` do SAF-T sincronizado com a versão do app.
+
+**Consequências:**
+- ✅ Impressora térmica conecta e imprime; descoberta encontra impressoras novas (não apenas emparelhadas).
+- ✅ Recibo impresso é também um documento fiscal identificável.
+- ⚠️ A impressão é leitura — não altera `fiscalDocs` (imutável). `printedAt` não é gravado.
+- ⚠️ QR fiscal gerado como comando ESC/POS; impressoras sem suporte a QR podem ignorá-lo.
+
+---
+
 ## 2026-09-21 Decisão: Manter Apache Cordova como framework principal
 
 **Contexto:** Avaliação de migração para Capacitor v6 ou Ionic 8 durante planejamento v1.13.

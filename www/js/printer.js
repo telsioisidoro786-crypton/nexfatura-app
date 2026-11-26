@@ -205,7 +205,11 @@
                 resolve(paired);
                 return;
               }
-              window.bluetoothSerial.discoverUnpairedDevices(
+              // Nome correto no cordova-plugin-bluetooth-serial é
+              // `discoverUnpaired` (não `discoverUnpairedDevices`).
+              // Antes, a descoberta falhava em silêncio e só apareciam
+              // dispositivos já emparelhados — impressora nova nunca aparecia.
+              window.bluetoothSerial.discoverUnpaired(
                 function (found) {
                   var seen = {};
                   paired
@@ -528,6 +532,19 @@
    */
   async function print(printer, text, opts) {
     if (!printer) return printViaSystem(text);
+
+    // v1.16.1 — impressoras descobertas via plugin BTPrinter usam a camada
+    // ESC/POS dedicada (o nome é o identificador, não um MAC). Delegamos antes
+    // da fila porque o EscposPrinter já serializa pelo PrintQueue.
+    if (
+      printer.transport === 'escpos-bluetooth' &&
+      window.EscposPrinter &&
+      window.EscposPrinter.isAvailable()
+    ) {
+      await window.EscposPrinter.loadConfig();
+      return window.EscposPrinter.print(printer, text);
+    }
+
     // Use window.PrintQueue.enqueue instead of import
     var enqueue = window.PrintQueue && window.PrintQueue.enqueue;
     if (!enqueue) return printOnce(printer, text, opts);

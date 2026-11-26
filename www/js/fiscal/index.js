@@ -17,7 +17,11 @@
     defaultRateKey: 'IVA_NOR',
     consumidorFinalNIF: '999999999',
     sync: { endpoint: null, token: null }, // null = offline puro (fila cresce)
-    software: { productID: 'NexFatura::MiniPDV', productVersion: '1.13.0', validationNumber: '' },
+    software: {
+      productID: 'NexFatura::MiniPDV',
+      productVersion: '1.17.0', // sincronizado com config.xml / package.json
+      validationNumber: '',
+    },
   };
 
   root.FiscalConfig = Object.assign({}, DEFAULT_CONFIG, {

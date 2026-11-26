@@ -15,6 +15,9 @@
   var allProducts = [];
   var allCategories = [];
   var lastSale = null;
+  // v1.16.1 — documento fiscal (FT/NC/ND) da última venda, para impressão fiscal.
+  var lastFiscalDoc = null;
+  var lastFiscalPromise = null;
 
   // Scanner de câmara e leitor físico (pistola em modo teclado/HID)
   var html5QrCode = null;
@@ -1363,19 +1366,25 @@
         // no console (o documento fiscal é emitido/corrigido a partir do registo
         // da venda imutável — nunca ao contrário).
         if (window.Fiscal && window.Fiscal.store && window.Fiscal.store.issueForSale) {
-          window.Fiscal.store
+          lastFiscalDoc = null;
+          lastFiscalPromise = window.Fiscal.store
             .issueForSale(window.db, sale, window.FiscalConfig)
             .then(function (doc) {
+              lastFiscalDoc = doc;
               console.log(
                 '[Fiscal] FT emitida:',
                 doc.docNo,
                 'hash:',
                 String(doc.hash).slice(0, 12)
               );
+              return doc;
             })
             .catch(function (e) {
               console.warn('[Fiscal] emissão de FT falhou (venda mantida):', e && e.message);
+              return null;
             });
+        } else {
+          lastFiscalPromise = null;
         }
         // v7 — esquece o cliente fiado desta venda: a próxima tem de escolher
         // novamente (antes reaproveitava o cliente anterior silenciosamente).
@@ -1435,8 +1444,11 @@
     return new Array(pad + 1).join(' ') + text;
   }
 
-  function buildReceiptText(sale, settings) {
+  function buildReceiptText(sale, settings, fiscalDoc) {
     settings = settings || {};
+    // v1.16.1 — quando o documento fiscal já foi emitido, o recibo passa a
+    // ser também um documento fiscal: n.º, NIF do cliente, IVA e hash AGT.
+    var doc = fiscalDoc || null;
     var cols =
       window.Printer && window.Printer.columnsForPaperWidth
         ? window.Printer.columnsForPaperWidth(settings.paperWidth)
@@ -1454,6 +1466,17 @@
     lines.push('Data: ' + App.formatDateTime(sale.createdAt));
     if (sale.customerName) lines.push('Cliente: ' + sale.customerName);
     if (sale.userName) lines.push('Operador: ' + sale.userName);
+    if (doc) {
+      lines.push(new Array(cols + 1).join('-'));
+      lines.push(centerLine('DOCUMENTO FISCAL', cols));
+      lines.push(centerLine(doc.docNo || '', cols));
+      if (doc.customer && doc.customer.taxId)
+        lines.push('NIF/Contribuinte: ' + doc.customer.taxId);
+      if (doc.customer && doc.customer.name) lines.push('Nome: ' + doc.customer.name);
+      if (doc.taxCents) lines.push('IVA: ' + App.formatKz(doc.taxCents / 100));
+      if (doc.hash) lines.push('Hash AGT: ' + String(doc.hash).slice(0, 16));
+      if (doc.sigState === 'signed') lines.push('Documento assinado digitalmente');
+    }
     if (sale.paymentMethod === 'Fiado (Cliente)') lines.push('*** VENDA A CRÉDITO ***');
     lines.push(new Array(cols + 1).join('-'));
     sale.items.forEach(function (i) {
@@ -1506,11 +1529,21 @@
       } else {
         els.receiptLogo.classList.add('hidden');
       }
-      els.receiptContent.textContent = buildReceiptText(sale, settings);
+      els.receiptContent.textContent = buildReceiptText(sale, settings, lastFiscalDoc);
       els.receiptModal.classList.remove('hidden');
       requestAnimationFrame(function () {
         els.receiptModal.classList.add('modal-visible');
       });
+      // A FT é assíncrona (fire-and-forget). Quando chegar, atualiza o texto
+      // do modal para incluir n.º fiscal / NIF / hash sem exigir novo toque.
+      if (lastFiscalPromise && !lastFiscalDoc) {
+        lastFiscalPromise.then(function () {
+          if (lastSale !== sale || els.receiptModal.classList.contains('hidden')) return;
+          window.getSettings().then(function (s2) {
+            els.receiptContent.textContent = buildReceiptText(sale, s2, lastFiscalDoc);
+          });
+        });
+      }
     });
   }
 
@@ -1523,10 +1556,13 @@
 
   function printReceipt() {
     if (!lastSale) return;
-    window
-      .getSettings()
-      .then(function (settings) {
-        var text = buildReceiptText(lastSale, settings);
+    // v1.16.1 — espera pela FT (se ainda estiver a ser emitida) para que o
+    // recibo impresso contenha os dados fiscais, não apenas os da venda.
+    var fiscalWait = lastFiscalPromise || Promise.resolve(null);
+    Promise.all([window.getSettings(), fiscalWait])
+      .then(function (resultados) {
+        var settings = resultados[0];
+        var text = buildReceiptText(lastSale, settings, lastFiscalDoc);
         var printerPromise = settings.defaultPrinterId
           ? window.db.printers.get(settings.defaultPrinterId)
           : Promise.resolve(null);

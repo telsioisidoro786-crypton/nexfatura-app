@@ -1,26 +1,23 @@
 /**
- * printer-escpos.js — NexFatura v1.16+
+ * printer-escpos.js — NexFatura v1.16.1+
  *
- * Impressão em impressoras térmicas ESC/POS via Bluetooth usando um plugin
- * Cordova dedicado (ex.: cordova-plugin-bluetooth-printer / TruewindIT).
+ * Impressão térmica ESC/POS via plugin Cordova `cordova-bluetooth-printer-plugin`
+ * (window.BTPrinter), alternativa ao transporte SPP genérico de printer.js.
  *
- * Este módulo é uma ALTERNATIVA ao transporte bluetooth-serial já existente
- * em printer.js. Ele é útil quando a impressora térmica expõe comandos ESC/POS
- * diretos e não apenas um socket SPP genérico.
+ * API REAL do plugin instalado (confirmada em
+ * plugins/cordova-bluetooth-printer-plugin/www/BluetoothPrinter.js):
+ *   BTPrinter.status(success, error)
+ *   BTPrinter.list(success, error)               -> array de NOMES (strings)
+ *   BTPrinter.connect(success, error, name)      -> callback PRIMEIRO
+ *   BTPrinter.disconnect(success, error)
+ *   BTPrinter.print(success, error, str)         -> texto (codificado IBM860 no Java)
+ *   BTPrinter.printPOSCommand(success, error, hex) -> ex.: "1D 56 42 00"
  *
- * Integra-se com o PrintQueue existente para serializar trabalhos de impressão.
- *
- * APIs esperadas (plugin Cordova global):
- *   window.BTPrinter.list(success, error)
- *   window.BTPrinter.connect(name, success, error)
- *   window.BTPrinter.printText(text, success, error)
- *   window.BTPrinter.printPOSCommand(command, success, error)  // ex.: "0C" = corte
- *   window.BTPrinter.printQRCode(data, align, model, size, eclevel, success, error)
- *   window.BTPrinter.printBarcode(system, data, align, position, font, height, success, error)
- *
- * Uso:
- *   EscposPrinter.configure({ enabled: true })
- *   await EscposPrinter.print(printer, textoEscPos)
+ * A versão anterior deste arquivo chamava printText/printQRCode/printBarcode
+ * e usava connect(name, ok, err) — nenhum desses métodos existe no plugin,
+ * pelo que isAvailable() devolvia sempre false e a impressão nunca funcionava.
+ * Agora usamos apenas a API real e geramos QR/código de barras como comandos
+ * ESC/POS brutos via printPOSCommand.
  *
  * Todo o fluxo passa pelo PrintQueue para evitar entrelaçamento de bytes.
  */
@@ -29,34 +26,27 @@
   'use strict';
 
   var EscposPrinter = {};
-  var _config = {
-    enabled: false,
-  };
+  var _config = { enabled: false };
 
   // -----------------------------------------------------------------------
   // Helpers
   // -----------------------------------------------------------------------
-  function nowIso() {
-    return new Date().toISOString();
-  }
-
-  function toast(msg, type) {
-    if (window.App && typeof window.App.toast === 'function')
-      window.App.toast(msg, type);
-  }
-
-  function t(key, fallback) {
-    if (window.App && typeof window.App.t === 'function') {
-      var v = window.App.t(key);
-      if (v && v !== key) return v;
-    }
-    return fallback || key;
-  }
-
   function delay(ms) {
     return new Promise(function (resolve) {
       setTimeout(resolve, ms);
     });
+  }
+
+  function errMsg(err) {
+    return (err && err.message) || (typeof err === 'string' ? err : 'erro desconhecido');
+  }
+
+  function toHex(bytes) {
+    return Array.prototype.map
+      .call(bytes, function (b) {
+        return ('0' + (b & 0xff).toString(16)).slice(-2).toUpperCase();
+      })
+      .join(' ');
   }
 
   // -----------------------------------------------------------------------
@@ -73,8 +63,7 @@
     return window.db.settings
       .get(1)
       .then(function (s) {
-        if (!s) return _config;
-        _config.enabled = s.escposEnabled || false;
+        if (s) _config.enabled = Boolean(s.escposEnabled);
         return _config;
       })
       .catch(function () {
@@ -82,13 +71,22 @@
       });
   };
 
+  /**
+   * Disponível quando o plugin expõe `print` e `printPOSCommand`.
+   * (Antes testava `printText`, que não existe → sempre false.)
+   */
   EscposPrinter.isAvailable = function () {
-    return Boolean(window.BTPrinter && typeof window.BTPrinter.printText === 'function');
+    var p = window.BTPrinter;
+    return !!(
+      p &&
+      typeof p.print === 'function' &&
+      typeof p.printPOSCommand === 'function' &&
+      typeof p.connect === 'function' &&
+      typeof p.list === 'function'
+    );
   };
 
-  // -----------------------------------------------------------------------
-  // Listar impressoras Bluetooth emparelhadas
-  // -----------------------------------------------------------------------
+  /** Lista impressoras (o plugin devolve nomes, não objetos). */
   EscposPrinter.list = function () {
     if (!EscposPrinter.isAvailable()) {
       return Promise.reject(new Error('Plugin de impressora térmica não disponível.'));
@@ -96,89 +94,103 @@
     return new Promise(function (resolve, reject) {
       window.BTPrinter.list(
         function (devices) {
-          var lista = (devices || []).map(function (d) {
-            return {
-              name: d.name || d.address || 'Impressora',
-              identifier: d.address || d.name,
-              transport: 'escpos-bluetooth',
-              paired: true,
-            };
-          });
-          resolve(lista);
+          resolve(
+            (devices || []).map(function (d) {
+              var nome = typeof d === 'string' ? d : d.name || d.address || 'Impressora';
+              return {
+                name: nome,
+                identifier: nome, // o plugin conecta por NOME
+                transport: 'escpos-bluetooth',
+                paired: true,
+              };
+            })
+          );
         },
         function (err) {
-          reject(new Error('Falha ao listar impressoras: ' + (err && err.message || err)));
+          reject(new Error('Falha ao listar impressoras: ' + errMsg(err)));
         }
       );
     });
   };
 
-  // -----------------------------------------------------------------------
-  // Imprimir texto ESC/POS direto
-  // -----------------------------------------------------------------------
+  /** Liga à impressora pelo nome (API real: callbacks primeiro). */
+  function connectByName(nome) {
+    return new Promise(function (resolve, reject) {
+      window.BTPrinter.connect(
+        function () {
+          resolve();
+        },
+        function (err) {
+          reject(new Error('Não foi possível ligar à impressora: ' + errMsg(err)));
+        },
+        nome
+      );
+    });
+  }
+
+  /** Envia texto (IBM860 no lado nativo). */
+  function printTextRaw(texto) {
+    return new Promise(function (resolve, reject) {
+      window.BTPrinter.print(
+        function () {
+          resolve();
+        },
+        function (err) {
+          reject(new Error('Falha ao enviar dados para a impressora: ' + errMsg(err)));
+        },
+        texto
+      );
+    });
+  }
+
+  /** Envia uma sequência de bytes ESC/POS como hex string. */
+  function printCommand(bytes) {
+    return new Promise(function (resolve, reject) {
+      window.BTPrinter.printPOSCommand(
+        function () {
+          resolve();
+        },
+        function (err) {
+          reject(new Error('Falha ao enviar comando ESC/POS: ' + errMsg(err)));
+        },
+        toHex(bytes)
+      );
+    });
+  }
+
   /**
-   * Envia texto bruto (com comandos ESC/POS embutidos, se desejado) para a
-   * impressora térmica via plugin Cordova.
-   * @param {string} printerName nome/endereço da impressora
-   * @param {string} texto texto ESC/POS (pode incluir comandos ESC/POS)
-   * @returns {Promise<void>}
+   * Imprime um recibo completo: conecta, envia o texto, corta o papel.
+   * @param {object} printer { name, identifier, transport }
+   * @param {string} texto texto/ESC-POS pronto
    */
-  EscposPrinter.printText = function (printerName, texto) {
+  EscposPrinter.printText = function (printer, texto) {
     if (!EscposPrinter.isAvailable()) {
       return Promise.reject(new Error('Plugin de impressora térmica não disponível.'));
     }
     if (!_config.enabled) {
       return Promise.reject(new Error('Impressora ESC/POS desabilitada nas definições.'));
     }
+    var nome = (printer && (printer.identifier || printer.name)) || printer;
+    if (!nome) return Promise.reject(new Error('Impressora não informada.'));
 
-    return new Promise(function (resolve, reject) {
-      window.BTPrinter.connect(
-        printerName,
-        function () {
-          // Conectado — imprime o texto
-          window.BTPrinter.printText(
-            texto,
-            function () {
-              resolve();
-            },
-            function (err) {
-              reject(new Error('Falha ao enviar dados para a impressora: ' + (err && err.message || err)));
-            }
-          );
-        },
-        function (err) {
-          reject(new Error('Não foi possível ligar à impressora: ' + (err && err.message || err)));
-        }
-      );
-    });
+    return connectByName(nome)
+      .then(function () {
+        return printTextRaw(texto || '');
+      })
+      .then(function () {
+        return printCommand([0x1d, 0x56, 0x42, 0x00]); // GS V B 0 — corte parcial
+      });
   };
 
-  // -----------------------------------------------------------------------
-  // Imprimir recibo construído com ESC/POS (integra com PrintQueue)
-  // -----------------------------------------------------------------------
-  /**
-   * Imprime um recibo de texto passando pelo PrintQueue (serialização).
-   * O texto deve já conter comandos ESC/POS se forem desejados (ex.: negrito,
-   * alinhamento, corte de papel).
-   * @param {object} printer { name, identifier, transport }
-   * @param {string} texto texto ESC/POS pronto
-   * @returns {Promise<void>}
-   */
+  /** Imprime pelo PrintQueue (serialização) com um retry em falhas transitórias. */
   EscposPrinter.print = function (printer, texto) {
-    if (!printer) {
-      return Promise.reject(new Error('Impressora não informada.'));
-    }
-
+    if (!printer) return Promise.reject(new Error('Impressora não informada.'));
     var enqueue = window.PrintQueue && window.PrintQueue.enqueue;
-    if (!enqueue) {
-      // Sem PrintQueue — imprime diretamente (compatibilidade)
-      return EscposPrinter.printText(printer.identifier || printer.name, texto);
-    }
+    if (!enqueue) return EscposPrinter.printText(printer, texto);
 
     return enqueue(function () {
-      return EscposPrinter.printText(printer.identifier || printer.name, texto).catch(function (err) {
+      return EscposPrinter.printText(printer, texto).catch(function (err) {
         var msg = String((err && err.message) || err);
-        // Não repetir erros que exigem ação do utilizador
         if (
           msg.includes('não disponível') ||
           msg.includes('desabilitada') ||
@@ -186,77 +198,118 @@
         ) {
           throw err;
         }
-        // Retry com nova ligação para falhas transitórias
         return delay(600).then(function () {
-          return EscposPrinter.printText(printer.identifier || printer.name, texto);
+          return EscposPrinter.printText(printer, texto);
         });
       });
     });
   };
 
   // -----------------------------------------------------------------------
-  // Comandos ESC/POS úteis (helper para construir recibos)
+  // Comandos ESC/POS (helpers)
   // -----------------------------------------------------------------------
-  /** Inicializa a impressora (ESC @) */
   EscposPrinter.cmdInit = function () {
     return String.fromCharCode(0x1b, 0x40);
   };
-  /** Negrito ligado (ESC E 1) */
   EscposPrinter.cmdBoldOn = function () {
     return String.fromCharCode(0x1b, 0x45, 0x01);
   };
-  /** Negrito desligado (ESC E 0) */
   EscposPrinter.cmdBoldOff = function () {
     return String.fromCharCode(0x1b, 0x45, 0x00);
   };
-  /** Alinhar centro (ESC a 1) */
   EscposPrinter.cmdCenter = function () {
     return String.fromCharCode(0x1b, 0x61, 0x01);
   };
-  /** Alinhar esquerda (ESC a 0) */
   EscposPrinter.cmdLeft = function () {
     return String.fromCharCode(0x1b, 0x61, 0x00);
   };
-  /** Alinhar direita (ESC a 2) */
   EscposPrinter.cmdRight = function () {
     return String.fromCharCode(0x1b, 0x61, 0x02);
   };
-  /** Corte parcial de papel (GS V 66 0) */
   EscposPrinter.cmdCut = function () {
     return String.fromCharCode(0x1d, 0x56, 0x42, 0x00);
   };
-  /** Alimentar n linhas */
   EscposPrinter.cmdFeed = function (n) {
     return String.fromCharCode(0x1b, 0x64, n);
   };
 
-  // -----------------------------------------------------------------------
-  // Construir recibo ESC/POS simples (texto + corte)
-  // -----------------------------------------------------------------------
   /**
-   * Constrói uma string ESC/POS completa para um recibo de texto simples.
-   * @param {string[]} linhas array de linhas de texto
-   * @param {object} opts { logoCentered, cut }
-   * @returns {string} string pronta para enviar via printText
+   * Gera comandos ESC/POS para QR Code (GS ( k) — modelo 2, correção M.
+   * Devolve um array de arrays de bytes (um comando por chamada).
    */
+  EscposPrinter.cmdQrCode = function (data) {
+    var texto = String(data || '');
+    var bytes = [];
+    for (var i = 0; i < texto.length; i++) {
+      var c = texto.charCodeAt(i);
+      bytes.push(c <= 0xff ? c : 0x3f);
+    }
+    var n = bytes.length + 2;
+    var pL = n & 0xff;
+    var pH = (n >> 8) & 0xff;
+    return [
+      // GS ( k  pL pH  cn 49 65 0  — seleciona modelo QR (cn=49, fn=65)
+      [0x1d, 0x28, 0x6b, pL, pH, 0x31, 0x41, 0x00],
+      // GS ( k  pL pH  cn 49 66  m  — tamanho do módulo (m=6) e tipo de erro (0)
+      [0x1d, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x42, 0x06, 0x00],
+      // GS ( k  pL pH  cn 49 67  — grava os dados
+      [0x1d, 0x28, 0x6b, pL, pH, 0x31, 0x43].concat(bytes),
+      // GS ( k  pL pH  cn 49 81  48 — imprime o QR
+      [0x1d, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x51, 0x30],
+    ];
+  };
+
+  /**
+   * Gera comandos ESC/POS para código de barras CODE128 (GS h / GS k).
+   */
+  EscposPrinter.cmdBarcode = function (data) {
+    var texto = String(data || '');
+    var bytes = [];
+    for (var i = 0; i < texto.length; i++) bytes.push(texto.charCodeAt(i) & 0xff);
+    return [
+      [0x1d, 0x68, 0x28], // GS h 40 — altura
+      [0x1d, 0x6b, 0x49, bytes.length].concat(bytes), // GS k 73 (CODE128) n data
+    ];
+  };
+
+  /** Imprime um QR e/ou código de barras na impressora ligada. */
+  EscposPrinter.printQr = function (printer, data) {
+    var cmds = EscposPrinter.cmdQrCode(data);
+    var nome = (printer && (printer.identifier || printer.name)) || printer;
+    return connectByName(nome).then(function () {
+      return cmds.reduce(function (chain, bytes) {
+        return chain.then(function () {
+          return printCommand(bytes);
+        });
+      }, Promise.resolve());
+    });
+  };
+
+  EscposPrinter.printBarcode = function (printer, data) {
+    var cmds = EscposPrinter.cmdBarcode(data);
+    var nome = (printer && (printer.identifier || printer.name)) || printer;
+    return connectByName(nome).then(function () {
+      return cmds.reduce(function (chain, bytes) {
+        return chain.then(function () {
+          return printCommand(bytes);
+        });
+      }, Promise.resolve());
+    });
+  };
+
+  /** Recibo simples: texto + alimentação + corte. */
   EscposPrinter.buildReceipt = function (linhas, opts) {
     opts = opts || {};
-    var partes = [];
-    partes.push(EscposPrinter.cmdInit()); // inicializar
-    if (opts.logoCentered !== false) {
-      partes.push(EscposPrinter.cmdCenter());
-    }
-    linhas.forEach(function (linha) {
-      partes.push(linha);
-      partes.push('\n');
+    var partes = [EscposPrinter.cmdInit()];
+    if (opts.logoCentered !== false) partes.push(EscposPrinter.cmdCenter());
+    (linhas || []).forEach(function (linha) {
+      partes.push(linha, '\n');
     });
-    partes.push(EscposPrinter.cmdFeed(3)); // alimentar 3 linhas
-    if (opts.cut !== false) {
-      partes.push(EscposPrinter.cmdCut());
-    }
+    partes.push(EscposPrinter.cmdFeed(3));
+    if (opts.cut !== false) partes.push(EscposPrinter.cmdCut());
     return partes.join('');
   };
 
-  // Export global
   window.EscposPrinter = EscposPrinter;
-})(window);
+  if (typeof module !== 'undefined' && module.exports) module.exports = EscposPrinter;
+})(typeof window !== 'undefined' ? window : globalThis);

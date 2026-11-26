@@ -34,4 +34,38 @@ describe('FiscalUI (fiscal-ui.js)', () => {
     assert.equal(b('pending-sign'), 'fiscal.doc.state_pending');
     assert.equal(b(undefined), 'fiscal.doc.state_unsigned');
   });
+
+  it('_buildFiscalDocText inclui n.º, NIF, IVA, total e hash AGT', () => {
+    resetModuleGlobals();
+    loadModule('printer.js');
+    loadModule('fiscal-ui.js');
+    const texto = globalThis.FiscalUI._buildFiscalDocText(
+      {
+        type: 'FT',
+        docNo: 'FT 2026/7',
+        issuedAt: '2026-11-26T10:00:00.000Z',
+        customer: { name: 'João', taxId: '123456789' },
+        lines: [
+          {
+            description: 'Café',
+            qtyMilli: 2000,
+            unitPriceCents: 350,
+            grossCents: 700,
+          },
+        ],
+        netCents: 1000,
+        taxCents: 140,
+        grossCents: 1140,
+        hash: 'abcdef0123456789ffffffff',
+        sigState: 'signed',
+      },
+      { companyName: 'NexFatura', companyNIF: '999999999', paperWidth: '58' }
+    );
+    assert.match(texto, /FT 2026\/7/);
+    assert.match(texto, /Contribuinte: 123456789/);
+    assert.match(texto, /IVA: 1\.40/);
+    assert.match(texto, /TOTAL: 11\.40/);
+    assert.match(texto, /Hash AGT: abcdef0123456789/);
+    assert.match(texto, /Assinado digitalmente/);
+  });
 });
