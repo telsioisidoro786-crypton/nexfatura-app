@@ -5,6 +5,31 @@
 
 ---
 
+## 2026-11-26 Decisão: Desativar bloqueio rígido de root/signature/integridade (hotfix v1.16.1)
+
+**Contexto:** A v1.16.0 bloqueava o uso da aplicação em dispositivos Android normais. Causa raiz identificada no plugin nativo `cordova-plugin-root-detection`: `com.android.vending` (Google Play Store) estava listado como "pacote root" e `FLAG_DEBUGGABLE` era tratado como sinal de root — ambos geravam falsos positivos. Agravante: `app-protection.js` Bloqueava quando `dist/app.bundle.hash` não existia, mas o `rollup.config.mjs` nunca gerava esse arquivo. A assinatura do APK conferia com a keystore (SHA-256 Base64 `MDoq3rw...` = fingerprint real), portanto não era a causa.
+
+**Alternativas consideradas:**
+1. Manter bloqueios rígidos e corrigir apenas o plugin Java — insuficiente: `plugins/` está no `.gitignore`, então a correção não seria versionada e se perderia em reinstall.
+2. Tornar as verificações *fail-open* no código versionado (JS) e corrigir o plugin local — escolhida.
+3. Remover completamente as verificações de segurança — descartada; a detecção continua rodando e registrando auditoria.
+
+**Decisão:** Em `main.mjs`, o bloqueio por root passa a ser opt-in via `localStorage.setItem('nexfatura_root_block','1')`. Em `app-protection.js`, ausência/erro de plugin de assinatura ou de arquivo de hash não bloqueia mais. Corrigido o `RootDetection.java` local (removido Play Store e FLAG_DEBUGGABLE). Adicionado plugin `bundle-hash` ao Rollup para gerar `app.bundle.hash` e restaurar a verificação de integridade nas próximas builds.
+
+**Consequências:**
+- ✅ App utilizável em dispositivos normais; assinatura/bundle continuam auditados quando presentes.
+- ✅ Correção persiste no código versionado mesmo se `plugins/` for recriado.
+- ⚠️ Bloqueio por root pode ser reativado explicitamente se necessário.
+- ⚠️ `android-versionCode` precisa ser atualizado junto com a versão (o `bump-versao.ps1` não faz isso sozinho).
+- ⚠️ `edit-config` do Cordova exige `file="AndroidManifest.xml"` + `target` com XPath. A forma antiga (`parent` como XPath e `target="android:debuggable"`) quebrava o build com `config file undefined`. Corrigida para um único `<edit-config file="AndroidManifest.xml" target="/manifest/application" mode="merge">`.
+- ⚠️ `platforms/android/android.json` guarda um `config_munge` em cache; diretivas removidas do `config.xml` continuam lá e reaparecem no manifest. Foi necessário limpar as entradas órfãs (`undefined`, permissões duplicadas) antes do build.
+- ⚠️ `BLUETOOTH`, `BLUETOOTH_ADMIN`, `CAMERA` e a `uses-feature camera` são adicionadas pelos plugins. Declará-las também no `config.xml` gerava `Manifest merger failed` (elementos duplicados). Removidas do config.xml.
+- ✅ Criado `hooks/fix-manifest-duplicates.js` (before_prepare) para remover de forma persistente: `uses-feature camera required="true"` do barcodescanner (o ML Kit já declara `required="false"`) e `BLUETOOTH maxSdkVersion="30"` do printer plugin (o bluetooth-serial já declara `BLUETOOTH`). Sem esse hook, um `npm install` / reinstall traria as duplicatas de volta e quebraria o build.
+- ✅ Criado `hooks/fix-strings-duplicates.js` (after_prepare): `strings.xml` do barcodescanner trazia `app_name`/`launcher_name`/`activity_name` ("scan-test-app") duplicando `cdv_strings.xml` ("NexFatura") e falhando em `mergeReleaseResources` com Duplicate resources. Removidas as 3 do `strings.xml`.
+- ✅ `RootDetection.java`: removido `try/catch (JSONException)` em torno de `JSONArray.put(boolean/String)` — a API atual não lança a checked exception e o javac falhava com "exception JSONException is never thrown". Também adicionado ao hook de correção persistente.
+
+---
+
 ## 2026-09-21 Decisão: Manter Apache Cordova como framework principal
 
 **Contexto:** Avaliação de migração para Capacitor v6 ou Ionic 8 durante planejamento v1.13.

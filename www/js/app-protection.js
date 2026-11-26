@@ -134,12 +134,10 @@
       // Lê o hash esperado do arquivo separado (não está dentro do bundle)
       var hashResposta = await fetch(root.location.origin + root.location.pathname.replace(/[^/]*$/, '') + 'dist/app.bundle.hash', { cache: 'no-store' });
       if (!hashResposta.ok) {
-        // Se não há arquivo de hash, não podemos verificar. Em produção, isso é suspeito.
-        if (_config.modoProducao) {
-          registrarViolacao('integridade', 'Arquivo de hash do bundle não encontrado');
-          bloquearApp('Arquivo de integridade do bundle não encontrado.');
-          return false;
-        }
+        // Sem arquivo de hash não há como verificar. Não bloqueia: builds que
+        // não geram o bundle separado (APK legado / fonte direta) devem continuar
+        // funcionando. Apenas regista o evento para auditoria.
+        logSeguro('Arquivo de hash do bundle não encontrado — verificação ignorada');
         return true;
       }
       var hashEsperado = (await hashResposta.text()).trim();
@@ -147,11 +145,8 @@
       // Lê o próprio bundle via fetch e calcula o hash
       var bundleResposta = await fetch(root.location.origin + root.location.pathname.replace(/[^/]*$/, '') + 'dist/app.bundle.js', { cache: 'no-store' });
       if (!bundleResposta.ok) {
-        if (_config.modoProducao) {
-          registrarViolacao('integridade', 'Não foi possível ler o bundle para verificação');
-          bloquearApp('Não foi possível verificar integridade do bundle.');
-          return false;
-        }
+        // Mesma lógica fail-open do hash: sem bundle separado, não bloqueia.
+        logSeguro('Bundle não encontrado para verificação — verificação ignorada');
         return true;
       }
       var dados = await bundleResposta.arrayBuffer();
@@ -349,21 +344,18 @@
           }
         },
         function () {
-          // Plugin não disponível - em produção, isso é suspeito
-          if (_config.modoProducao) {
-            registrarViolacao('assinatura', 'Plugin de verificação de assinatura não disponível');
-            bloquearApp('Plugin de verificação de assinatura não disponível. A aplicação será encerrada.');
-          }
+          // Plugin nativo não disponível: não bloqueia. Muitas builds não
+          // incluem o plugin AppProtection (ex.: instalação direta do APK),
+          // e bloquear aqui impediria o uso legítimo do aplicativo.
+          logSeguro('Plugin de verificação de assinatura não disponível — verificação ignorada');
         },
         'AppProtection',
         'verificarAssinatura',
         []
       );
     } catch (e) {
-      if (_config.modoProducao) {
-        registrarViolacao('assinatura', 'Exceção ao verificar assinatura: ' + (e && e.message));
-        bloquearApp('Exceção ao verificar assinatura do APK. A aplicação será encerrada.');
-      }
+      // Exceção ao chamar o plugin não é prova de adulteração — fail-open.
+      logSeguro('Exceção ao verificar assinatura: ' + (e && e.message));
     }
   }
 

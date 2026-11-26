@@ -2,7 +2,8 @@
  * Rollup Config — NexFatura
  * Build otimizado para produção Cordova
  */
-import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import terser from '@rollup/plugin-terser';
@@ -88,6 +89,20 @@ export default {
 
     // Ofuscação de strings literais (após minificação, só em produção)
     !isDev && obfuscateStrings({ threshold: 10 }),
+
+    // Gera o arquivo de hash do bundle para verificação de integridade em
+    // tempo de execução (app-protection.js). Sem ele, a checagem é ignorada.
+    {
+      name: 'bundle-hash',
+      writeBundle(options, bundle) {
+        const arquivo = bundle['app.bundle.js'] || Object.values(bundle).find((f) => f.fileName === 'app.bundle.js' || f.type === 'chunk');
+        if (!arquivo || typeof arquivo.code !== 'string') return;
+        const hash = createHash('sha256').update(arquivo.code, 'utf-8').digest('hex');
+        const destino = join(ROOT, 'www', 'dist', 'app.bundle.hash');
+        writeFileSync(destino, hash + '\n', 'utf-8');
+        console.log('[bundle-hash] SHA-256 gravado em www/dist/app.bundle.hash: ' + hash);
+      },
+    },
   ].filter(Boolean),
   // Tree-shaking padrão (OfflineMap carregado separadamente via script tag)
   treeshake: {

@@ -148,31 +148,57 @@ if (typeof window !== 'undefined') {
   }
 
   // Verificação de dispositivo rootado (root detection Android)
+  // NOTA: o bloqueio rígido foi desativado. A detecção nativa tem falsos
+  // positivos conhecidos (ex.: presença da Play Store em com.android.vending
+  // era tratada como "root", além de builds debug serem sinalizadas). Isso
+  // impedia a instalação/uso da v1.16 em dispositivos perfeitamente normais.
+  // A verificação continua sendo executada e registada na auditoria, mas não
+  // trava a aplicação. Para reativar o bloqueio, definir explicitamente:
+  //   localStorage.setItem('nexfatura_root_block', '1');
   if (window.RootDetection) {
     window.RootDetection.check().then(function (result) {
-      if (result.rooted) {
-        // Dispositivo rootado: bloquear a aplicação com mensagem de segurança
-        var overlay = document.getElementById('app-root-block');
-        if (!overlay) {
-          overlay = document.createElement('div');
-          overlay.id = 'app-root-block';
-          overlay.style.cssText =
-            'position:fixed; top:0; left:0; width:100%; height:100%; ' +
-            'background:#09090B; color:#ff6b6b; z-index:2147483647; ' +
-            'display:flex; align-items:center; justify-content:center; ' +
-            'flex-direction:column; text-align:center; padding:20px; font-family:system-ui;';
-          document.body.appendChild(overlay);
+      if (!result.rooted) return;
+
+      // Regista sempre o evento (mesmo sem bloquear) para fins de auditoria.
+      try {
+        if (window.Audit && typeof window.Audit.log === 'function') {
+          window.Audit.log({
+            action: 'security',
+            viewName: 'root-detection',
+            table: 'root_detection',
+            recordId: null,
+            details: { rooted: true, details: result.details, bloqueado: false }
+          }).catch(function () { /* falha silenciosa */ });
         }
-        overlay.innerHTML =
-          '<h2 style="margin:0 0 10px 0;">Dispositivo não seguro</h2>' +
-          '<p style="margin:0 0 20px 0; font-size:14px;">' +
-          'Este dispositivo está rootado. Por razões de segurança, ' +
-          'a aplicação NexFatura não pode ser executada em dispositivos ' +
-          'com acesso de root.' +
-          '</p>' +
-          '<div style="font-size:12px; opacity:0.7;">NexFatura — Proteção de Dados</div>';
-        overlay.style.display = 'flex';
+      } catch (_) { /* falha silenciosa */ }
+
+      var bloquear = false;
+      try {
+        bloquear = window.localStorage && window.localStorage.getItem('nexfatura_root_block') === '1';
+      } catch (_) {}
+
+      if (!bloquear) return;
+
+      var overlay = document.getElementById('app-root-block');
+      if (!overlay) {
+        overlay = document.createElement('div');
+        overlay.id = 'app-root-block';
+        overlay.style.cssText =
+          'position:fixed; top:0; left:0; width:100%; height:100%; ' +
+          'background:#09090B; color:#ff6b6b; z-index:2147483647; ' +
+          'display:flex; align-items:center; justify-content:center; ' +
+          'flex-direction:column; text-align:center; padding:20px; font-family:system-ui;';
+        document.body.appendChild(overlay);
       }
+      overlay.innerHTML =
+        '<h2 style="margin:0 0 10px 0;">Dispositivo não seguro</h2>' +
+        '<p style="margin:0 0 20px 0; font-size:14px;">' +
+        'Este dispositivo está rootado. Por razões de segurança, ' +
+        'a aplicação NexFatura não pode ser executada em dispositivos ' +
+        'com acesso de root.' +
+        '</p>' +
+        '<div style="font-size:12px; opacity:0.7;">NexFatura — Proteção de Dados</div>';
+      overlay.style.display = 'flex';
     }).catch(function () {
       /* falha silenciosa na verificação de root */
     });
