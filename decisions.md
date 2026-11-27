@@ -109,6 +109,25 @@
 
 ---
 
+## 2026-11-27 Decisão: Contadores centrais coordenados (v1.20.0)
+
+**Contexto:** Com o sync de dados, celular e desktop da mesma empresa podiam faturar ao mesmo tempo e gerar o mesmo `receiptNumber` / número fiscal (`MPD-YYYYMMDD-NNNN` e `FT AAAA/N`), porque cada dispositivo tinha o seu próprio contador local.
+
+**Alternativas consideradas:**
+1. Sincronizar contadores como mais uma tabela do snapshot — descartado (conflito de última escrita não resolve corrida).
+2. Prefixo por dispositivo no número — descartado (quebra formato legal e legibilidade).
+3. Servidor como autoridade de reserva de blocos — escolhido.
+
+**Decisão:** `nexfatura-control` expõe `POST /api/counters/reserve` (autenticado por `installationId`+licença) que reserva um bloco de N números (padrão 10) por `licenseId + kind + scopeKey`, de forma atómica no event-loop (sql.js síncrono). Tabelas `license_counters` e `counter_reservations`. No app, `sequence.js` guarda o bloco em `localStorage`, consome um número por vez e pede outro quando esgota. `pdv.js` usa o número global (com fallback ao contador local se offline) e `fiscal/sequence.js` consome um número reservado por `prefetch()` (o `nextIn` corre dentro de tx Dexie, sem fetch). `marcarLocal()` evita reutilizar números usados no fallback offline.
+
+**Consequências:**
+- ✅ Dois dispositivos da mesma licença nunca recebem o mesmo número, mesmo faturando em simultâneo.
+- ✅ Funciona offline (usa bloco em cache; ao voltar online pede bloco novo já avançado).
+- ⚠️ O bloco reservado é por dispositivo; se um dispositivo não usar todos os números, há "gap" no servidor (aceitável — melhor gap que duplicado).
+- ⚠️ `scopeKey` fiscal é ` série|ano` (ex.: `A|2026`).
+
+---
+
 ## 2026-09-21 Decisão: Manter Apache Cordova como framework principal
 
 **Contexto:** Avaliação de migração para Capacitor v6 ou Ionic 8 durante planejamento v1.13.
