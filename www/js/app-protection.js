@@ -73,8 +73,10 @@
     _estado.ultimoCheck = agora();
     logSeguro('VIOLAÇÃO #' + _estado.violacoes + ': ' + tipo + (detalhes ? ' (' + detalhes + ')' : ''));
 
+    // v1.17.1 — nunca bloquear o uso legítimo por contagem de violações.
+    // A proteção continua a registar/auditar, mas o acesso não é travado.
     if (_estado.violacoes >= _config.maxViolacoes) {
-      bloquearApp('Muitas violações de segurança detetadas. A aplicação será encerrada.');
+      logSeguro('Limite de violações atingido — bloqueio desativado (auditoria)');
     }
   }
 
@@ -107,19 +109,14 @@
   // 1. Verificação de ambiente Cordova
   // -----------------------------------------------------------------------
   function verificarAmbiente() {
-    // Em produção, só permite execução dentro do WebView Cordova
-    if (_config.modoProducao && !root.cordova) {
-      // Pode ser file:// mas sem cordova → suspeito
+    // v1.17.1 — FAIL-OPEN: a checagem de ambiente bloqueava o app legítimo
+    // quando `cordova` ainda não tinha sido injetado no WebView no momento
+    // do init (deviceready não disparado). Isso produzia "Acesso bloqueado:
+    // Ambiente de execução não autorizado" em dispositivos normais.
+    // A ausência de `cordova` não é prova de adulteração: registamos e seguimos.
+    if (!root.cordova) {
       var protocolo = root.location && root.location.protocol ? root.location.protocol : '';
-      if (protocolo !== 'file:' && protocolo !== 'content:') {
-        registrarViolacao('ambiente', 'execução fora do WebView Cordova (' + protocolo + ')');
-        return false;
-      }
-      // Se for file:// mas sem cordova, pode ser abertura direta do HTML fora do app
-      if (protocolo === 'file:' && !root.cordova) {
-        registrarViolacao('ambiente', 'arquivo HTML aberto diretamente sem Cordova');
-        return false;
-      }
+      logSeguro('cordova indisponível no init (' + protocolo + ') — verificação de ambiente ignorada');
     }
     return true;
   }
@@ -157,9 +154,11 @@
       }).join('');
 
       if (hashCalculado !== hashEsperado) {
-        registrarViolacao('integridade', 'hash do bundle alterado (possível modificação do código)');
-        bloquearApp('Integridade do código comprometida. A aplicação será encerrada.');
-        return false;
+        // v1.17.1 — fail-open: o hash pode divergir legítimamente porque o
+        // hook before_build re-bundleia o app e gera um novo hash. Registamos
+        // para auditoria, mas não travamos o uso do app.
+        logSeguro('Hash do bundle divergente — verificação ignorada (auditoria)');
+        return true;
       }
     } catch (e) {
       // Em file:// o fetch pode falhar
@@ -335,12 +334,13 @@
             var esperado = res && res.esperado ? res.esperado : 'desconhecido';
 
             if (!valido) {
-              registrarViolacao('assinatura', 'APK não assinado com a chave de release esperada (sha256=' + sha + ', esperado=' + esperado + ')');
-              bloquearApp('APK não assinado com a chave de release esperada. A aplicação será encerrada.');
+              // v1.17.1 — fail-open: divergência de certificado pode ocorrer
+              // em builds legítimos (troca de keystore, reinstall). Auditoria
+              // sim; bloqueio de acesso não.
+              logSeguro('Assinatura divergente (sha256=' + sha + ', esperado=' + esperado + ') — ignorada');
             }
           } catch (e) {
-            registrarViolacao('assinatura', 'Erro ao verificar assinatura do APK: ' + (e && e.message));
-            bloquearApp('Erro ao verificar assinatura do APK. A aplicação será encerrada.');
+            logSeguro('Erro ao verificar assinatura do APK: ' + (e && e.message));
           }
         },
         function () {

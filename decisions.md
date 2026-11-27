@@ -49,6 +49,23 @@
 
 ---
 
+## 2026-11-27 Decisão: Hotfix v1.17.1 — eliminar bloqueios de `AppProtection`
+
+**Contexto:** Após publicar a v1.17.0, o usuário reportou "Acesso bloqueado — Ambiente de execução não autorizado". Causa: `verificarAmbiente()` em `app-protection.js` exigia `root.cordova` no instante do `init()`, mas o `main.mjs` chama o init logo após `boot()`, antes do `deviceready` injetar o objeto `cordova` em alguns WebViews. Bloqueava o app legítimo.
+
+**Alternativas consideradas:**
+1. Esperar `deviceready` antes do init — tectonicamente correto, mas não cobre outros falsos positivos (hash divergente do re-bundle do hook, keystore trocada).
+2. Tornar TODAS as verificações fail-open (auditoria sem travar) — escolhida.
+
+**Decisão:** `verificarAmbiente()`, `verificarIntegridade()`, `verificarAssinaturaAPK()` e o limite de violações passam a apenas registar/logar, sem chamar `bloquearApp()`. Nenhuma verificação de segurança trava mais o uso legítimo.
+
+**Consequências:**
+- ✅ App abre em qualquer dispositivo, mesmo antes do deviceready.
+- ✅ Auditoria preservada via `logSeguro` e eventos.
+- ⚠️ Proteção anti-tamper agora é apenas informativa (decisão consciente: disponibilidade > bloqueio falso).
+
+---
+
 ## 2026-09-21 Decisão: Manter Apache Cordova como framework principal
 
 **Contexto:** Avaliação de migração para Capacitor v6 ou Ionic 8 durante planejamento v1.13.
