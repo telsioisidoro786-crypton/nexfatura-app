@@ -1,0 +1,93 @@
+/** Cobertura de activation.js e telemetry.js (v1.18). */
+import { describe, it, beforeEach, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { loadModule, resetModuleGlobals } from '../helpers/coverage-loader.mjs';
+
+let Activation, Telemetry;
+let storage;
+
+function fakeStorage() {
+  const m = new Map();
+  return {
+    getItem: (k) => (m.has(k) ? m.get(k) : null),
+    setItem: (k, v) => m.set(k, String(v)),
+    removeItem: (k) => m.delete(k),
+  };
+}
+
+function load() {
+  resetModuleGlobals();
+  storage = fakeStorage();
+  globalThis.window = globalThis;
+  globalThis.localStorage = storage;
+  globalThis.document = {
+    getElementById: () => null,
+    createElement: () => ({ style: {}, addEventListener() {}, remove() {} }),
+    body: { appendChild() {} },
+  };
+  globalThis.dispatchEvent = () => {};
+  globalThis.CustomEvent = class {};
+  loadModule('activation.js');
+  loadModule('telemetry.js');
+  Activation = globalThis.Activation;
+  Telemetry = globalThis.Telemetry;
+}
+
+describe('Activation.coverage', () => {
+  beforeEach(load);
+  afterEach(() => { delete globalThis.document; delete globalThis.CustomEvent; });
+
+  it('gera installationId estável', () => {
+    const a = Activation.installationId();
+    const b = Activation.installationId();
+    assert.equal(a, b);
+    assert.match(a, /^[0-9a-f-]{36}$/i);
+  });
+
+  it('sem token não está ativo', () => {
+    assert.equal(Activation.isActive(), false);
+  });
+
+  it('token válido ativa; expirado não', () => {
+    const payload = Buffer.from(JSON.stringify({
+      installationId: Activation.installationId(),
+      validUntil: '2030-01-01',
+    })).toString('base64url');
+    storage.setItem('nexfatura_activation_token', payload + '.sig');
+    assert.equal(Activation.isActive(), true);
+    assert.equal(Activation.info().validUntil, '2030-01-01');
+
+    const expirado = Buffer.from(JSON.stringify({
+      installationId: Activation.installationId(),
+      validUntil: '2020-01-01',
+    })).toString('base64url');
+    storage.setItem('nexfatura_activation_token', expirado + '.sig');
+    assert.equal(Activation.isActive(), false);
+  });
+
+  it('endpoint por omissão e override', () => {
+    assert.equal(Activation.endpoint(), 'http://127.0.0.1:8787');
+    Activation.setEndpoint('http://192.168.1.10:8787/');
+    assert.equal(Activation.endpoint(), 'http://192.168.1.10:8787');
+  });
+
+  it('deactivate remove o token', () => {
+    storage.setItem('nexfatura_activation_token', 'x.y');
+    Activation.deactivate();
+    assert.equal(Activation.token(), null);
+  });
+});
+
+describe('Telemetry.coverage', () => {
+  beforeEach(load);
+
+  it('send() não envia quando inativo', async () => {
+    const r = await Telemetry.send();
+    assert.equal(r.ok, false);
+    assert.equal(r.reason, 'inativo');
+  });
+
+  it('init() arranca sem erro', async () => {
+    assert.equal(await Telemetry.init({ intervalMs: 60000 }), true);
+  });
+});

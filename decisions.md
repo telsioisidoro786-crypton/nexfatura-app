@@ -66,6 +66,25 @@
 
 ---
 
+## 2026-11-27 Decisão: NexFatura Control — licenciamento e telemetria (v1.18.0)
+
+**Contexto:** O APK é distribuído livremente e pode ser copiado/instalado sem autorização. O usuário quer controle sobre quem usa, ver negócios ativos por versão e enviar mensagens. O projeto era deliberadamente offline-first, sem backend.
+
+**Alternativas consideradas:**
+1. Backend remoto/Serverless — descartado para arranque (custos/contas).
+2. Servidor Node local na máquina do administrador — escolhido (sem custos, funciona offline, dados locais).
+3. Push real FCM — descartado; polling no heartbeat é suficiente e funciona no Cordova.
+
+**Decisão:** Criado `nexfatura-control/` (Express + sql.js/SQLite em WebAssembly, sem binários nativos): painel web com login, cards de presença, tabela de instalações, gestão de licenças (chaves `NXF-*` assinadas HMAC) e compositor de mensagens com confirmação de entrega. No app: `activation.js` (ID de instalação anónimo + token de ativação; overlay bloqueia até ativar) e `telemetry.js` (heartbeat com agregados de vendas + polling de mensagens via notificação local). CSP atualizada. Nenhum dado pessoal é enviado.
+
+**Consequências:**
+- ✅ Controle real de quem usa o APK (sem licença, app não abre).
+- ✅ Visibilidade de online/offline, versões e negócios; mensagens individual/coletivo.
+- ⚠️ Servidor escuta em 127.0.0.1:8787 por omissão; para aparelhos na rede, configurar IP e proteger com HTTPS.
+- ⚠️ Sem licença ativa o app fica bloqueado — é necessário gerar licença no painel antes de usar.
+
+---
+
 ## 2026-09-21 Decisão: Manter Apache Cordova como framework principal
 
 **Contexto:** Avaliação de migração para Capacitor v6 ou Ionic 8 durante planejamento v1.13.

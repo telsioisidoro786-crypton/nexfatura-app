@@ -35,6 +35,7 @@
     els.nifInput = document.getElementById('settings-company-nif');
     els.addressInput = document.getElementById('settings-company-address');
     els.phoneInput = document.getElementById('settings-company-phone');
+    els.controlUrlInput = document.getElementById('settings-control-url');
     els.footerInput = document.getElementById('settings-receipt-footer');
     els.logoInput = document.getElementById('settings-logo-input');
     els.logoPreviewWrap = document.getElementById('settings-logo-preview-wrap');
@@ -296,6 +297,9 @@
         els.nifInput.value = currentSettings.companyNIF || '';
         els.addressInput.value = currentSettings.companyAddress || '';
         els.phoneInput.value = currentSettings.companyPhone || '';
+        if (els.controlUrlInput && window.Activation) {
+          els.controlUrlInput.value = window.Activation.endpoint();
+        }
         els.footerInput.value = currentSettings.receiptFooter || '';
         renderLogoPreview(currentSettings.companyLogo || null);
 
@@ -595,6 +599,7 @@
       companyNIF: els.nifInput.value.trim(),
       companyAddress: els.addressInput.value.trim(),
       companyPhone: els.phoneInput.value.trim(),
+      controlUrl: els.controlUrlInput ? els.controlUrlInput.value.trim() : '',
       receiptFooter:
         els.footerInput.value.trim() || 'Obrigado pela preferência! Guarde este talão.',
       paymentExpressNumber: els.expressInput.value.trim(),
@@ -611,6 +616,11 @@
     if (pendingLogoDataUrl !== undefined) {
       payload.companyLogo = pendingLogoDataUrl; // pode ser uma dataURL nova ou null (remover)
     }
+    // v1.18 — endereço do servidor de licenças/telemetria.
+    if (payload.controlUrl && window.Activation) {
+      window.Activation.setEndpoint(payload.controlUrl);
+    }
+    delete payload.controlUrl; // não é campo da BD; fica no localStorage
     window.db.settings
       .update(1, payload)
       .then(function () {

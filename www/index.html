@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="format-detection" content="telephone=no">
 <!-- CSP: sem 'unsafe-inline' (scripts movidos para módulos), rede limitada ao manifesto OTA e tiles OSM -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob: gap:; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: content:; connect-src 'self' https://telsioisidoro786-crypton.github.io https://tile.openstreetmap.org; object-src 'none'; frame-src 'none'; worker-src 'self' blob:; base-uri 'self'; form-action 'self';"><link rel="icon" type="image/png" href="img/icon.png">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob: gap:; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: content:; connect-src 'self' https://telsioisidoro786-crypton.github.io https://tile.openstreetmap.org http://127.0.0.1:8787 https://api.frankfurter.dev https://nominatim.openstreetmap.org; object-src 'none'; frame-src 'none'; worker-src 'self' blob:; base-uri 'self'; form-action 'self';"><link rel="icon" type="image/png" href="img/icon.png">
 <link rel="apple-touch-icon" href="img/icon.png">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#16213e">
@@ -829,6 +829,10 @@
 
           <label class="field-label" for="settings-company-phone" data-i18n="settings.company.phone">Telefone de Contacto</label>
           <input id="settings-company-phone" type="tel" class="input-field" placeholder="Ex.: 923 000 000">
+
+          <label class="field-label" for="settings-control-url">Servidor de Controlo (licenças/telemetria)</label>
+          <input id="settings-control-url" type="url" class="input-field" placeholder="http://192.168.1.10:8787">
+          <p class="field-hint">Endereço do NexFatura Control. Por omissão: http://127.0.0.1:8787.</p>
 
           <label class="field-label" data-i18n="settings.company.logo">Logótipo</label>
           <div class="logo-upload-row">

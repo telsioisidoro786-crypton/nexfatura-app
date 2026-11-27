@@ -23,6 +23,10 @@ import './privacy.js';
 // 1e. Backup e sincronização com servidor remoto (opcional)
 import './cloud-sync.js';
 
+// 1e-b. v1.18 — Licenciamento e telemetria (NexFatura Control)
+import './activation.js';
+import './telemetry.js';
+
 // 1f. Câmbio (Frankfurter API) — taxas de moeda com cache offline
 import './fx.js';
 
@@ -131,6 +135,13 @@ if (typeof window !== 'undefined') {
   boot().catch(function (err) {
     console.error('[main] Boot falhou:', err);
   });
+
+  // v1.18 — Exige licença ativa; só depois inicia a telemetria.
+  if (window.Activation) {
+    window.Activation.init().then(function (ativo) {
+      if (ativo && window.Telemetry) window.Telemetry.init();
+    });
+  }
 
   // Inicializa proteção da aplicação (após o boot, quando Cordova está disponível)
   if (window.AppProtection) {
