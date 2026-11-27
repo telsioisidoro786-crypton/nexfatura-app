@@ -128,6 +128,26 @@
 
 ---
 
+## 2026-11-27 Decisão: Fatura fiscal em 2 vias com QR + leitor USB no Desktop (v1.21.0)
+
+**Contexto:** A impressão fiscal já trazia nº/NIF/IVA/hash, mas faltava QR AGT, via empresa, e a impressão no desktop strippingava ESC/POS (shimconvertia bytes em texto). O leitor no desktop dependia apenas do modo teclado (foco).
+
+**Decisão:**
+- `qr.js` (novo, sem dependências): gera QR byte-mode (correção M, versões 1..10) como matriz e SVG dataURL. Payload = `NEXFATURA|docNo|hash16|NIF|total`.
+- `fiscal-ui.js`: `buildFiscalDocText(doc, settings, via)` acrescenta via cliente/empresa, série/ano, taxa por linha, assinatura/keyId e payload QR. `printFiscalDoc` imprime **2 vias** (cliente + empresa). No desktop usa `Desktop.imprimir(html)` com QR em imagem; no APK usa `Printer.print` + `EscposPrinter.printQr` (QR nativo ESC/POS).
+- Gate `escposEnabled` removido (a seleção da impressora ESC/POS já é autorização explícita).
+- `scanner-mlkit.js`: corrigido o nome do plugin para `cordova.plugins.mlkit.barcodeScanner` (o real, conforme plugin.xml) — antes era código morto.
+- Desktop: `node-hid` instalado e integrado em `electron/main.js` — enumera leitores HID, abre o primeiro, lê códigos terminados em Enter e envia `nexfatura:barcode` ao renderer via IPC. `cordova-shim.js` propaga `nexfatura:hid-barcode`; `pdv.js` escuta e adiciona ao carrinho.
+- Reimpressão pós-restart recupera `fiscalDoc` da BD por `sourceRef.saleId`; WhatsApp passa o mesmo doc.
+
+**Consequências:**
+- ✅ Fatura completa impressa (cliente + empresa) com QR nos dois plataformas.
+- ✅ Leitor USB HID no desktop funciona sem depender de foco/campo.
+- ⚠️ QR gerado em JS puro (versões até 10) — payloads muito longos podem exceder a capacidade; o payload fiscal é curto (~70 chars).
+- ⚠️ `node-hid` é dependência nativa; o instalador inclui o binário pré-compilado.
+
+---
+
 ## 2026-09-21 Decisão: Manter Apache Cordova como framework principal
 
 **Contexto:** Avaliação de migração para Capacitor v6 ou Ionic 8 durante planejamento v1.13.

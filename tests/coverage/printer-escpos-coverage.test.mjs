@@ -75,12 +75,10 @@ describe('EscposPrinter.coverage — API real do plugin', () => {
     assert.equal(corte[1], '1D 56 42 00');
   });
 
-  it('print() rejeita quando desabilitado' , async () => {
+  it('print() funciona sem flag escposEnabled (v1.21)', async () => {
     await EscposPrinter.configure({ enabled: false });
-    await assert.rejects(
-      () => EscposPrinter.print({ identifier: 'POS-58' }, 'x'),
-      /desabilitada/
-    );
+    const r = await EscposPrinter.print({ identifier: 'POS-58' }, 'x');
+    assert.equal(r, undefined); // resolve sem erro; a seleção da impressora autoriza
   });
 });
 
