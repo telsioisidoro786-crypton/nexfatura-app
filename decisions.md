@@ -85,6 +85,30 @@
 
 ---
 
+## 2026-11-27 Decisão: Sincronização Celular + Desktop (v1.19.0)
+
+**Contexto:** APK e Desktop partilham o mesmo bundle e a mesma licença, mas cada um tinha dados locais isolados (IndexedDB). O backup existente exporta 17 tabelas mas faz `clear()+bulkAdd` (replace) e omite tabelas fiscais/proforma/auditoria.
+
+**Alternativas consideradas:**
+1. Reutilizar `importBackupData` com replace — descartado (destrutivo e não faz merge).
+2. Sync incremental com carimbo universal por tabela — descartado para já (`updatedAt` não é indexado/fiável em várias tabelas).
+3. Snapshot cifrado + merge por chave — escolhido.
+
+**Decisão:** Novo módulo `sync.js` no bundle:
+- `licenseId` (do token de ativação) agrupa APK + Desktop como a mesma empresa.
+- Snapshot = `exportBackupData()` cifrado com `CryptoNexFatura.encryptObject` (AES-GCM, chave já na RAM após login). Servidor vê só ciphertext.
+- Nuvem: `/api/sync/push` e `/api/sync/pull` no `nexfatura-control` (tabelas `sync_snapshots` + `sync_events`, limite 25 MB, manter 5 snapshots por instalação).
+- USB: ficheiro `.enc` em `Download/NexFatura/` via ponte Electron (`Desktop.gravarFicheiroSync`/`lerFicheiroSync`/`listarFicheirosSync`) ou transferência no APK.
+- Merge: insere só o que falta por chave (`receiptNumber`, `docKey`, `barcode`, `username`...); documentos fiscais **nunca** são alterados (append-only); outras tabelas usam "última alteração ganha" por `updatedAt`/`createdAt`.
+
+**Consequências:**
+- ✅ Mesma empresa vê os mesmos dados no celular e no desktop, com ou sem internet.
+- ✅ Nenhum dado em claro no servidor; PIN continua a ser a chave de descriptografia.
+- ⚠️ Contadores locais (nº de recibo, sequência fiscal) não são coordenados entre dispositivos — colisões são resolvidas por ignorar o registo duplicado.
+- ⚠️ Tabelas fiscais/proforma não entram no backup padrão; o snapshot de sync usa `exportBackupData()` (17 tabelas) —documentos fiscais sincronizam só se presentes nesse snapshot.
+
+---
+
 ## 2026-09-21 Decisão: Manter Apache Cordova como framework principal
 
 **Contexto:** Avaliação de migração para Capacitor v6 ou Ionic 8 durante planejamento v1.13.
