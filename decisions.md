@@ -148,6 +148,24 @@
 
 ---
 
+## 2026-11-29 Decisão: Manter sessão após update + notificações personalizadas (v1.21.4)
+
+**Contexto:** Após o auto-update do desktop (que fecha/reabre o app) e após imports com `location.reload()`, o utilizador voltava ao ecrã de login. Além disso, as notificações do Windows apareciam como `electron.app.NexFatura`.
+
+**Correções:**
+- `crypto.js`: `saveSessionKey()` guarda a chave AES derivada em `sessionStorage` (vive só nesta sessão; nunca vai ao servidor/localStorage). Chave passou a `extractable: true` para permitir isto. `restoreFromSession()` reimporta a chave no boot sem pedir PIN.
+- `auth.js`: novo `getSessionPayload()` devolve o payload JWT (sub/username/role/branchId).
+- `app.js`: no `boot()`, restaura `App.state.currentUser` a partir do JWT e reidrata o Crypto antes do safety timeout — sem voltar ao login.
+- `electron/main.js`: `app.setAppUserModelId('NexFatura.PDV')` e notificação com `appId`/ícone próprios. Botão "Verificar atualizações" usa `Desktop.verificarAtualizacoes()` (autoUpdater do Electron) em vez do OTA de APK; `downloadUpdate` protegido quando não há verificação prévia.
+- `preload.js`: expõe `verificarAtualizacoes()` e `descarregarAtualizacao()`.
+
+**Consequências:**
+- ✅ Atualizar/importar mantém a conta ativa e a criptografia pronta.
+- ✅ Notificações aparecem com identidade "NexFatura".
+- ⚠️ A chave AES em `sessionStorage` é apagada ao fechar o app — novo arranque exige PIN (como antes).
+
+---
+
 ## 2026-09-21 Decisão: Manter Apache Cordova como framework principal
 
 **Contexto:** Avaliação de migração para Capacitor v6 ou Ionic 8 durante planejamento v1.13.
