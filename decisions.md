@@ -166,6 +166,22 @@
 
 ---
 
+## 2026-12-01 Decisão: Pagamento Misto + Despesas operacionais (v1.22.0)
+
+**Contexto:** Análise comparativa com ERP Negomil identificou duas dores diárias do lojista: dividir um pagamento entre métodos e registar despesas que não são compras de stock (renda, salários, luz, água).
+
+**Decisão:**
+- **Pagamento misto**: novo valor `"Misto"` no select de pagamento com dois pares método/valor; valida soma = total antes de gravar; `sale.payments` guarda as parcelas (campo opcional, compatível com vendas antigas); débito fiado no pagamento misto é apenas a parcela fiada; recibo imprime as parcelas.
+- **Despesas**: nova tabela Dexie v15 `expenses` (+ `expenses.js` + `expenses-ui.js`) com categorias fixas, valor, descrição, método e utilizador; view "Despesas" no submenu com formulário, resumo do mês, total por categoria e histórico removível.
+- Não se copiou contabilidade geral PGC, módulos verticais ou dependência de servidor — mantém-se o foco PDV/offline.
+
+**Consequências:**
+- ✅ Relatório pode cruzar Vendas − Compras − Despesas = lucro real.
+- ✅ Multicaixa já existia como método (`Multicaixa (TPA)`); geração de referência EMIS fica para fase seguinte.
+- ⚠️ QR fiscal mantém payload próprio (`docNo+hash+NIF+total`) — não foi encontrada especificação pública AGT.
+
+---
+
 ## 2026-09-21 Decisão: Manter Apache Cordova como framework principal
 
 **Contexto:** Avaliação de migração para Capacitor v6 ou Ionic 8 durante planejamento v1.13.
