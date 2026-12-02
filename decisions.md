@@ -182,6 +182,23 @@
 
 ---
 
+## 2026-12-02 Decisão: Multicaixa local, smoke-test pré-build e 405 no Control (v1.23.0)
+
+**Contexto:** Limpeza de caches Node/Electron (~300 MB libertados), erro 405 no painel e necessidade de testar antes de gerar versões.
+
+**Decisão:**
+- **Cache:** `npm cache clean --force` e remoção do cache do Electron (binários já em `node_modules`/instaladores publicados).
+- **405 no Control:** middleware `/api` com mapa de métodos aceites devolve **405 + header `Allow`** em JSON quando o método é inválido; fallback `/api/*` devolve 404 JSON (nunca HTML do SPA).
+- **Smoke tests:** `scripts/prebuild-smoke.mjs` (APK) e `prebuild-smoke.mjs` (Desktop) verificam ficheiros, módulos no bundle, requires do Electron e servem o bundle em HTTP local antes da build. Ligados via `prebuild:android:release` e `predist`.
+- **Multicaixa local:** `multicaixa.js` gera entidade (configurável em Definições, default `12345`) + referência determinística de 9 dígitos (FNV-1a do recibo+total) + valor. Funciona no método principal e em pagamento misto; referência impressa no recibo e estável na reimpressão. Estrutura preparada para trocar por API EMIS.
+
+**Consequências:**
+- ✅ Menos versões quebradas: o smoke falha a build antes de consumir minutos no Gradle/electron-builder.
+- ✅ Erros HTTP do painel claros e com `Allow`.
+- ⚠️ Referência Multicaixa é local (não validada pela EMIS) — serve para controlo interno até integração real.
+
+---
+
 ## 2026-09-21 Decisão: Manter Apache Cordova como framework principal
 
 **Contexto:** Avaliação de migração para Capacitor v6 ou Ionic 8 durante planejamento v1.13.
