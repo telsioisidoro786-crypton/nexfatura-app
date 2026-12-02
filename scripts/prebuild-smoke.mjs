@@ -27,13 +27,16 @@ function verificar() {
     'js/qr.js',
     'js/expenses.js',
     'js/multicaixa.js',
+    'js/batches.js',
+    'js/recurring.js',
+    'js/stock-alerts.js',
   ];
   const faltando = obrigatorios.filter((f) => !fs.existsSync(path.join(WWW, f)));
   if (faltando.length) throw new Error('Ficheiros em falta: ' + faltando.join(', '));
   console.log('[smoke] ficheiros obrigatórios presentes');
 
   const bundle = fs.readFileSync(path.join(WWW, 'dist', 'app.bundle.js'), 'utf8');
-  const marcas = ['Activation', 'Telemetry', 'Sync', 'Sequence', 'NexQR', 'Expenses', 'Multicaixa'];
+  const marcas = ['Activation', 'Telemetry', 'Sync', 'Sequence', 'NexQR', 'Expenses', 'Multicaixa', 'Batches', 'Recurring', 'StockAlerts'];
   const faltamMarcas = marcas.filter((m) => !bundle.includes(m));
   if (faltamMarcas.length) throw new Error('Marcas ausentes no bundle: ' + faltamMarcas.join(', '));
   console.log('[smoke] bundle válido');

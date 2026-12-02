@@ -3,9 +3,9 @@ $line = $raw | Where-Object { $_ -like 'password=*' } | Select-Object -First 1
 $tok = $line.Substring(9).Trim()
 $h = @{ Authorization = "Bearer $tok"; Accept = "application/vnd.github+json" }
 $relBody = @{
-  tag_name = 'v1.23.0'
-  name = 'NexFatura Desktop v1.23.0'
-  body = 'Pagamentos Multicaixa com referência local no recibo; entidade configurável.'
+  tag_name = 'v1.24.0'
+  name = 'NexFatura Desktop v1.24.0'
+  body = 'Lotes e validade, perfil Contabilista, faturação recorrente e alertas de stock ativos.'
   draft = $false
   prerelease = $false
 } | ConvertTo-Json -Depth 5
@@ -14,7 +14,7 @@ try {
   $uploadUrl = ($r.upload_url -replace '\{.*$','') + '?name='
   Write-Output ("Release: " + $r.html_url)
   $dir = 'C:\Users\Administrador\Documents\mini-pdv-offline-www\nexfatura-desktop\dist'
-  foreach ($a in @('NexFatura Setup 1.23.0.exe','latest.yml','NexFatura Setup 1.23.0.exe.blockmap')) {
+  foreach ($a in @('NexFatura Setup 1.24.0.exe','latest.yml','NexFatura Setup 1.24.0.exe.blockmap')) {
     $f = Join-Path $dir $a
     if (-not (Test-Path $f)) { Write-Output ("ausente " + $a); continue }
     & curl.exe -sS -X POST ($uploadUrl + [uri]::EscapeDataString($a)) -H ("Authorization: Bearer " + $tok) -H 'Accept: application/vnd.github+json' -H 'Content-Type: application/octet-stream' --data-binary ('@' + $f) -o NUL
