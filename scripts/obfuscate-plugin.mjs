@@ -67,6 +67,12 @@ function obfuscateStrings(options = {}) {
 
         if (!isFunctionArg) continue;
 
+        // NUNCA ofuscar chaves de objeto: se depois da string vem ':',
+        // é uma propriedade (ex.: 'stroke-width': 2). Ofuscá-la gera
+        // `_s(0): 2` → SyntaxError no Rollup.
+        const depois = code.slice(m.index + full.length).match(/^\s*:/);
+        if (depois) continue;
+
         // Só ofuscar strings com tamanho suficiente
         if (content.length < threshold) continue;
 

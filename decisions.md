@@ -199,6 +199,106 @@
 
 ---
 
+## 2026-12-06 Hotfix v1.25.2 — Erro ao finalizar venda (corrigido)
+
+**Sintoma:** "Erro ao finalizar venda: %1$s" (placeholder i18n não substituído) e depois "Transaction committed too early".
+
+**Causas (em cadeia):**
+1. `i18n.tf` só substituía `{0}/{1}`, mas os JSON usam `%1$s` → mensagem opaca.
+2. Hooks Dexie `async` (criptografia) devolviam Promises gravadas como valores → `#<Promise> could not be cloned`.
+3. Hook `reading` com `obj=null` → `Cannot read properties of null (reading 'companyName')`.
+4. `stockMovements.add(trail)` não aguardado dentro da transação.
+5. **Causa final:** `Sequence.next('receipt','')` (fetch ao servidor, v1.20) corria **dentro** da transação Dexie → "Transaction committed too early".
+
+**Correções:**
+- `i18n.tf` suporta `%1$s`; hooks Dexie síncronos (`sync-crypto.js`) com defesas null; `trilhaPromise` aguardada; reserva do número global movida para **antes** da transação (`globalSeqPromise.then(...)`).
+
+**Validação:** 10 vendas consecutivas sem erro e todas gravadas; 591 testes passando.
+
+---
+
+## 2026-12-06 Correções de UI: carrinho, stock +/- e temas
+
+**Contexto:** Utilador reportou 3 problemas após as correções de venda.
+
+**Causas e correções:**
+1. **Botões do carrinho inatingíveis:** `.sheet-panel` tinha `max-height:88vh` sem `overflow-y`. Com o formulário completo (desconto, pagamento, misto, cliente, entrega, troco, totais, 2 botões) os botões ficavam fora da área. Corrigido: `overflow-y:auto` no painel + `position:sticky` nos botões no fundo.
+2. **+/− do stock não funcionava:** dupla causa — (a) `stockMovements.add(trail)` não aguardado na transação (mesmo bug das vendas), corrigido com `trailPromise.then(...)`; (b) a lista é **virtual** (`createVirtualList` usa `innerHTML`) e os listeners ligados em `renderProductRow` eram descartados ao serializar `outerHTML`. Corrigido com **event delegation** no container (`data-product-id` + `data-action`), cobrindo também histórico e etiquetas.
+3. **Temas estáticos:** investigação mostrou que `applyTheme` funciona corretamente (`Claro → rgb(244,244,245)`, `Escuro → rgb(9,9,11)`, `Sistema → media query`). O problema era perceção durante transições rápidas; nenhuma alteração de código necessária.
+
+**Validação no browser:** carrinho com scroll e botão sticky visível; stock 4→5 com trilha `delta:1`; temas claro/escuro confirmados por `getComputedStyle`.
+
+---
+
+## 2026-12-06 Tela "Como Funciona" (tour guiado, v1.26)
+
+**Pedido:** Tela de apresentação com animações, áreas, sessões e funcionalidades, dentro do app (APK + Desktop), estilo tour guiado por secções.
+
+**Implementação:**
+- `www/js/tour.js` — 7 slides (Offline, PDV, Fiscal AGT, Impressão, Sync, Licença/Painel, Gestão), navegação por botões/pontos, botão final "Começar a usar" → PDV.
+- View `#view-tour` no `index.html`; registada em `App.views` e `App.MORE_TAB_VIEWS`; `onShow` chama `Tour.onShow()`.
+- `Auth.ACCESS_BY_ROLE`: `tour` adicionado a **todos os papéis** (view informativa).
+- CSS em `app.css`: cartão com borda colorida por slide, animações `tour-in`/`tour-pop`/`tour-fade`, `prefers-reduced-motion`, tags legíveis em tema claro/escuro, controlos compactos (`min-height:240px`) para não ficarem atrás da `.tab-bar` fixa.
+
+**Ajustes de layout:** `.app-main` já tem `padding-bottom:96px` para a tab-bar; o `.tour-wrap` foi compactado e a dica escondida no 1.º slide.
+
+**Testes:** 591/591 passando (3 assertions de contagem de views atualizadas). Validação no browser: view `tour`, botão a 488px acima da tab-bar (512px), 7 dots, navegação funcional.
+
+### Refinação visual (pedido do utilizador)
+- **Problema reportado:** "cara de IA", marca lateral, emojis — precisava de aspeto profissional/moderno.
+- **Decisão:** Só **Motion + ícones SVG (Lucide/ShadCN)**, sem GSAP/Three.js, visual profissional e contido.
+- **Motion integrado offline-first:** descarregado de `cdn.jsdelivr.net/npm/motion@12.23.12` (+ `motion-dom`, `motion-utils`) para `www/js/vendor/`, imports relativos resolvidos, incluído no bundle via Rollup → **sem dependência de rede em runtime**. Bundle 514KB.
+- `tour.js` reescrito: 7 ícones SVG Lucide (zap, shoppingCart, receipt, printer, refresh, shield, chart), `animate()` + `stagger()` do Motion, fallback CSS. Zero emojis.
+- CSS reescrito: cartão ShadCN (superfície zinc, borda, raio, linha de acento esmeralda no topo), ícone em badge quadrado 52px, badges de pontos com check SVG, progresso em segmentos, botões com seta SVG, `prefers-reduced-motion` respeitado.
+- **Validação no browser:** `temEmoji:false`, 4 SVGs por slide, botão "Seguinte" visível (480px < tab-bar 512px), navegação 1→2→3 funcional, 591 testes passando.
+
+---
+
+## 2026-12-06 Correção: "Esqueci o PIN" não funcionava
+
+**Sintoma:** botão não abria nada (ou mostrava apenas "contacte o administrador").
+
+**Causa:** `handleForgotPin()` exigia `App.state.currentUser` com `role === 'admin'` — impossível no ecrã de login (ainda não há sessão). O modal do `settings.js` também exigia `currentUser`.
+
+**Decisão (utilizador):** recuperação por **chave NXF**, **apenas administrador**.
+
+**Implementação:**
+- `www/js/pin-recovery.js` (novo): gera chave `NXF-XXXX-XXXX-XXXX` no primeiro arranque, guarda em `settings.recoveryKey` (base64) + `localStorage`; `ensure()`, `get()`, `renovar()`, `redefinirPin(chave, novoPin)` com validação e auditoria.
+- `db.js`: `DEFAULT_SETTINGS.recoveryKey = null`.
+- `login.js`: `handleForgotPin` reescrito — modal com chave NXF + novo PIN + confirmação, sem sessão; perfis não-admin veem mensagem de contacto.
+- `settings.js` + `index.html`: botão "Chave de recuperação" em Definições (mostrar, copiar, gerar nova — invalida a anterior).
+- `app.js`: `PinRecovery.ensure()` no boot.
+- CSS: `.recovery-key-box` mono esmeralda.
+
+**Validação no browser:** chave gerada; modal abriu e redefiniu PIN (4321 válido, 9999 inválido); chave errada rejeitada; login com novo PIN OK; botão Definições mostra a chave; 591 testes passando.
+
+---
+
+## 2026-12-06 Prioridade Alta — Gráficos no app
+
+**Pedido:** adicionar gráficos, prioridade alta da análise.
+
+**Análise prévia (agentes explore):**
+- Único gráfico existente: barras SVG em Relatórios (`reports.js:1504-1614`). Resto são listas com mini-barras.
+- Sem dashboard/overview — app arranca no PDV (`app.js:10`).
+- `expenses`, `stockBatches`, `recurring` **não entram no backup/sync** (`db.js:621-639`) — risco para o gráfico de lucro real entre APK/Desktop (documentado, por resolver na estabilização do sync).
+
+**Implementado (todos SVG puro, zero dependências, Motion para animação):**
+- `www/js/charts.js` (novo): `Charts.donut()`, `Charts.bars()`, `Charts.sparkline()` — reutilizáveis, com legenda, valores centrais, cores ShadCN, `prefers-reduced-motion`.
+- `www/js/dashboard.js` (novo): agregador de `sales`, `expenses`, `purchases`, `products`, `deliveries`, `customers`, `creditTx`, `fiscalDocs`. Calcula **lucro real = Vendas − Compras − Despesas** (antes só existia em comentários), ticket médio, pagamentos, top produtos, evolução diária, alertas de stock, fiado, entregas pendentes, docs por assinar.
+- View `#view-dashboard` ("Visão Geral") com 9 KPI cards + sparkline + rosca + barras; botão "Mais → Visão Geral"; registada em `App.views`, `MORE_TAB_VIEWS` e RBAC dos 4 papéis; `onShow` chama `Dashboard.onShow()`.
+- Relatórios: rosca de pagamentos (`reports-payment-chart`) e gráfico de barras da Curva ABC (`reports-abc-chart`), reaproveitando `renderPaymentBreakdown()` e `renderAbc()` sem novas consultas.
+- CSS: `.chart-donut*`, `.chart-legend*`, `.chart-bar-*`, `.chart-sparkline`, `.dash-*`.
+- Testes RBAC atualizados (admin 12, lojista 11, caixista 5 views).
+
+**Correções colaterais:**
+- `scripts/obfuscate-plugin.mjs`: não ofuscar mais chaves de objeto (`'stroke-width': x` era transformado em `_s(N): x` → SyntaxError no Rollup); afetava `charts.js`.
+- `reports.js`: usar `window.Charts` (o IIFE tem parâmetro `window`, não `root`, e o erro era engolido pelo catch do refresh).
+
+**Validação no browser:** dashboard com `view:dashboard`, sparkline=1, rosca=1 segmento + legenda=4, barras=6, lucro 74.000 Kz; Relatórios com rosca=1, legenda=4, ABC barras=1+lista=1, gráfico vendas=14 barras. 591 testes passando. Bundle de produção OK.
+
+---
+
 ## 2026-09-21 Decisão: Manter Apache Cordova como framework principal
 
 **Contexto:** Avaliação de migração para Capacitor v6 ou Ionic 8 durante planejamento v1.13.

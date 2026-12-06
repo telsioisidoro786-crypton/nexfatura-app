@@ -88,10 +88,10 @@ describe('Sistema de Auth/Login Estruturado v1.12', () => {
   });
 
   describe('Login.ACCESS_BY_ROLE (Matriz de Acesso RBAC)', () => {
-    it('admin tem acesso a todas as 10 vistas', () => {
+    it('admin tem acesso a todas as 12 vistas', () => {
       const { Auth } = win;
       const adminViews = Auth.ACCESS_BY_ROLE.admin;
-      assert.equal(adminViews.length, 10);
+      assert.equal(adminViews.length, 12);
       assert.ok(adminViews.includes('pdv'));
       assert.ok(adminViews.includes('products'));
       assert.ok(adminViews.includes('register'));
@@ -104,10 +104,10 @@ describe('Sistema de Auth/Login Estruturado v1.12', () => {
       assert.ok(adminViews.includes('settings'));
     });
 
-    it('lojista tem acesso a 9 vistas (sem settings)', () => {
+    it('lojista tem acesso a 11 vistas (sem settings)', () => {
       const { Auth } = win;
       const lojistaViews = Auth.ACCESS_BY_ROLE.lojista;
-      assert.equal(lojistaViews.length, 9);
+      assert.equal(lojistaViews.length, 11);
       assert.ok(lojistaViews.includes('pdv'));
       assert.ok(lojistaViews.includes('products'));
       assert.ok(lojistaViews.includes('register'));
@@ -120,10 +120,10 @@ describe('Sistema de Auth/Login Estruturado v1.12', () => {
       assert.ok(!lojistaViews.includes('settings'));
     });
 
-    it('caixista tem acesso a 3 vistas (pdv, customers, deliveries)', () => {
+    it('caixista tem acesso a 5 vistas (pdv, customers, deliveries, dashboard, tour)', () => {
       const { Auth } = win;
       const caixistaViews = Auth.ACCESS_BY_ROLE.caixista;
-      assert.equal(caixistaViews.length, 3);
+      assert.equal(caixistaViews.length, 5);
       assert.ok(caixistaViews.includes('pdv'));
       assert.ok(caixistaViews.includes('customers'));
       assert.ok(caixistaViews.includes('deliveries'));
@@ -235,8 +235,10 @@ describe('Sistema de Auth/Login Estruturado v1.12', () => {
       // Verifica que lojista não tem settings
       assert.ok(!Auth.ACCESS_BY_ROLE.lojista.includes('settings'));
 
-      // Verifica que caixista é restrito
-      assert.equal(Auth.ACCESS_BY_ROLE.caixista.length, 3);
+      // Caixista: PDV + clientes + entregas + dashboard + tour
+      assert.equal(Auth.ACCESS_BY_ROLE.caixista.length, 5);
+      assert.ok(Auth.ACCESS_BY_ROLE.caixista.includes('tour'));
+      assert.ok(Auth.ACCESS_BY_ROLE.caixista.includes('dashboard'));
     });
   });
 

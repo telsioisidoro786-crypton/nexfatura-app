@@ -13,7 +13,7 @@
 (function () {
   'use strict';
 
-  var CACHE_VERSION = 'nexfatura-v1.13.0';
+  var CACHE_VERSION = 'nexfatura-v1.26.0';
   var CACHE_STATIC = CACHE_VERSION + ':static';
   var CACHE_NAV = CACHE_VERSION + ':navigation';
 

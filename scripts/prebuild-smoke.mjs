@@ -31,13 +31,20 @@ function verificar() {
     'js/recurring.js',
     'js/stock-alerts.js',
     'js/labels.js',
+    // v1.26 — recuperação de PIN, gráficos, dashboard e tour
+    'js/sync-crypto.js',
+    'js/pin-recovery.js',
+    'js/charts.js',
+    'js/dashboard.js',
+    'js/tour.js',
+    'js/vendor/motion.mjs',
   ];
   const faltando = obrigatorios.filter((f) => !fs.existsSync(path.join(WWW, f)));
   if (faltando.length) throw new Error('Ficheiros em falta: ' + faltando.join(', '));
   console.log('[smoke] ficheiros obrigatórios presentes');
 
   const bundle = fs.readFileSync(path.join(WWW, 'dist', 'app.bundle.js'), 'utf8');
-  const marcas = ['Activation', 'Telemetry', 'Sync', 'Sequence', 'NexQR', 'Expenses', 'Multicaixa', 'Batches', 'Recurring', 'StockAlerts', 'Labels'];
+  const marcas = ['Activation', 'Telemetry', 'Sync', 'Sequence', 'NexQR', 'Expenses', 'Multicaixa', 'Batches', 'Recurring', 'StockAlerts', 'Labels', 'PinRecovery', 'Charts', 'Dashboard', 'Tour'];
   const faltamMarcas = marcas.filter((m) => !bundle.includes(m));
   if (faltamMarcas.length) throw new Error('Marcas ausentes no bundle: ' + faltamMarcas.join(', '));
   console.log('[smoke] bundle válido');
