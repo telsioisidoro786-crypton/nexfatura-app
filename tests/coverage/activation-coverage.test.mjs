@@ -48,13 +48,16 @@ describe('Activation.coverage', () => {
     assert.equal(Activation.isActive(), false);
   });
 
-  it('token válido ativa; expirado não', () => {
+  it('v1.26.2 — assinatura falsa NÃO ativa (isActive exige verifyToken no boot)', async () => {
     const payload = Buffer.from(JSON.stringify({
       installationId: Activation.installationId(),
       validUntil: '2030-01-01',
     })).toString('base64url');
     storage.setItem('nexfatura_activation_token', payload + '.sig');
-    assert.equal(Activation.isActive(), true);
+    // Sem WebCrypto no ambiente de teste, verifyToken() falha → isActive() falha.
+    // Isto é a correção da vulnerabilidade: token modificado no storage não ativa.
+    assert.equal(await Activation.verifyToken(), false);
+    assert.equal(Activation.isActive(), false);
     assert.equal(Activation.info().validUntil, '2030-01-01');
 
     const expirado = Buffer.from(JSON.stringify({

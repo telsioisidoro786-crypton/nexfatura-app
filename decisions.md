@@ -274,6 +274,125 @@
 
 ---
 
+## 2026-12-08 Correção "Failed to fetch" na ativação + ativação offline por ficheiro (NÃO publicada)
+
+**Sintoma:** ao introduzir a licença no APK v1.26.0 (celular), aparecia "Failed to fetch".
+
+**Causas:**
+1. Endpoint por omissão `http://127.0.0.1:8787` — no celular, `127.0.0.1` é o próprio dispositivo.
+2. CSP bloqueava IPs LAN (`connect-src` só permitia `127.0.0.1:8787` e domínios fixos).
+3. O painel escutava só em `127.0.0.1` — o celular não conseguia ligar mesmo com o IP correto.
+4. Não havia campo para indicar o endereço do servidor no overlay de ativação.
+
+**Correções imediatas (código alterado, não publicado):**
+- `index.html`: `connect-src` passou a incluir `http: https:`.
+- `activation.js`: campo "Endereço do servidor" no overlay + mensagem de erro clara + `Activation.setEndpoint()` antes de ativar.
+- `server.js` (control): default `HOST=0.0.0.0`; regra de firewall criada para 8787; CORS `*` já existia.
+- IP LAN desta máquina: `192.168.202.186`. Ativação via LAN testada com sucesso (token 218 chars).
+
+**Decisão do utilizador:** servidor local **não serve para clientes distantes**. Optou por **ativação por ficheiro/chave offline**.
+
+**Implementado (não publicado):**
+- `nexfatura-control/licenses.js`: `makeActivationFile(lic, installationId)` → `<base64url>.<HMAC-SHA256>` assinado com `data/license-secret.key` (persistente).
+- `nexfatura-control/server.js`: `GET /api/admin/licenses/:id/activation-file?installationId=...` devolve `.nxact`.
+- `nexfatura-control/ui/src/App.jsx`: botão "Ficheiro .nxact" na tabela de licenças (download via fetch + blob).
+- `app-cordova/www/js/activation.js`: chave HMAC embebida (cópia de `license-secret.key` em `www/data/`), `Activation.importActivationFile()` valida assinatura/WebCrypto, expiração e installationId; overlay com botão "Importar ficheiro de ativação" + input `file`.
+- Funciona **sem rede**: o cliente recebe o `.nxact` por WhatsApp/email, importa no APK e fica ativado para sempre.
+
+**Validação:** ficheiro gerado com installationId correto → `importActivationFile` devolveu `ok:true`, `Activation.isActive()===true`, `info()` com negócio/validade corretos; assinatura inválida corretamente rejeitada. 591 testes passando, bundle gerado.
+
+**Estado:** alterações presentes no código, **sem bump de versão e sem builds/publicação** (decisão do utilizador: "Ainda não publicar").
+
+---
+
+## 2026-12-08 Auditoria de segurança (APK + Painel) — NÃO publicar v1.26.1 antes destas correções
+
+Metodologia: 2 agentes explore independentes (APK e Painel) + verificação direta. Nenhum ficheiro alterado pela auditoria.
+
+### 🔴 CRÍTICOS (bloqueantes)
+1. **Chave HMAC de licenciamento embebida no APK** — `activation.js:25` + `www/data/license-secret.key` (cópia exata de `nexfatura-control/data/license-secret.key`). Qualquer pessoa extrai a chave do bundle e forja `.nxact` com `installationId:''` e `validUntil` arbitrário → licenciamento 100% contornável. **Correção:** Ed25519 assimétrica (privada só no painel, pública no APK); rodar chave antiga e reemitir.
+2. **`isActive()` não verifica assinatura** — `activation.js:81-86`. Basta gravar `localStorage['nexfatura_activation_token']="<payload>.<lixo>"` para ativar. **Correção:** verificar HMAC/Ed25519 no boot.
+3. **Cifra de repouso fraca + chave mestra em `sessionStorage`** — `crypto.js:83-87,178-187` (CryptoKey extraível, serializada raw; `syncKey()` com fallback `'nexfatura'`); `sync-crypto.js:18-33` (XOR artesanal sem MAC/nonce); hooks Dexie gravam `enc1:` em vez de AES-GCM. **Correção:** chave aleatória por instalação via Android Keystore; eliminar fallback fixo; AES-GCM antes da escrita (`Dexie.waitFor`).
+4. **`SESSION_SECRET` volátil + cookie sem `Secure`** — `server.js:84,369`. Restart invalida todos os tokens de ativação e sessões; cookie em claro na LAN. **Correção:** persistir em `data/session-secret.key`, `Secure`+`Max-Age`, `SameSite=Strict`, `timingSafeEqual`.
+5. **Admin `admin/nexfatura` em `0.0.0.0` com firewall aberto** — `server.js:71,74,506`, `App.jsx:118-119`, `README.md:20`. UI pré-preenche e console imprime credenciais. **Correção:** falhar arranque sem `ADMIN_PASS`; remover defaults/echo; `scrypt`+`timingSafeEqual`; troca real de password; rate limiting.
+
+### 🟠 ALTO
+- JWT: segredo gerado e guardado no próprio `localStorage` (`auth.js:84-89`); `verifySessionToken()` é `async` mas `app.js:1137` trata como síncrono; `login.js:570` usa `JWT_TOKEN_KEY` undefined (ReferenceError engolida); logout não apaga token; restaura sessão sem checar `user.active`.
+- Recuperação de PIN: chave em base64 no `localStorage` + `settings` (viaja em sync/backup) = backdoor de admin (`pin-recovery.js:29-50`).
+- Lockout reseta `fails` a zero ao bloquear (`security.js:168-171`) → 5 novas tentativas após 15 min.
+- **Anti-tamper fail-open**: hash divergente → `true`; assinatura divergente ignorada; `nexfatura_test_mode` via localStorage desliga tudo; `RootDetection.check()` nunca chamado no boot (`app-protection.js:132-172,336-359`; `root-detection.js:56-74`).
+- Rate limiting inexistente (login, ativação, sync 25 MB, contadores); sem `helmet`.
+- CORS `*` global + download `.nxact` por GET (CSRF/exfiltração); revogação ineficaz offline.
+- Sync cifra com chave do emissor mas recetor descifra com a sua → pull falha ou grava em claro se crypto não pronta.
+- `auditLog.details` em XOR + recursão de hooks (log → hook → log).
+- `www/index.html` (overlay) injeta endpoint do localStorage em `value="..."` sem escape → XSS local.
+
+### ✅ POSITIVO
+PBKDF2 200k; AES-GCM-256 no backup; SQL 100% com placeholders (nenhuma injeção); Ed25519 no OTA; RBAC coerente; React sem `dangerouslySetInnerHTML`.
+
+### Correções IMPLEMENTADAS (2026-12-11 — não publicadas)
+
+1. **✅ Ed25519 para `.nxact`** — `licenses.js:makeActivationFile()` assina com `data/license-signing.key` (privada, 0600); `activation.js` embeda só a **pública** SPKI base64. Payload passa a incluir `licenseId`, `v:2`, `nonce`. `verifyToken()` valida no boot; `isActive()` só confia após verificação. **Chave HMAC antiga removida do APK** (`www/data/license-secret.key` apagado e adicionado ao `.gitignore`).
+   - Validação no browser: import OK, token válido → ativo, **payload adulterado com assinatura antiga → rejeitado**.
+2. **✅ `SESSION_SECRET` persistente** em `data/session-secret.key` (0600); cookie com `SameSite=Strict` + `Max-Age=43200` (+ `Secure` se `HTTPS=1`); `timingSafeEqual`; **log de credenciais removido**; defaults `admin/nexfatura` removidos do servidor e do UI — senha gerada aleatoriamente e mostrada uma vez.
+3. **✅ Anti-tamper fail-closed em produção** — `app-protection.js:verificarIntegridade()` bloqueia se hash divergir/faltar (dev mantém fail-open); root bloqueia por omissão (`nexfatura_root_allow=1` para opt-out) e `RootDetection.check()` já era chamado no boot.
+4. **✅ Rate limiting sem dependências** + headers de segurança no painel: global 300/min, login 5/15min, ativação 20/h, sync 30/min, contadores 60/min; `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `COOP`; limpeza periódica do mapa.
+   - Validação: 5×401 depois 429 ✅; headers presentes ✅.
+5. **✅ Sessão JWT corrigida** — `Auth.isSessionFresh()` síncrono no router (evita Promise truthy), `setSessionToken()`/`clearSessionToken()` públicos, `login.js` usa a API em vez de `JWT_TOKEN_KEY` privado, logout apaga token + segredo.
+6. **✅ Cifra de repouso reforçada** — `sync-crypto.js` reescrito: keystream `SHA-256(chave aleatória 32B | contador)` + **MAC de 16 bytes**, prefixo `enc2:`, sem fallback `'nexfatura'`, backward-compatible com `enc1:`. Adulteração → devolve `''` (fail-closed).
+   - Validação no browser: roundtrip OK, chave aleatória 64 hex, adulteração detetada ✅.
+7. **✅ XSS no overlay corrigido** — endpoint do `localStorage` atribuído via `.value`, não por template string.
+
+### Pendentes resolvidos (2026-12-11, mesma sessão)
+
+9. **✅ Recuperação de PIN segura** — `pin-recovery.js` reescrito: chave guardada **cifrada** (`enc2:`) no `localStorage`; `settings.recoveryKeyHash` guarda só **PBKDF2** da chave (seguro para sync/backup); validação por `Security.verifyPin` (não comparação de string); **lockout progressivo** 15min → 1h → 24h com contador monotónico. `db.js:DEFAULT_SETTINGS` trocou `recoveryKey` por `recoveryKeyHash`.
+   - Validação no browser: chave cifrada ✅, settings sem chave clara ✅, só hash ✅, redefinição para `5678` OK ✅, chave errada rejeitada com espera de 900 s ✅.
+10. **✅ CORS restrito** — `server.js` com `ORIGENS_PERMITIDAS` explícitas (`127.0.0.1:8788`, `capacitor://localhost`, `ionic://localhost`, `null` para `file://`, etc.); `Vary: Origin`. Validação: origem permitida recebe ACAO, origem maliciosa não ✅.
+11. **✅ Revogação online de `.nxact`** — `GET /api/revocations` público (só `licenseId`+`revokedAt`); tabela `licenses` ganhou coluna `revokedAt` com migração tolerante; `PATCH /api/admin/licenses/:id` regista a data; `Activation.checkRevocation()` no boot (best-effort — offline-first, sem rede continua ativo). `METODOS_API` completado (o `base` agora normaliza IDs e sufixos). Validação: revogar licença 4 → aparece na lista com `revokedAt` ✅; `Activation.info()` lê `licenseId` do `.nxact` ✅.
+
+**Testes finais:** APK 591/591, Painel 4/4, UI React build OK, smoke OK. **Estado: não publicado** (decisão do utilizador). Próximo: bump v1.26.2 e builds quando autorizado.
+
+---
+
+## 2026-12-11 — Sem logo Cordova + Motion Presentation de entrada
+
+**Pedido:** ao instalar o APK aparecia a logo do Cordova; substituir por apresentação animada.
+
+**Referências研究adas:** `heygen-com/hyperframes` (HTML→vídeo, frame.md — design system para a câmara), `howseen-ai/claude-motion-design` (seek(t) determinístico, anti-"AI motion", springs closed-form), `cth9191/animate` (shape morph, sprites, estilos). São ferramentas de **vídeo**, não aplicáveis directamente a splash de app — adoptámos os **princípios**: sequência determinística por tempo, springs com intenção, identidade própria (sem chrome genérico).
+
+### Splash nativo (logo Cordova removida)
+- Gerados **10 ficheiros `res/<drawable>/screen.png`** com PIL: fundo `#09090b`, halos esmeralda discretos, monograma N e wordmark "NexFatura / Ponto de Venda Offline" — **sem Apache Cordova**.
+- `config.xml`: `SplashScreen=screen`, `SplashScreenDelay=0`, `AutoHideSplashScreen=false` — o splash é escondido por JS (`navigator.splashscreen.hide()`) e a transição passa a ser controlada pela app.
+
+### Motion Presentation
+- `www/js/motion-intro.js` (novo): substitui o spinner `#app-loading`. 4 fases determinísticas (~1,6 s): glow → monograma (spring closed-form) → wordmark → subtítulo + barra de progresso → encerramento suave. Respeita `prefers-reduced-motion`. Usa Motion (já bundleado em `vendor/motion.mjs`, offline-first).
+- `index.html`: `#app-loading` reescrito com SVG do monograma, glow, barra e estado.
+- `css/app.css`: estilos `.motion-intro*`, fundo zinc-950, acento esmeralda.
+- `main.mjs`: import + `MotionIntro.play()` no arranque, cobrindo o boot.
+- **Validação no browser**: captura durante a animação mostrou monograma com transform de spring em curso, wordmark e barra visíveis; overlay removido ao concluir (`overlayRemovido:true`). 591 testes passando, smoke OK.
+
+## 2026-12-11 — Correção do loop de login após ativação
+
+**Sintoma:** depois de ativar com `.nxact` e entrar como Admin, aparecia o spinner e voltava ao ecrã de seleção de perfil.
+
+**Causa (em cadeia):**
+1. `Auth.createSessionToken()` existia mas **nunca era exportado** em `Auth` — o `login.js` chamava `Auth.createSessionToken(...)` → `undefined` → erro engolido → **JWT nunca gravado**.
+2. `login.js` escondia o login e navegava **antes** do JWT assíncrono ser guardado.
+3. `Auth.isSessionFresh()` lia `token.split('.')[0]` — num JWT o formato é `header.payload.sig`, portanto lia o **header** (`{"alg":"HS256","typ":"JWT"}`), sem `exp` → devolvia **false** → `App.navigate()` chamava `showLoginScreen()` → **loop**.
+
+**Correções:**
+- `auth.js`: exportar `Auth.createSessionToken`; `isSessionFresh()` passa a ler `partes[1]` (payload).
+- `login.js`: gerar/guardar o JWT **antes** de `hideLoginScreen()` + `App.navigate()`.
+
+**Validação no browser:** `fresh:true`, `jwt:240`, `loginDisplay:"none"`, `appDisplay:"block"`, `view:"settings"` — session mantida após 3,5 s ✅.
+
+### Ajustes após teste no servidor (mesma sessão)
+- **Problema:** a intro parecia "nem durar 2 s" e o modal de ativação estava estático (não dava scroll; zonas inferiores inacessíveis).
+- **Correção modal** (`activation.js:showOverlay`): `overflow-y:auto`, `align-items:flex-start`, `-webkit-overflow-scrolling:touch`, `overscroll-behavior:contain`, paddings e margens compactados. Validação: `ovOverflowY:auto`, `scrollMax:129px`, botão visível após scroll ✅.
+- **Correção intro** (`motion-intro.js`): fases 2–3 estendidas, **tempo mínimo visível ≈ 2,2 s** (`terminar` aos 2200 ms), barra com 1,5 s de duração, e **skip ao toque** para utilizadores frequentes. Validação: overlay presente e `opacity:1` aos 400 ms; removido às 2,6 s ✅.
+
+---
+
 ## 2026-12-06 Prioridade Alta — Gráficos no app
 
 **Pedido:** adicionar gráficos, prioridade alta da análise.

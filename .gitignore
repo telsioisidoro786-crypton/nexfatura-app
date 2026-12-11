@@ -63,3 +63,8 @@ backup-pre-v5/
 Thumbs.db
 
 build.exit
+
+# Chaves de licenciamento e sessao do painel (nunca versionar)
+www/data/license-secret.key
+nexfatura-control/data/license-signing.key
+nexfatura-control/data/session-secret.key
