@@ -386,6 +386,20 @@ PBKDF2 200k; AES-GCM-256 no backup; SQL 100% com placeholders (nenhuma injeção
 
 **Validação no browser:** `fresh:true`, `jwt:240`, `loginDisplay:"none"`, `appDisplay:"block"`, `view:"settings"` — session mantida após 3,5 s ✅.
 
+---
+
+## 2026-12-11 — PUBLICAÇÃO v1.26.2
+
+- **Versão**: `1.26.2` / `versionCode 12602` em `config.xml`, `package.json`, `app.js`, `fiscal/index.js`, `sw.js`, desktop `package.json`, `update.json`.
+- **Correção de build**: removido `android:debuggable="false"` do `config.xml` (lint do Gradle 8.14 falhava com `HardcodedDebugMode`); mantido `usesCleartextTraffic=true`.
+- **APK**: BUILD SUCCESSFUL, 16,2 MB, SHA256 `0f5996ccacb9c725bf9525feb03c12b482442df5b66f12332d2e5525dd0d3a8a`; copiado para `apks/` e `nexfatura-updates/apks/`.
+- **OTA**: `update.json` com changelog neutro, assinatura Ed25519 (auto-verificação ✅).
+- **Desktop**: `sync-bundle.js` rodado; 3/3 testes + smoke; `.exe` 83,1 MB + `latest.yml` + blockmap.
+- **Release GitHub**: `v1.26.2` (id `477655070`) com 3 assets; nomes renomeados via API PATCH para `NexFatura-Setup-1.26.2.exe`/`.blockmap` (o `gh upload` troca espaços por pontos e o `latest.yml` usa hífenes).
+- **Commits/push**: app `02c1148` (`sprint2/perf-ios`), desktop `c884b59` (`main`), updates `87f8a26` (`main`).
+- **Testes**: APK 591/591, Desktop 3/3, Control 4/4, UI React build OK, smoke OK.
+- **URL**: https://github.com/telsioisidoro786-crypton/nexfatura-desktop/releases/tag/v1.26.2
+
 ### Ajustes após teste no servidor (mesma sessão)
 - **Problema:** a intro parecia "nem durar 2 s" e o modal de ativação estava estático (não dava scroll; zonas inferiores inacessíveis).
 - **Correção modal** (`activation.js:showOverlay`): `overflow-y:auto`, `align-items:flex-start`, `-webkit-overflow-scrolling:touch`, `overscroll-behavior:contain`, paddings e margens compactados. Validação: `ovOverflowY:auto`, `scrollMax:129px`, botão visível após scroll ✅.
