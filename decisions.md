@@ -416,7 +416,12 @@ PBKDF2 200k; AES-GCM-256 no backup; SQL 100% com placeholders (nenhuma injeção
    - `activation.js`: helper `verifyEd25519()` tenta WebCrypto e, se falhar, usa a ponte IPC.
    - `prebuild-smoke.mjs`: `crypto` adicionado aos módulos nativos permitidos.
 
-**Rebuild**: APK 16,21 MB SHA256 `80112df041869998c9f8c125405cfb42a6dfcce9a67a72574a05fc54221f6732`; OTA re-assinado; `.exe` Desktop reconstruído com os 3 ficheiros consistentes.
+**Rebuild publicado (2026-12-12):**
+- APK 16,21 MB SHA256 `80112df041869998c9f8c125405cfb42a6dfcce9a67a72574a05fc54221f6732`; OTA re-assinado (auto-verificação ✅).
+- Desktop `.exe` 83,11 MB reconstruído; `latest.yml` sha512 `5LdKygM9LzE6u3cZellfE5Rpv+9g7Zkio2cx7Gd4kePOTMA2I1EsZEd4bm9afjDhW+3cLEU/6iSfZL3VajwdLg==` confere com o ficheiro; blockmap consistente.
+- Release GitHub `v1.26.2` atualizado: assets antigos (com hífen, tamanho antigo) apagados; novos assets carregados e renomeados para `NexFatura-Setup-1.26.2.exe` / `.blockmap`.
+- Commits/push: app `1b4103b`, updates `ceeff5b`, desktop `4081f05`.
+- Repositórios limpos (0 alterações pendentes). Testes: APK 591/591, Desktop 3/3, Control 4/4, smoke APK + Desktop OK.
 
 ### Ajustes após teste no servidor (mesma sessão)
 - **Problema:** a intro parecia "nem durar 2 s" e o modal de ativação estava estático (não dava scroll; zonas inferiores inacessíveis).
