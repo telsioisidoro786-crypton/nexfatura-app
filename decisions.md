@@ -400,6 +400,24 @@ PBKDF2 200k; AES-GCM-256 no backup; SQL 100% com placeholders (nenhuma injeção
 - **Testes**: APK 591/591, Desktop 3/3, Control 4/4, UI React build OK, smoke OK.
 - **URL**: https://github.com/telsioisidoro786-crypton/nexfatura-desktop/releases/tag/v1.26.2
 
+---
+
+## 2026-12-12 — Hotfix v1.26.2 (rebuild): arranque do APK + Ed25519 no Desktop
+
+**Sintomas reportados após instalar a v1.26.2:**
+1. APK ficava travado na logo do Cordova e não abria.
+2. Desktop: `Failed to execute 'importKey' on 'SubtleCrypto': Algorithm Unrecognized name` ao importar `.nxact`.
+
+**Correções:**
+1. **APK**: `config.xml` voltou a `SplashScreenDelay=2500` + `AutoHideSplashScreen=true` — o splash nativo agora esconde-se sozinho mesmo que o `MotionIntro` falhe. Adicionado **fail-safe** em `boot-early.mjs`: remove `#app-loading` após 4 s. Adicionalmente removido `android:debuggable="false"` do `config.xml` (o lint do Gradle 8.14 falhava com `HardcodedDebugMode`).
+2. **Desktop**: o WebCrypto do renderer Electron não suporta Ed25519 nalguns contextos. Adicionado **fallback nativo**:
+   - `electron/main.js`: handler IPC `nexfatura:verify-ed25519` com Node `crypto.verify` (SPKI DER + base64url).
+   - `electron/preload.js`: `Desktop.verifyEd25519()` exposto via contextBridge.
+   - `activation.js`: helper `verifyEd25519()` tenta WebCrypto e, se falhar, usa a ponte IPC.
+   - `prebuild-smoke.mjs`: `crypto` adicionado aos módulos nativos permitidos.
+
+**Rebuild**: APK 16,21 MB SHA256 `80112df041869998c9f8c125405cfb42a6dfcce9a67a72574a05fc54221f6732`; OTA re-assinado; `.exe` Desktop reconstruído com os 3 ficheiros consistentes.
+
 ### Ajustes após teste no servidor (mesma sessão)
 - **Problema:** a intro parecia "nem durar 2 s" e o modal de ativação estava estático (não dava scroll; zonas inferiores inacessíveis).
 - **Correção modal** (`activation.js:showOverlay`): `overflow-y:auto`, `align-items:flex-start`, `-webkit-overflow-scrolling:touch`, `overscroll-behavior:contain`, paddings e margens compactados. Validação: `ovOverflowY:auto`, `scrollMax:129px`, botão visível após scroll ✅.
