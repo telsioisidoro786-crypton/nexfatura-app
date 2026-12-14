@@ -423,6 +423,20 @@ PBKDF2 200k; AES-GCM-256 no backup; SQL 100% com placeholders (nenhuma injeção
 - Commits/push: app `1b4103b`, updates `ceeff5b`, desktop `4081f05`.
 - Repositórios limpos (0 alterações pendentes). Testes: APK 591/591, Desktop 3/3, Control 4/4, smoke APK + Desktop OK.
 
+---
+
+## 2026-12-14 — Hotfix scanner (v1.26.2 rebuild)
+
+**Sintoma:** ao scannear produtos no APK, o app fechava; ao reentrar, voltava a fechar.
+
+**Causa (auditoria via agente explore):** estado híbrido dos plugins de scanner. A ponte JS `cordova.plugins.barcodeScanner.scan` existe (`platforms/android/.../res/xml/config.xml:28`), mas a atividade nativa `com.google.zxing.client.android.CaptureActivity` **não está declarada** no `AndroidManifest.xml` (porque `phonegap-plugin-barcodescanner` não está no `config.xml`, logo o `config-file` do `plugin.xml:35-38` nunca foi aplicado). O `BarcodeScanner.java:140,204` faz `startActivityForResult` sem try/catch → `ActivityNotFoundException` não capturada → app kill.
+
+**Correção (sem reordenar plugins / sem platform rm):**
+- `pdv.js:executeScanner()` e `products.js:executeProductScanner()` passam a chamar **`BarcodeScannerMLKit.scanNative()`** (`scanner-mlkit.js`), que prefere o plugin **ML Kit** (corretamente declarado no manifest) e só usa o legado como último recurso.
+- Erro do scanner passa a toast — **não reabre a câmara automaticamente** no callback de erro (evita conflito com atividade nativa ainda ocupada).
+
+**Rebuild:** APK SHA256 `0bc317d8a3779ff000a6794555ef878741903baafcb9ec4b40a468a621273b7a`, OTA re-assinado, commits `ab60ca7` (app), `247ddf8` (updates) e `f21bfcb` (desktop — bundle do scanner sincronizado). `.exe` reconstruído com `latest.yml` sha512 `WImKKpj7DxyjMiyBYpxoEze3u0OrzgqAExY1S5kaqw8Ta7MrTgu7Eh7Ty7ubawucoqTvgLuDNNByryMjYJF1kg==`.
+
 ### Ajustes após teste no servidor (mesma sessão)
 - **Problema:** a intro parecia "nem durar 2 s" e o modal de ativação estava estático (não dava scroll; zonas inferiores inacessíveis).
 - **Correção modal** (`activation.js:showOverlay`): `overflow-y:auto`, `align-items:flex-start`, `-webkit-overflow-scrolling:touch`, `overscroll-behavior:contain`, paddings e margens compactados. Validação: `ovOverflowY:auto`, `scrollMax:129px`, botão visível após scroll ✅.
