@@ -447,7 +447,11 @@ PBKDF2 200k; AES-GCM-256 no backup; SQL 100% com placeholders (nenhuma injeção
 4. **Sync "Failed to fetch"** — painel aceita agora qualquer IP privado nas portas 8787/8788/8790; `sync.js` tem `fetchSync()` com mensagem orientativa (IP do PC, não 127.0.0.1) ✅
 5. **Produtos** — `data-product-id` adicionado aos botões `history` e `label`; delegation corrigida (`allProductsCache` → `allProducts`, ramos `edit` e `delete`); etiqueta, relógio, editar e eliminar voltaram a funcionar ✅
 
-**Validação no browser:** chave de atualização traduzida; classes e CSS presentes; botões com ID; 591/591 testes; bundle e smoke OK.
+**Validação no browser:** chave de atualização traduzida ("Falha ao verificar atualizações."); classes e CSS presentes; botões com ID; 591/591 testes; bundle com 0 U+FFFD; smoke OK.
+
+**Publicação final (2026-12-14):**
+- APK SHA256 `d1c07357c5b6d57794f38e821f1da9d5a2f588ba4bef87d4fc84f0e848448385`; OTA re-assinado; commits `5a2d97d` (app), `d000f79` (updates), `fcb510f` (desktop).
+- Desktop `.exe` reconstruído; `latest.yml` sha512 `4+rdqi5XHeamByekKgpcgPmcUKh1Ug3FRUtlv7n5MAdd6/8qcFZinvRUGJXnoXURh/WNBHUYhSV4hDMDXP2bDQ==` confere com o ficheiro.
 
 ### Ajustes após teste no servidor (mesma sessão)
 - **Problema:** a intro parecia "nem durar 2 s" e o modal de ativação estava estático (não dava scroll; zonas inferiores inacessíveis).
