@@ -437,6 +437,18 @@ PBKDF2 200k; AES-GCM-256 no backup; SQL 100% com placeholders (nenhuma injeção
 
 **Rebuild:** APK SHA256 `0bc317d8a3779ff000a6794555ef878741903baafcb9ec4b40a468a621273b7a`, OTA re-assinado, commits `ab60ca7` (app), `247ddf8` (updates) e `f21bfcb` (desktop — bundle do scanner sincronizado). `.exe` reconstruído com `latest.yml` sha512 `WImKKpj7DxyjMiyBYpxoEze3u0OrzgqAExY1S5kaqw8Ta7MrTgu7Eh7Ty7ubawucoqTvgLuDNNByryMjYJF1kg==`.
 
+---
+
+## 2026-12-14 — Correção de 5 erros reportados
+
+1. **Chaves i18n em falta** (108 chaves `App.t()` ausentes) — adicionadas aos 4 JSON; `updates.check_failed` agora mostra "Falha ao verificar atualizações." ✅
+2. **Caracteres corrompidos (U+FFFD)** em `app.js` (171), `auth.js` (16) e `dist/app.bundle.js` — regravados em UTF-8 válido; bundle agora com **0 U+FFFD** ✅
+3. **Layout "Utilizadores e PINs"** — classes próprias `.users-header`, `.user-row`, `.user-row-actions` (com `flex-wrap`), removidos `margin-left` inline; `auth.js` usa `user-row*` em vez de reaproveitar `printer-row*` ✅
+4. **Sync "Failed to fetch"** — painel aceita agora qualquer IP privado nas portas 8787/8788/8790; `sync.js` tem `fetchSync()` com mensagem orientativa (IP do PC, não 127.0.0.1) ✅
+5. **Produtos** — `data-product-id` adicionado aos botões `history` e `label`; delegation corrigida (`allProductsCache` → `allProducts`, ramos `edit` e `delete`); etiqueta, relógio, editar e eliminar voltaram a funcionar ✅
+
+**Validação no browser:** chave de atualização traduzida; classes e CSS presentes; botões com ID; 591/591 testes; bundle e smoke OK.
+
 ### Ajustes após teste no servidor (mesma sessão)
 - **Problema:** a intro parecia "nem durar 2 s" e o modal de ativação estava estático (não dava scroll; zonas inferiores inacessíveis).
 - **Correção modal** (`activation.js:showOverlay`): `overflow-y:auto`, `align-items:flex-start`, `-webkit-overflow-scrolling:touch`, `overscroll-behavior:contain`, paddings e margens compactados. Validação: `ovOverflowY:auto`, `scrollMax:129px`, botão visível após scroll ✅.
