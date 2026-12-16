@@ -453,6 +453,18 @@ PBKDF2 200k; AES-GCM-256 no backup; SQL 100% com placeholders (nenhuma injeção
 - APK SHA256 `d1c07357c5b6d57794f38e821f1da9d5a2f588ba4bef87d4fc84f0e848448385`; OTA re-assinado; commits `5a2d97d` (app), `d000f79` (updates), `fcb510f` (desktop).
 - Desktop `.exe` reconstruído; `latest.yml` sha512 `4+rdqi5XHeamByekKgpcgPmcUKh1Ug3FRUtlv7n5MAdd6/8qcFZinvRUGJXnoXURh/WNBHUYhSV4hDMDXP2bDQ==` confere com o ficheiro.
 
+---
+
+## 2026-12-15 — v1.26.3 (bump por pedido do utilizador)
+
+**Regra acordada:** cada melhoria/correção incrementa a versão. Bump para `1.26.3` / `12603`.
+
+**Correções:**
+1. **Botão "Finalizar Venda" preso/transparente ao marcar entrega no modal** — `requestFinalize()` desabilitava o botão antes de abrir o modal, mas só os handlers de FECHO o reativavam; o submit com validação falhada e os early-returns de `startSale()` (carrinho vazio / sem sessão) deixavam `disabled=true` preso (`.btn:disabled{opacity:.55}`). Corrigido: reativar no submit (todas as saídas), nos early-returns e ao reabrir o carrinho (cobre BACK).
+2. **Logo do Cordova ao tocar no ícone** — era o splash **nativo Android 12+** (`Theme.App.SplashScreen` → `@drawable/ic_cdv_splashscreen` em `cdv_themes.xml`). Criado `ic_nexfatura_splash.png` e trocado no tema; fundo `#FAF8FF` → `#09090B`. O Motion Presentation corre depois do splash nativo.
+
+**Publicação:** APK SHA256 `acdebd30cf51a0c6da251c5533ca71836ab5fcba83200fbdfcb85ae5e4d1754c`; OTA assinado; Desktop `.exe` 1.26.3; release GitHub `v1.26.3` (id `483968633`) com 3 assets; commits app `49d9ba1`, updates `1e18301`, desktop `c0fea1b`. Testes 591/591 + 3/3, smoke OK.
+
 ### Ajustes após teste no servidor (mesma sessão)
 - **Problema:** a intro parecia "nem durar 2 s" e o modal de ativação estava estático (não dava scroll; zonas inferiores inacessíveis).
 - **Correção modal** (`activation.js:showOverlay`): `overflow-y:auto`, `align-items:flex-start`, `-webkit-overflow-scrolling:touch`, `overscroll-behavior:contain`, paddings e margens compactados. Validação: `ovOverflowY:auto`, `scrollMax:129px`, botão visível após scroll ✅.
