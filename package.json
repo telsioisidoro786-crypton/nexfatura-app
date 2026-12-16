@@ -1,7 +1,7 @@
 {
   "name": "com.minipdv.app",
   "displayName": "NexFatura",
-  "version": "1.26.3",
+  "version": "1.27.0",
   "description": "Sistema NexFatura — Ponto de Venda Offline com Login Estruturado por Papel",
   "main": "index.js",
   "scripts": {
@@ -51,6 +51,7 @@
     "cordova-plugin-inappbrowser": "^6.0.0",
     "cordova-plugin-local-notification": "^1.2.3",
     "cordova-plugin-mlkit-barcode-scanner": "^3.0.7",
+    "cordova-plugin-secure-storage-echo": "^5.1.1",
     "cordova-plugin-splashscreen": "^6.0.1",
     "cordova-plugin-x-socialsharing": "^6.0.4",
     "dexie": "^3.2.7",
@@ -93,7 +94,8 @@
       },
       "cordova-plugin-root-detection": {},
       "cordova-plugin-mlkit-barcode-scanner": {},
-      "cordova-bluetooth-printer-plugin": {}
+      "cordova-bluetooth-printer-plugin": {},
+      "cordova-plugin-secure-storage-echo": {}
     }
   }
 }
