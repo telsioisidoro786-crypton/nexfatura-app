@@ -727,3 +727,16 @@ PBKDF2 200k; AES-GCM-256 no backup; SQL 100% com placeholders (nenhuma injeção
 - ⚠️ Manutenção contínua: atualizar seletores quando UI mudar
 
 ---
+
+---
+
+## 2026-12-16 — v1.27.0: melhorias ALTO de segurança (4 itens)
+
+1. **✅ HTTPS no painel** — gerado certificado self-signed (RSA 2048, SAN localhost/127.0.0.1/192.168.202.186, 5 anos) em `nexfatura-control/data/panel-{key,cert}.pem`. `server.js` usa `https.createServer` quando os ficheiros existem (fallback HTTP se ausentes); cookie ganha `Secure` automaticamente. Validado: `https://127.0.0.1:8787/api/revocations` → 200.
+2. **✅ Rotação da chave antiga das licenças NXF** — novo `data/license-secret.key`; recalculado o checksum (4º grupo) de **todas as 9 licenças**. Ex.: licença 5 passou de `NXF-PF9V-7LGJ-V4JF-KLDB` para `NXF-PF9V-7LGJ-V4JF-JBQJ`. ⚠️ Todas as chaves antigas deixaram de ser válidas — gerar novas no painel se necessário.
+3. **✅ Pinning de domínio no OTA** — `isSafeHttpsUrl()` em `app.js` passou a exigir HTTPS **e** host numa whitelist (`telsioisidoro786-crypton.github.io`, `localhost`, `127.0.0.1`). Mesmo com assinatura Ed25519 válida, um manifesto hospedado noutro domínio é rejeitado.
+4. **✅ Tokens em Keystore/Keychain** — instalado `cordova-plugin-secure-storage-echo`; novo `www/js/secure-store.js` (API `set/get/remove` com fallback para `localStorage` quando o dispositivo não tem ecrã bloqueado ou não há Cordova). `activation.saveToken()` grava o token de ativação no cofre nativo mantendo espelho síncrono para compatibilidade.
+
+**Nota:** corrigidos também caracteres corrompidos restantes em `app.js` (`endereao`, `atualizaaao`) — 0 U+FFFD.
+
+**Publicação:** APK SHA256 `02708554de023c37be523170636ea1b8dfe6e7c050bafb134680dc412b62f456`; OTA assinado; commits app `c28c65b`, updates `5d18504`. Testes 591/591 + smoke OK.
