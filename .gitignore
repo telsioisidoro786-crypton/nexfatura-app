@@ -68,3 +68,8 @@ build.exit
 www/data/license-secret.key
 nexfatura-control/data/license-signing.key
 nexfatura-control/data/session-secret.key
+
+nexfatura-control/data/license-secret.key
+nexfatura-control/data/admin-pass.hash
+nexfatura-control/data/panel-key.pem
+nexfatura-control/data/panel-cert.pem
