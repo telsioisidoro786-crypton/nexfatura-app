@@ -753,3 +753,15 @@ PBKDF2 200k; AES-GCM-256 no backup; SQL 100% com placeholders (nenhuma injeção
 5. **✅ Validação rigorosa de inputs** — `server.js` valida `businessName` (1-120), `businessNIF` (≤40), `validUntil` (ISO), `maxDevices` (1-100) e título/body das mensagens (≤120/≤4000).
 
 **Publicação:** APK SHA256 `5bfb700bf5ab45a50f376ae673fbdf3b9ddb248bba0c41bd2732e261992c36f5`; OTA assinado; commits app `fc3d0ce`, updates `6b2a3fb`. Testes 591/591 + smoke OK.
+
+
+---
+
+## 2026-12-16 — v1.27.2: 4 melhorias BAIXAS (auditoria de segurança concluída)
+
+1. **✅ CSRF token** — `server.js` gera token no login (`Set-Cookie: nxfc=...` + `csrfToken` no JSON); rotas admin de mutação (`POST/PATCH licenses`, `POST messages`, download `.nxact`) exigem header `X-CSRF-Token`; UI React lê o cookie e envia o header. Validado: login devolve token e cookie.
+2. **✅ CSP no painel** — `Content-Security-Policy` com `default-src 'self'`, `script-src 'self'`, `style-src 'self' 'unsafe-inline'`, `connect-src 'self'`, `object-src 'none'`. Validado: header presente com status 200.
+3. **✅ Persistência atómica do SQLite** — `db.js:persist()` passou a escrever `.tmp` e `renameSync`, evitando corrupção se o processo morrer a meio.
+4. **✅ `.gitignore` global para chaves** — `nexfatura-control/data/*-key.pem`, `*.key`, `admin-pass.hash` e `*.nxact` adicionados aos `.gitignore` do app e updates.
+
+**Estado:** auditoria de segurança ALTO + MÉDIO + BAIXO **concluída**. Publicação: APK SHA256 `996a2bda3c0ed944eb2a22ec5dd3a1db21741185c06387a624636338f244e9f8`; OTA assinado; commits app `d51f6e2`, updates `ab00a91`. Testes 591/591 + smoke OK.
