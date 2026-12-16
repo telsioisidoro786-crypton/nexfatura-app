@@ -740,3 +740,16 @@ PBKDF2 200k; AES-GCM-256 no backup; SQL 100% com placeholders (nenhuma injeção
 **Nota:** corrigidos também caracteres corrompidos restantes em `app.js` (`endereao`, `atualizaaao`) — 0 U+FFFD.
 
 **Publicação:** APK SHA256 `02708554de023c37be523170636ea1b8dfe6e7c050bafb134680dc412b62f456`; OTA assinado; commits app `c28c65b`, updates `5d18504`. Testes 591/591 + smoke OK.
+
+
+---
+
+## 2026-12-16 — v1.27.1: 5 melhorias MÉDIAS de segurança
+
+1. **✅ Senha admin com scrypt** — `data/admin-pass.hash` (salt:hash, 0600) gerado a partir de `ADMIN_PASS`; `verificarAdminPass()` usa `crypto.scryptSync` + `timingSafeEqual` (com fallback da env durante a transição). Senhas geradas automaticamente passam a ter prefixo `Nxf!` e sufixo `9`. Validado: login via HTTPS → `{"ok":true}`.
+2. **✅ Audit log cifrado** — `audit.js` cifra `details` com `SyncCrypto` (`enc2:`) ao gravar; `Audit.list()` descifra para leitura legítima.
+3. **✅ Lockout à prova de limpeza** — contador de falhas da recuperação de PIN espelhado na Dexie (`settings.recoveryFails` / `recoveryBlockedUntil`); `Recovery.syncLockoutFromDb()` corre no boot e reconstrói o `localStorage` se limpo.
+4. **✅ Permissões Cordova mínimas** — revisadas e justificadas por comentário em `config.xml` (INTERNET/NETWORK/WIFI para sync, POST_NOTIFICATIONS/FOREGROUND para entregas, BLUETOOTH para impressora, VIBRATE, REQUEST_INSTALL_PACKAGES para OTA).
+5. **✅ Validação rigorosa de inputs** — `server.js` valida `businessName` (1-120), `businessNIF` (≤40), `validUntil` (ISO), `maxDevices` (1-100) e título/body das mensagens (≤120/≤4000).
+
+**Publicação:** APK SHA256 `5bfb700bf5ab45a50f376ae673fbdf3b9ddb248bba0c41bd2732e261992c36f5`; OTA assinado; commits app `fc3d0ce`, updates `6b2a3fb`. Testes 591/591 + smoke OK.
