@@ -765,3 +765,27 @@ PBKDF2 200k; AES-GCM-256 no backup; SQL 100% com placeholders (nenhuma injeção
 4. **✅ `.gitignore` global para chaves** — `nexfatura-control/data/*-key.pem`, `*.key`, `admin-pass.hash` e `*.nxact` adicionados aos `.gitignore` do app e updates.
 
 **Estado:** auditoria de segurança ALTO + MÉDIO + BAIXO **concluída**. Publicação: APK SHA256 `996a2bda3c0ed944eb2a22ec5dd3a1db21741185c06387a624636338f244e9f8`; OTA assinado; commits app `d51f6e2`, updates `ab00a91`. Testes 591/591 + smoke OK.
+
+
+---
+
+## 2026-12-17 — v1.27.3: Motion Presentation determinística (monograma sem deformação)
+
+**Problema reportado:** ao abrir o APK, a letra N aparecia deformada e o Motion não era visível — via-se só a letra estática e depois o login.
+
+**Causas:**
+1. O Motion usava `vendor/motion.mjs` (sujeito à ofuscação do bundle) e animava o `<svg>` directamente com `scale`+`rotate`, sem `transform-origin`, deformando o monograma.
+2. Comentários corrompidos (U+FFFD) no `motion-intro.js`.
+3. O splash nativo e o fail-safe podiam remover o overlay antes do Motion completar.
+
+**Correção — reescrita total de `motion-intro.js`:**
+- **WAAPI/rAF nativa** (sem dependência vendor, funciona offline, imune ao Terser).
+- **`seek(t)` puro** (hyperframes): qualquer frame reproduzível; timeline nomeada `TL` (claude-motion).
+- **Ease-out cúbico determinístico** equivalente a `bezier(0.16,1,0.3,1)`, saídas a metade da duração, stagger implícito.
+- **Acento único esmeralda**, sem gradiente roxo/emoji/setas (anti-AI-slop huashu-design).
+- **Anima o CONTAINER** (`.motion-intro-mark`) com `transform-origin: center center`, nunca o `<svg>` — monograma intacto.
+- `preserveAspectRatio="xMidYMid meet"` + `shape-rendering: geometricPrecision` no SVG.
+- `Intro.reviewFrame(t)` para review por frames (claude-motion) — validado em t=0.1/0.4/0.8/1.4/2.1 com progressão determinística.
+- Screenshot real confirmou monograma N perfeito, 64×64, glow radial e tipografia limpa.
+
+**Publicação:** APK SHA256 `898c7119fc79b8e75ec031da5fcdbaf3eca44363b954710993c88791cbd066d1`; OTA assinado; commits app `d1d65cb`, updates `913f7c6`. Testes 591/591 + smoke OK.
