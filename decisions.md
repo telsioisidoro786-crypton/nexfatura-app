@@ -789,3 +789,19 @@ PBKDF2 200k; AES-GCM-256 no backup; SQL 100% com placeholders (nenhuma injeção
 - Screenshot real confirmou monograma N perfeito, 64×64, glow radial e tipografia limpa.
 
 **Publicação:** APK SHA256 `898c7119fc79b8e75ec031da5fcdbaf3eca44363b954710993c88791cbd066d1`; OTA assinado; commits app `d1d65cb`, updates `913f7c6`. Testes 591/591 + smoke OK.
+
+
+---
+
+## 2026-12-17 — v1.27.4: funcionalidades adicionadas ao painel
+
+Após pesquisa de boas práticas em painéis de licenciamento offline-first (ScriptGain, LicenseSeat, Licentivo, Keygate, HP), foram adicionadas 3 funcionalidades sem danificar as existentes:
+
+1. **✅ Eliminar licenças** — `DELETE /api/admin/licenses/:id` com CSRF; botão lixeira com confirmação; remove também instalações órfãs (histórico preservado). Validado 9 → 8.
+2. **✅ Inventário de instalações com ações** — `PATCH /api/admin/installations/:id` (renomear) e `DELETE` (desvincular), ambos com CSRF e auditoria; botões na tabela. Validado 8 instalações com 8 botões cada.
+3. **✅ Auditoria de ações admin** — tabela `admin_audit` (criada no schema), `GET /api/admin/audit?limite=`, registo de login, criar/atualizar/eliminar licença, renomear/desvincular instalação; nova secção "Auditoria" na sidebar com tabela, filtros por limite e export CSV. Validado no browser.
+4. **✅ Backup do painel** — `GET /api/admin/backup` exporta 7 tabelas (licenses, installations, messages, heartbeats, sync_snapshots, license_counters, admin_audit) num JSON; botão "Backup JSON" na Auditoria. Validado: 8 licenças + 8 instalações no export.
+
+**Nota HTTPS:** o certificado é self-signed e só serve localmente; para hospedar, usar certificado real (Let's Encrypt). O código já usa HTTP se os PEM não existirem.
+
+**Publicação:** APK SHA256 `59bea9c0d32b95ba860841954138e07969946e10237c3941ee227a9e20808981`; OTA assinado; commits app `1546d00`, updates `f184209`. Testes 591/591 + 4/4 + smoke OK.
