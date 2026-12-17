@@ -805,3 +805,24 @@ Após pesquisa de boas práticas em painéis de licenciamento offline-first (Scr
 **Nota HTTPS:** o certificado é self-signed e só serve localmente; para hospedar, usar certificado real (Let's Encrypt). O código já usa HTTP se os PEM não existirem.
 
 **Publicação:** APK SHA256 `59bea9c0d32b95ba860841954138e07969946e10237c3941ee227a9e20808981`; OTA assinado; commits app `1546d00`, updates `f184209`. Testes 591/591 + 4/4 + smoke OK.
+
+
+---
+
+## 2026-12-17 — v1.27.5: splash nativo e Motion visíveis (causa final)
+
+**Sintoma reportado no celular:** ao iniciar aparecia uma logo N deformada (círculo esmeralda com N em triângulos) e depois o login — sem Motion.
+
+**Causas (em cadeia):**
+1. `ic_nexfatura_splash.png` desenhado com polígonos separados → N deformado; Android 12+ aplica máscara circular ao `windowSplashScreenAnimatedIcon`.
+2. `app.js:1574` chamava `hideLoading()` no fim do boot, escondendo o Motion antes de ele terminar.
+3. **Causa final:** `Activation.init()` mostrava o modal de ativação com `z-index: 2147483647`, **por cima do Motion** (`z-index: 99998`) — por isso a animação nunca era vista.
+
+**Correções:**
+- Redesenhado `ic_nexfatura_splash.png` com o path correcto do SVG como polígono único → N perfeito.
+- `MotionIntro.bootDone()` + `isPlaying()` + `onFinished()` coordenam boot e apresentação; `hideLoading()` tornou-se Motion-aware.
+- `showOverlayWhenReady()` adia o modal de ativação até o Motion terminar.
+
+**Validação no browser:** aos 900 ms, `motionVisivel: true`, `modalAtivacao: false`, monograma N perfeito, barra e "Pronto!" visíveis. 591/591 testes + smoke OK.
+
+**Publicação:** APK SHA256 `889ffe17a50da62d6a3c31fe86121b84cebef391ccdcee1ec7ab07127feddd74`; OTA assinado; commits app `8487518`, updates `72a0612`.
