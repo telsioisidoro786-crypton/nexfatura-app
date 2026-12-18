@@ -1,5 +1,5 @@
 <?xml version='1.0' encoding='utf-8'?>
-<widget id="com.minipdv.app" version="1.27.5" android-versionCode="12705" xmlns="http://www.w3.org/ns/widgets" xmlns:android="http://schemas.android.com/apk/res/android" xmlns:cdv="http://cordova.apache.org/ns/1.0" xmlns:tools="http://schemas.android.com/tools">
+<widget id="com.minipdv.app" version="1.27.6" android-versionCode="12706" xmlns="http://www.w3.org/ns/widgets" xmlns:android="http://schemas.android.com/apk/res/android" xmlns:cdv="http://cordova.apache.org/ns/1.0" xmlns:tools="http://schemas.android.com/tools">
     <name>NexFatura</name>
     <description>Sistema NexFatura — Ponto de Venda Offline.</description>
     <author email="dev@nexfatura.com" href="https://nexfatura.com">NexFatura Team</author>
@@ -14,7 +14,7 @@
     <allow-navigation href="https://api.whatsapp.com/*" />
     <preference name="DisallowOverscroll" value="true" />
     <preference name="BackupWebStorage" value="none" />
-    <!-- v1.27.5 — splash próprio (sem logo Cordova) + transição controlada
+    <!-- v1.27.6 — splash próprio (sem logo Cordova) + transição controlada
          pela Motion Presentation do app (navigator.splashscreen.hide()). -->
     <preference name="SplashScreen" value="screen" />
     <preference name="SplashScreenDelay" value="2500" />
@@ -44,7 +44,7 @@
              barcodescanner, ML Kit). Declará-las aqui duplicava o manifest e
              quebrava o merge no Android Gradle Plugin 8. -->
         <config-file parent="/manifest" target="AndroidManifest.xml">
-            <!-- v1.27.5 — permissões revisadas (mínimas para as funções ativas):
+            <!-- v1.27.6 — permissões revisadas (mínimas para as funções ativas):
                  INTERNET/NETWORK_STATE/WIFI_STATE → sync OTA e painel;
                  POST_NOTIFICATIONS/FOREGROUND_SERVICE(_LOCATION) → entregas;
                  BLUETOOTH_SCAN/CONNECT → impressora térmica;
@@ -65,7 +65,7 @@
         </config-file>
         <!-- Segurança: desabilita debug, backup e tráfego claro no AndroidManifest -->
         <edit-config file="AndroidManifest.xml" target="/manifest/application" mode="merge">
-            <!-- v1.27.5 — cleartext necessário para o painel local http://IP:8787
+            <!-- v1.27.6 — cleartext necessário para o painel local http://IP:8787
                  na mesma rede. O tráfego é cifrado (AES-GCM) e a licença pode
                  também ser ativada por ficheiro .nxact, sem rede. -->
             <application android:allowBackup="false" android:usesCleartextTraffic="true" />
