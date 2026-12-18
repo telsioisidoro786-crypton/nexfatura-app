@@ -826,3 +826,14 @@ Após pesquisa de boas práticas em painéis de licenciamento offline-first (Scr
 **Validação no browser:** aos 900 ms, `motionVisivel: true`, `modalAtivacao: false`, monograma N perfeito, barra e "Pronto!" visíveis. 591/591 testes + smoke OK.
 
 **Publicação:** APK SHA256 `889ffe17a50da62d6a3c31fe86121b84cebef391ccdcee1ec7ab07127feddd74`; OTA assinado; commits app `8487518`, updates `72a0612`.
+
+
+---
+
+## 2026-12-18 — Encerrar pontos operacionais (sem danificar o existente)
+
+1. **✅ Licença reemitida** — recalculado checksum da única licença ativa com a nova `license-secret.key`: `HLEG` → `KNJJ`. Gerado `.nxact` Ed25519 sem ID (válido para qualquer dispositivo) em `nexfatura-updates/Nexfatura-Licenca-Atualizada.nxact`.
+2. **✅ Senha permanente do painel** — criado `nexfatura-control/start-panel.bat` com `ADMIN_PASS=senha-segura-2026`; painel reiniciado via batch e login validado (`{"ok":true,...}`).
+3. **✅ Guia de hospedagem HTTPS** — `nexfatura-control/DEPLOY-HTTPS.md` com opções proxy reverso (recomendado) e certificado directo, variáveis de ambiente e checklist de segurança. O `server.js` continua a escolher HTTP se os PEM não existirem — nenhuma alteração de código.
+
+Nota: o disco chegou a 0 MB; limpo o cache do Windows Update (→ 1,18 GB) antes de concluir.
