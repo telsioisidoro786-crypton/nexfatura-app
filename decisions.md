@@ -837,3 +837,24 @@ Após pesquisa de boas práticas em painéis de licenciamento offline-first (Scr
 3. **✅ Guia de hospedagem HTTPS** — `nexfatura-control/DEPLOY-HTTPS.md` com opções proxy reverso (recomendado) e certificado directo, variáveis de ambiente e checklist de segurança. O `server.js` continua a escolher HTTP se os PEM não existirem — nenhuma alteração de código.
 
 Nota: o disco chegou a 0 MB; limpo o cache do Windows Update (→ 1,18 GB) antes de concluir.
+
+
+---
+
+## 2026-12-18 — v1.27.6: alertas acionáveis no dashboard
+
+**Funcionalidade:** nova secção "Alertas" na Visão Geral, com dados já existentes (sem novas tabelas, sem impactar sync).
+
+**Alertas incluídos:**
+- Stock baixo (produtos abaixo do mínimo) → ação `products`
+- Lotes a expirar/vencidos com stock (`stockBatches`, nova leitura no `Promise.all`) → ação `products`
+- Documentos fiscais por assinar → ação `fiscal`
+- Entregas pendentes → ação `deliveries`
+- Dívida em fiado → ação `customers`
+- Estado "Sem alertas — tudo em ordem." quando não há pendências
+
+**Implementação:** `dashboard.js` (agregador `listaAlertas` + ícones SVG inline), `index.html` (card de alertas), `app.css` (`.dash-alerta*`). Sem emojis, ícones Lucide/ShadCN, clique navega para a área respetiva.
+
+**Validação:** 591/591 testes; `Dashboard.aggregate()` com stock baixo gerou corretamente `{tipo:'stock', titulo:'Stock baixo', detalhe:'1 produto(s) abaixo do mínimo', acao:'products'}`.
+
+**Publicação:** APK SHA256 `2c433a33994756b783e7efdfc52176f26df2d8d6a8884dc2ef9ecc835a57c28e`; OTA assinado; commits app `3de56e7`, updates `861b641`.
