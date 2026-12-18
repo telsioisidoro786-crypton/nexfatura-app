@@ -2,6 +2,7 @@
 import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadModule, resetModuleGlobals } from '../helpers/coverage-loader.mjs';
+import qrcode from 'qrcode-generator';
 
 let Activation, Telemetry;
 let storage;
@@ -27,6 +28,7 @@ function load() {
   };
   globalThis.dispatchEvent = () => {};
   globalThis.CustomEvent = class {};
+  globalThis.QrGenerator = qrcode; // v1.27.7
   loadModule('activation.js');
   loadModule('telemetry.js');
   Activation = globalThis.Activation;
@@ -46,6 +48,16 @@ describe('Activation.coverage', () => {
 
   it('sem token não está ativo', () => {
     assert.equal(Activation.isActive(), false);
+  });
+
+  it('v1.27.7 — QR do ID do dispositivo é gerado com qrcode-generator', () => {
+    assert.equal(typeof Activation.deviceIdQr, 'function');
+    assert.equal(typeof Activation.showDeviceIdQr, 'function');
+    assert.equal(typeof Activation.scanActivationQr, 'function');
+    const qr = Activation.deviceIdQr();
+    assert.equal(typeof qr, 'string');
+    assert.match(qr, /^data:image\/(png|gif);base64,/);
+    assert.ok(qr.length > 500);
   });
 
   it('v1.26.2 — assinatura falsa NÃO ativa (isActive exige verifyToken no boot)', async () => {

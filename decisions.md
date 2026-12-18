@@ -858,3 +858,26 @@ Nota: o disco chegou a 0 MB; limpo o cache do Windows Update (→ 1,18 GB) antes
 **Validação:** 591/591 testes; `Dashboard.aggregate()` com stock baixo gerou corretamente `{tipo:'stock', titulo:'Stock baixo', detalhe:'1 produto(s) abaixo do mínimo', acao:'products'}`.
 
 **Publicação:** APK SHA256 `2c433a33994756b783e7efdfc52176f26df2d8d6a8884dc2ef9ecc835a57c28e`; OTA assinado; commits app `3de56e7`, updates `861b641`.
+
+
+---
+
+## 2026-12-18 — v1.27.7: ativação por QR Code (circuito completo)
+
+**Problema:** digitar/colar o ID de instalação (UUID de 36 caracteres) no painel e transferir o ficheiro `.nxact` para o aparelho era lento.
+
+**Solução — circuito zero digitação:**
+1. **APK → Painel:** `Activation.deviceIdQr()` gera um QR com `NEXFATURA-ID:<uuid>`. O painel lê pela webcam (`@zxing/library` / `BrowserQRCodeReader`) e preenche automaticamente o campo "ID do dispositivo".
+2. **Painel → APK:** botão "QR de ativação" gera um QR com o token Ed25519 completo (~455 bytes) via `qrcode`. O APK lê com ML Kit/ZXing e chama `importActivationFile()` — sem ficheiro, sem rede.
+3. "Importar ficheiro .nxact" mantido como fallback.
+
+**Segurança inalterada:** o QR contém exatamente o mesmo token assinado Ed25519; qualquer alteração invalida a assinatura. Com ID, o QR só funciona no aparelho vinculado.
+
+**Correção descoberta:** o gerador antigo `www/js/qr.js` produzia matrizes que o ZXing não conseguia ler. Passou-se a usar `qrcode-generator` (ISO 18004 válido) exposto como `window.QrGenerator` via `main.mjs`. O `qr.js` mantém-se apenas para impressão fiscal legada.
+
+**Validação:**
+- Roundtrip real: token de 455 bytes → QR do painel → ZXing do APK → mesmo token (decodificado=true).
+- QR do ID do aparelho → ZXing → `NEXFATURA-ID:<uuid>` correto.
+- `importActivationFile(token)` ativou com sucesso (overlay fechado, token de 455 bytes guardado).
+- UI do painel: modal "QR de ativação" renderizado corretamente com dados da licença.
+- Testes: 592/592 (novo teste cobre `deviceIdQr`).

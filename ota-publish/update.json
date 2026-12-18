@@ -1,26 +1,20 @@
 {
-  "version": "1.16.0",
-  "versionCode": 11600,
-  "releaseDate": "2026-11-19",
-  "downloadUrl": "https://telsioisidoro786-crypton.github.io/nexfatura-updates/apks/nexfatura-1.16.0.apk",
-  "sha256": "f9ba51a1edeb5baa3cb3f555c7291a464e4bfa92a1a5587e9ca670096a3ee9d4",
-  "fileSize": "15.60 MB",
+  "version": "1.27.7",
+  "versionCode": 12707,
+  "releaseDate": "2026-12-19",
+  "downloadUrl": "https://telsioisidoro786-crypton.github.io/nexfatura-updates/apks/nexfatura-1.27.7.apk",
+  "sha256": "E5C581AD6AB988565E3E1DB5932B7FDBE26152ADB4493C783399F40D2FC11CAF",
+  "fileSize": "16.26 MB",
   "changelog": [
-    "SEGURANÇA: verificação de integridade do bundle ativada (hash separado em app.bundle.hash)",
-    "SEGURANÇA: validação real da assinatura do APK (compara SHA-256 do certificado com valor esperado)",
-    "SEGURANÇA: AndroidInsecureFileAccessEnabled definido como false",
-    "SEGURANÇA: keystore de release regenerado com senha forte",
-    "SEGURANÇA: auditLog.details criptografado em repouso (AES-GCM-256)",
-    "SEGURANÇA: token JWT de sessão verificado em cada navegação (App.navigate)",
-    "SEGURANÇA: timeout de sessão absoluto (8h) e inatividade (15 min)",
-    "SEGURANÇA: rate limiting de login (lockout após 5 falhas, 15 min)",
-    "NOVO: Câmbio de moeda via Frankfurter API (AOA → USD, EUR) com cache offline",
-    "NOVO: Geocoding híbrido (online via Nominatim + cache offline em IndexedDB)",
-    "NOVO: Impressora térmica ESC/POS via Bluetooth (plugin Cordova dedicado)",
-    "NOVO: Leitor de código de barras via Google ML Kit (mais rápido e preciso)",
-    "CORREÇÃO: android:debuggable removido do AndroidManifest.xml (lint release)",
-    "CORREÇÃO: senhas do build.json e release-signing.properties atualizadas",
-    "Versão 1.16.0 — blindagem de segurança completa + novos recursos de hardware"
+    "NOVO: Ativação por QR Code (circuito completo, sem digitar o ID)",
+    "  - APK → Painel: Activation.deviceIdQr() gera QR com NEXFATURA-ID:<uuid>; o painel lê pela webcam",
+    "  - Painel → APK: botão 'QR de ativação' gera QR com o token Ed25519 completo (~455 bytes); o APK lê sem ficheiro, sem rede",
+    "  - 'Importar ficheiro .nxact' mantido como fallback",
+    "  - qrcode-generator (ISO 18004 válido) substitui o qr.js legado para leitura por scanners reais",
+    "  - scanActivationQr(): cadeia ML Kit → BarcodeDetector → ZXing com timeout de 30s e liberação da câmera",
+    "SEGURANÇA: inalterada — o QR contém o mesmo token assinado Ed25519; qualquer alteração invalida a assinatura",
+    "Segurança: versão de produto sincronizada em config.xml, package.json e fiscal/index.js",
+    "Versão 1.27.7 — ativação por QR Code (circuito zero digitação)"
   ],
-  "signature": "z/TZESND7mlCOpHTckPljkeXkqTWIPeyp1nTQGfx+bpCDrLYDvGrCHylkCfs2KZUGWjkJAmmMTDaZNx+XpqjCw=="
+  "signature": "wFJrzTJA/hLFnpasuzVoOrMaSykn7XZF0tHYdRZRjOzxrXQqtC8bSttrj4b9FKtxJH7FA1Hlqy4PH6sPjXDuBA=="
 }
