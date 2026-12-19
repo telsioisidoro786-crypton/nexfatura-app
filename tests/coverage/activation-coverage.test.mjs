@@ -80,6 +80,18 @@ describe('Activation.coverage', () => {
     assert.equal(Activation.isActive(), false);
   });
 
+  it('v1.27.8 — token para qualquer dispositivo (ID vazio) ativa e permanece ativo', async () => {
+    // Token real assinado pelo painel, sem installationId (válido até 2027-12-31).
+    const TOKEN = 'eyJhcHAiOiJOZXhGYXR1cmEiLCJ0eXBlIjoiYWN0aXZhdGlvbiIsInYiOjIsImxpY2Vuc2VJZCI6MTAsImluc3RhbGxhdGlvbklkIjoiIiwidmFsaWRVbnRpbCI6IjIwMjctMTItMzEifQ.9Mbrd8vtC4xcFFHNABah1d47vR6zbVDl_TQegO2JCB32jiWzfltDG2vq9xkVgTkUNT248KMWMLorYTvLIuSpAg';
+    const r = await Activation.importActivationFile(TOKEN);
+    assert.equal(r.ok, true);
+    assert.equal(Activation.info().installationId, '');
+    assert.equal(Activation.info().licenseId, 10);
+    assert.equal(await Activation.verifyToken(), true);
+    // O bug antigo fazia isActive() devolver false aqui → overlay reaparecia no boot.
+    assert.equal(Activation.isActive(), true);
+  });
+
   it('endpoint por omissão e override', () => {
     assert.equal(Activation.endpoint(), 'http://127.0.0.1:8787');
     Activation.setEndpoint('http://192.168.1.10:8787/');

@@ -3,13 +3,14 @@
   "versionCode": 12708,
   "releaseDate": "2026-12-19",
   "downloadUrl": "https://telsioisidoro786-crypton.github.io/nexfatura-updates/apks/nexfatura-1.27.8.apk",
-  "sha256": "CCB1601C8F69C10F6740877B784F9C2EE9C1B5FC705BF37A4FE39E08570C1C9F",
+  "sha256": "a9c4e2d104cac1eba4c6abc791f7b5711a10270962693578743011c695d1bde4",
   "fileSize": "16.26 MB",
   "changelog": [
-    "CORREÇÃO: QR Code do ID do dispositivo agora usa versão 3 (não 0) — cabe o UUID completo e scanners reais conseguem ler",
-    "CORREÇÃO: token de ativação no QR reduzido (apenas campos essenciais) — QR mais simples e confiável para o scanner do APK",
-    "CORREÇÃO: tratamento de erro do scanner nativo (ML Kit) — exibe mensagem real em vez de '[object Object]'",
-    "Versão 1.27.8 — correções na ativação por QR Code"
+    "Ativação por QR Code: ative o aparelho sem digitar o ID nem enviar ficheiros",
+    "Leitura do QR mais fiável pela câmara do telemóvel",
+    "Mensagens de erro mais claras durante a ativação",
+    "Correção: ativação sem ID do dispositivo permanece válida ao reiniciar",
+    "Atualização recomendada para todos os utilizadores"
   ],
-  "signature": "M7CIZOVukok9aBUj5FXivQIZUCsBo6qa9K/Q07uljZepcglase2wtTIpSfVWMF5GHnaHj9mmhiGtZW/OU8L6CQ=="
+  "signature": "MZ4ULjb09dC31XGS/Xr0h1b6Um6T1wqJzEnq0m9zqsy5QeaVx3LwccjxGybphvhKWhcypcZ/5/mJY4ZNzcqCCA=="
 }
