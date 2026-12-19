@@ -959,3 +959,24 @@ Alterações **apenas no painel** — sem novo APK/OTA (v1.27.9 mantém-se).
 - Troca de senha: senha errada → 403; senha fraca → 400; troca válida → nova senha funciona (200) e antiga falha (401); restaurada no fim e flag removida.
 - UI com mocks: formulário enviou `{"endpoint":...,"theme":"light"}` e mostrou "Definições guardadas".
 - Painel reiniciado; login com `senha-segura-2026` validado.
+
+
+---
+
+## 2026-12-19 — v1.28.0: instalações ativadas por QR passam a aparecer no painel
+
+**Problema relatado:** depois de instalar uma licença por QR, o aparelho não aparecia em **Instalações**, offline nem online.
+
+**Causa:** a ativação por QR/`.nxact` (`importActivationFile`) é totalmente offline e nunca chamava `/api/activate`. O heartbeat, por sua vez, rejeitava instalações não registadas com `403 "Instalação não registada"`. Resultado: o aparelho funcionava mas era invisível no painel.
+
+**Solução:**
+1. `licenses.makeActivationFile()` passa a incluir o **endereço do painel** (configurado em Definições) dentro do token assinado (325 bytes no total; QR verificado com ZXing ✅).
+2. Novo endpoint `POST /api/activation/register`: verifica o token com a chave **pública** Ed25519 (`data/license-public.key`), valida licença não revogada/expirada e faz upsert em `installations` + `activatedAt`.
+3. APK: `Activation.registerInstallation()` envia o token + dados do aparelho em best-effort após importação e no boot (para aparelhos ativados antes desta versão). Usa o endpoint recebido no token.
+4. `Activation.setEndpoint(payload.endpoint)` garante que o telemóvel aponta para o IP correto do painel sem configuração manual.
+
+**Validação real:** token gerado com `endpoint` → `POST /api/activation/register` → instalação apareceu em `/api/admin/installations` com `status online`, `appVersion`, `deviceModel` e `osVersion`; registo de teste removido depois.
+
+**Publicação:** APK SHA256 `3285170a1330a54a49f87171e786061127ace0bd0723711573d5ca189872326b` (17.049.984 bytes); OTA assinado e HTTP 200; Desktop release `v1.28.0` id 489310483; testes APK 595/595, Desktop 3/3, smoke OK.
+
+**Nota:** um ficheiro temporário de teste QR foi commitado por engano e removido em seguida nos dois repos (commits `e5dc8d7` e `cc6c59c`).
