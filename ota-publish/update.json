@@ -1,15 +1,15 @@
 {
-  "version": "1.28.0",
-  "versionCode": 12800,
+  "version": "1.28.1",
+  "versionCode": 12801,
   "releaseDate": "2026-12-19",
-  "downloadUrl": "https://telsioisidoro786-crypton.github.io/nexfatura-updates/apks/nexfatura-1.28.0.apk",
-  "sha256": "3285170a1330a54a49f87171e786061127ace0bd0723711573d5ca189872326b",
+  "downloadUrl": "https://telsioisidoro786-crypton.github.io/nexfatura-updates/apks/nexfatura-1.28.1.apk",
+  "sha256": "8894b6855e83b1c9e3cc23be3fa5d9ab0c4326b023f84f1573d01706f46be7bc",
   "fileSize": "16.26 MB",
   "changelog": [
-    "Ativação por QR regista agora o aparelho no painel, mesmo sem internet",
-    "O endereço do painel é enviado de forma segura no código QR",
-    "Instalações offline e online passam a aparecer corretamente no painel",
+    "Novo: explicador do resultado na Visão Geral — entenda o que fez o lucro subir ou descer",
+    "Análise 100% local e informativa: não altera dados nem envia informações",
+    "Melhorias de estabilidade e desempenho",
     "Atualização recomendada para todos os utilizadores"
   ],
-  "signature": "zfMdW284450GpmQN23msDBswWfo3aCUfVxpH3vN3ujEKPjrORHxauZSmT0v9jsHk+yKOWBEEMFgPks/g/q+BAw=="
+  "signature": "2SJwYrmPp+y2LA0DYWy2hPiGVXOMakNj59mbLXm18OZJw259DNrSUphx8qjvo3F0e0q59OsgUKYCNYHcUMUlDg=="
 }
