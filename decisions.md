@@ -980,3 +980,21 @@ Alterações **apenas no painel** — sem novo APK/OTA (v1.27.9 mantém-se).
 **Publicação:** APK SHA256 `3285170a1330a54a49f87171e786061127ace0bd0723711573d5ca189872326b` (17.049.984 bytes); OTA assinado e HTTP 200; Desktop release `v1.28.0` id 489310483; testes APK 595/595, Desktop 3/3, smoke OK.
 
 **Nota:** um ficheiro temporário de teste QR foi commitado por engano e removido em seguida nos dois repos (commits `e5dc8d7` e `cc6c59c`).
+
+
+---
+
+## 2026-12-19 — Sync por ficheiro no painel (Prioridade 1 fechada)
+
+Alterações **apenas no painel** — sem novo APK/OTA (v1.28.0 mantém-se).
+
+O painel não tem a chave de cifra do aparelho, por isso **nunca descriptografa** o `.enc`. Passa a atuar como **relay cifrado**:
+
+1. `POST /api/admin/sync/import` — recebe o conteúdo do `.enc` (JSON com `ct`/`iv`), valida a estrutura do envelope, confirma que a licença existe e que a instalação pertence à licença, guarda o payload opaco em `sync_snapshots` e regista auditoria.
+2. `GET /api/admin/sync/export/:id` — devolve o payload tal como foi recebido, com `Content-Disposition: attachment` (`.enc`), para colocar noutro aparelho via USB.
+3. `DELETE /api/admin/sync/:id` — elimina um snapshot.
+4. Nova página **Sincronização** no painel: seleção de licença e aparelho de origem, importação do ficheiro, lista de snapshots com exportação e eliminação.
+
+**Por que funciona offline-first:** o APK exporta/importa `.enc` localmente; o painel apenas transporta o envelope cifrado entre aparelhos da mesma licença — sem ler vendas, clientes nem chaves.
+
+**Validação real:** import de envelope sintético → apareceu em `/api/admin/sync/12` → export devolveu exatamente o mesmo conteúdo com `attachment; filename="nexfatura-sync-16.enc"` → delete removeu o snapshot. UI com mocks: página, lista, export e import renderizados sem erro.
