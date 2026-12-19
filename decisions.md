@@ -927,3 +927,18 @@ O utilizador instalou a v1.27.8 e o erro persistiu. Investigação no código do
 - Desktop: release `v1.27.9` id 489265565 com `latest.yml`, `.exe`, `.blockmap`
 - Testes: APK 594/594, Desktop 3/3, smoke OK
 - Commits: app `fd9881f`, updates `ef23547`, desktop `04dc677`
+
+
+---
+
+## 2026-12-19 — Prioridade 1: renovação de licença e confirmações de leitura
+
+Alterações **apenas no painel** (`nexfatura-control`) — não exigem novo APK nem OTA.
+
+1. **Renovação de licença num clique** — novo botão (ícone calendário) na tabela de licenças. Estende `validUntil` em +1 ano a partir da validade atual (ou de hoje se já expirada), com confirmação. Cálculo em UTC com tratamento de 29/02; validado: `2027-12-31` → `2028-12-31` (corrigido um bug de timezone que dava `2028-12-30`).
+2. **Confirmações de leitura de mensagens** — a coluna "Entregues" passou a "Confirmações" e é clicável. Novo endpoint `GET /api/admin/messages/:id/acks` devolve `installationId`, `receivedAt` e `businessName` (quando a instalação ainda existe). Modal lista quem confirmou e quando; estado vazio tratado.
+
+**Validação:**
+- Endpoint real com dados reais: mensagem id 5 devolveu 3 confirmações com timestamps.
+- UI com mocks: renovação enviou `PATCH {"validUntil":"2028-12-31"}`; modal apresentou dispositivos e datas.
+- `npm run build` do painel concluído; painel reiniciado e login validado.
