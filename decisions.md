@@ -901,3 +901,29 @@ Trabalho paralelo concluído e validado, com três correções adicionais antes 
 - Build NSIS: o `build/installer.nsi` adicionado pelo chat paralelo era detetado como script customizado e quebrava o electron-builder (`RequestExecutionLevel asInvoker` inválido). Renomeado para `installer-manual.nsi` e corrigido para `user`; o build voltou ao gerador padrão.
 - Testes: APK 593/593, Desktop 3/3, smoke OK
 - Commits: app `a23b63a`, updates `2bb8053`, desktop `7846f65`
+
+
+---
+
+## 2026-12-19 — v1.27.9: causa raiz do "[object Object]" corrigida
+
+O utilizador instalou a v1.27.8 e o erro persistiu. Investigação no código do plugin
+`cordova-plugin-mlkit-barcode-scanner` (`www/BarcodeScanner.plugin.js`) revelou a causa real:
+
+- A API é **`scan(userOptions, success, failure)`**, com `barcodeFormats` como mapa `{ QRCode: true }`.
+- O `activation.js` chamava **`scan(success, failure, options)`**.
+- Consequência: o resultado da leitura (`{text, format, type}`) ia parar ao callback de **erro**,
+  que fazia `String(objeto)` → **`[object Object]`**. O objeto de opções ia parar ao callback de falha.
+
+**Correções:**
+1. Deteção do tipo de plugin nativo (`mlkit` vs `barcodescanner` legado) e chamada com a assinatura correta.
+2. `barcodeFormats: { QRCode: true }` (mapa esperado pelo ML Kit).
+3. `descreverErro(e, fallback)` aplicado em **todos** os pontos de apresentação de erro — converte strings, `Error`, objetos com `message`/`error`/`description`/`reason`, arrays e JSON em texto legível; nunca mostra `[object Object]`.
+4. Teste de regressão: verifica que `scan` recebe `(options, success, failure)` e que o resultado nativo resolve a promessa com o texto lido.
+
+**Publicação verificada:**
+- APK: SHA256 `00caa873d55511541934a83ecd840a63280db59e00801da3345a8edf7cd19d06` (17.048.359 bytes)
+- OTA: assinado, `update.json` v1.27.9 servido com HTTP 200 e hash correto
+- Desktop: release `v1.27.9` id 489265565 com `latest.yml`, `.exe`, `.blockmap`
+- Testes: APK 594/594, Desktop 3/3, smoke OK
+- Commits: app `fd9881f`, updates `ef23547`, desktop `04dc677`
