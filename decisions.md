@@ -942,3 +942,20 @@ Alterações **apenas no painel** (`nexfatura-control`) — não exigem novo APK
 - Endpoint real com dados reais: mensagem id 5 devolveu 3 confirmações com timestamps.
 - UI com mocks: renovação enviou `PATCH {"validUntil":"2028-12-31"}`; modal apresentou dispositivos e datas.
 - `npm run build` do painel concluído; painel reiniciado e login validado.
+
+
+---
+
+## 2026-12-19 — Prioridade 1 concluída: definições pela UI
+
+Alterações **apenas no painel** — sem novo APK/OTA (v1.27.9 mantém-se).
+
+1. **Senha pela UI** — `POST /api/admin/password` exige senha atual, valida 12+ caracteres com letras e números, grava novo hash scrypt (`data/admin-pass.hash`, modo 0600) e cria `data/password-changed.flag` para que o `ADMIN_PASS` do ambiente deixe de ser aceite. Rate limit 5/h. A audita regista a alteração.
+2. **Endereço do painel** — `GET/PATCH /api/admin/settings`, guardado na tabela `settings` (`panel_endpoint`), usado nas instruções de ativação dos aparelhos.
+3. **Tema** — `panel_theme` (dark/light) com variáveis CSS claras em `:root.light`; aplicado no boot e após guardar. Novo item "Definições" na navegação.
+
+**Validação real:**
+- `GET /api/admin/settings` → endpoint e tema corretos; `PATCH` persistiu `theme: light` e voltou a `dark`.
+- Troca de senha: senha errada → 403; senha fraca → 400; troca válida → nova senha funciona (200) e antiga falha (401); restaurada no fim e flag removida.
+- UI com mocks: formulário enviou `{"endpoint":...,"theme":"light"}` e mostrou "Definições guardadas".
+- Painel reiniciado; login com `senha-segura-2026` validado.
