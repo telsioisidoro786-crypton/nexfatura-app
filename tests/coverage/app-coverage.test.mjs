@@ -254,8 +254,8 @@ describe('App.coverage — App.state', () => {
   it('has views array', () => assert.ok(Array.isArray(App.views)));
   it('has updateConfig', () => {
     assert.ok(App.updateConfig.manifestUrl);
-    assert.equal(App.updateConfig.version, '1.27.7');
-    assert.equal(App.updateConfig.versionCode, 12707);
+    assert.equal(App.updateConfig.version, '1.27.8');
+    assert.equal(App.updateConfig.versionCode, 12708);
     assert.equal(typeof App.updateConfig.versionCode, 'number');
   });
 });

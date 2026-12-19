@@ -1,20 +1,15 @@
 {
-  "version": "1.27.7",
-  "versionCode": 12707,
+  "version": "1.27.8",
+  "versionCode": 12708,
   "releaseDate": "2026-12-19",
-  "downloadUrl": "https://telsioisidoro786-crypton.github.io/nexfatura-updates/apks/nexfatura-1.27.7.apk",
-  "sha256": "5EB8A9C2178D058CD7E9961800E045119D7E17FFCDC56A3EB256E7CA9819FB04",
+  "downloadUrl": "https://telsioisidoro786-crypton.github.io/nexfatura-updates/apks/nexfatura-1.27.8.apk",
+  "sha256": "CCB1601C8F69C10F6740877B784F9C2EE9C1B5FC705BF37A4FE39E08570C1C9F",
   "fileSize": "16.26 MB",
   "changelog": [
-    "NOVO: Ativação por QR Code (circuito completo, sem digitar o ID)",
-    "  - APK → Painel: Activation.deviceIdQr() gera QR com NEXFATURA-ID:<uuid>; o painel lê pela webcam",
-    "  - Painel → APK: botão 'QR de ativação' gera QR com o token Ed25519 completo (~455 bytes); o APK lê sem ficheiro, sem rede",
-    "  - 'Importar ficheiro .nxact' mantido como fallback",
-    "  - qrcode-generator (ISO 18004 válido) substitui o qr.js legado para leitura por scanners reais",
-    "  - scanActivationQr(): cadeia ML Kit → BarcodeDetector → ZXing com timeout de 30s e liberação da câmera",
-    "SEGURANÇA: inalterada — o QR contém o mesmo token assinado Ed25519; qualquer alteração invalida a assinatura",
-    "Segurança: versão de produto sincronizada em config.xml, package.json e fiscal/index.js",
-    "Versão 1.27.7 — ativação por QR Code (circuito zero digitação)"
+    "CORREÇÃO: QR Code do ID do dispositivo agora usa versão 3 (não 0) — cabe o UUID completo e scanners reais conseguem ler",
+    "CORREÇÃO: token de ativação no QR reduzido (apenas campos essenciais) — QR mais simples e confiável para o scanner do APK",
+    "CORREÇÃO: tratamento de erro do scanner nativo (ML Kit) — exibe mensagem real em vez de '[object Object]'",
+    "Versão 1.27.8 — correções na ativação por QR Code"
   ],
-  "signature": "l2KAYL1vXEjcQm68ETWg3osE6i9etx34a5/XJOS38Oj96V2jgO29LKe3tbwaMSgEcUcZ/OholnNuia6E4izFCg=="
+  "signature": "M7CIZOVukok9aBUj5FXivQIZUCsBo6qa9K/Q07uljZepcglase2wtTIpSfVWMF5GHnaHj9mmhiGtZW/OU8L6CQ=="
 }

@@ -28,7 +28,7 @@ function load() {
   };
   globalThis.dispatchEvent = () => {};
   globalThis.CustomEvent = class {};
-  globalThis.QrGenerator = qrcode; // v1.27.7
+  globalThis.QrGenerator = qrcode; // v1.27.8
   loadModule('activation.js');
   loadModule('telemetry.js');
   Activation = globalThis.Activation;
@@ -50,7 +50,7 @@ describe('Activation.coverage', () => {
     assert.equal(Activation.isActive(), false);
   });
 
-  it('v1.27.7 — QR do ID do dispositivo é gerado com qrcode-generator', () => {
+  it('v1.27.8 — QR do ID do dispositivo é gerado com qrcode-generator', () => {
     assert.equal(typeof Activation.deviceIdQr, 'function');
     assert.equal(typeof Activation.showDeviceIdQr, 'function');
     assert.equal(typeof Activation.scanActivationQr, 'function');
