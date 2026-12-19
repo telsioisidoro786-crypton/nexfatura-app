@@ -881,3 +881,23 @@ Nota: o disco chegou a 0 MB; limpo o cache do Windows Update (→ 1,18 GB) antes
 - `importActivationFile(token)` ativou com sucesso (overlay fechado, token de 455 bytes guardado).
 - UI do painel: modal "QR de ativação" renderizado corretamente com dados da licença.
 - Testes: 592/592 (novo teste cobre `deviceIdQr`).
+
+
+---
+
+## 2026-12-19 — v1.27.8 final (publicação concluída)
+
+Trabalho paralelo concluído e validado, com três correções adicionais antes de publicar:
+
+1. **`[object Object]` no scanner (já corrigido no commit `59125b3`)** — o callback de erro nativo do ML Kit devolvia um objeto; passou a ser convertido em string antes de `new Error()`. Confirmado no código atual.
+2. **`deviceIdQr` versão 3 (commit `7128342`)** — `qrcode-generator(0,'L')` (auto) foi substituído por versão 3 fixa; garante que o UUID completo caiba e seja lido por scanners reais.
+3. **`isActive()` com ID vazio** — bug descoberto na validação final: tokens ".nxact para qualquer dispositivo" eram aceites no import mas `isActive()` devolvia `false` no boot, fazendo o overlay reaparecer agora corretamente: ID vazio = qualquer dispositivo; ID preenchido = só aquele aparelho.
+4. **`licenseId` restaurado no token** — a redução anterior removeu `licenseId`, o que desativava `checkRevocation()`. O payload passou a `{app, type, v:2, licenseId, installationId, validUntil}` (229 bytes, QR lido pelo ZXing sem problemas).
+
+**Publicação verificada:**
+- APK final: `nexfatura-updates/apks/nexfatura-1.27.8.apk` — SHA256 `a9c4e2d104cac1eba4c6abc791f7b5711a10270962693578743011c695d1bde4` (17.052.103 bytes)
+- OTA: `update.json` assinado Ed25519 (auto-verificação válida); `https://.../apks/nexfatura-1.27.8.apk` → HTTP 200
+- Desktop: release [`v1.27.8`](https://github.com/telsioisidoro786-crypton/nexfatura-desktop/releases/tag/v1.27.8) id 489238813 com `latest.yml`, `.exe` e `.blockmap`
+- Build NSIS: o `build/installer.nsi` adicionado pelo chat paralelo era detetado como script customizado e quebrava o electron-builder (`RequestExecutionLevel asInvoker` inválido). Renomeado para `installer-manual.nsi` e corrigido para `user`; o build voltou ao gerador padrão.
+- Testes: APK 593/593, Desktop 3/3, smoke OK
+- Commits: app `a23b63a`, updates `2bb8053`, desktop `7846f65`
