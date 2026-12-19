@@ -998,3 +998,25 @@ O painel não tem a chave de cifra do aparelho, por isso **nunca descriptografa*
 **Por que funciona offline-first:** o APK exporta/importa `.enc` localmente; o painel apenas transporta o envelope cifrado entre aparelhos da mesma licença — sem ler vendas, clientes nem chaves.
 
 **Validação real:** import de envelope sintético → apareceu em `/api/admin/sync/12` → export devolveu exatamente o mesmo conteúdo com `attachment; filename="nexfatura-sync-16.enc"` → delete removeu o snapshot. UI com mocks: página, lista, export e import renderizados sem erro.
+
+
+---
+
+## 2026-12-20 — v1.28.1: explicador local de relatório (IA — camada 2)
+
+**Funcionalidade:** botão **Explicar resultado** na Visão Geral. Compara os últimos 30 dias com os 30 anteriores e explica a variação do lucro.
+
+**Módulo `www/js/report-explainer.js` — guardrails:**
+- **Só de leitura:** usa apenas `.toArray()`; os testes colocam `add/put/update/delete` que lançam erro se algum write for tentado.
+- **Sem modelo externo e sem rede:** médias e diferenças determinísticas; nada sai do dispositivo.
+- **Sem ações financeiras:** não fatura, não altera preços/descontos/stock/caixa/licenças.
+- **Honesto:** se não houver vendas nos últimos 60 dias, diz isso em vez de inventar.
+- Ignora vendas canceladas.
+
+**Saída:** resumo em linguagem natural, lucro atual/anterior/delta/percentual e até 5 fatores ordenados pelo impacto absoluto (vendas, compras, despesas, categoria de despesa, produto). Cada fator mostra sinal e valor formatados em Kz.
+
+**UI:** modal `nexfatura-explicador` com ícones SVGinline (sem emojis), métricas, lista de fatores e aviso de que é informativo e local.
+
+**Validação:** 598/598 testes (3 novos); botão e modal verificados no browser com o bundle real; SHA256 do APK `8894b6855e83b1c9e3cc23be3fa5d9ab0c4326b023f84f1573d01706f46be7bc`; OTA assinado; release `v1.28.1` id 489520690.
+
+**Nota:** o primeiro build falhou por DNS temporário ao resolver repositórios Maven; repetido com sucesso. O upload do `.exe` para o GitHub expirou na primeira tentativa e foi reenviado.
