@@ -92,6 +92,32 @@ describe('Activation.coverage', () => {
     assert.equal(Activation.isActive(), true);
   });
 
+  it('v1.27.9 — scanner ML Kit chamado com (options, success, failure)', async () => {
+    let args = null;
+    globalThis.cordova = {
+      plugins: {
+        mlkit: {
+          barcodeScanner: {
+            scan: (...a) => { args = a; },
+          },
+        },
+      },
+    };
+    try {
+      const promessa = Activation.scanActivationQr();
+      assert.ok(args, 'scan não foi chamado');
+      assert.equal(args.length, 3);
+      assert.equal(args[0].barcodeFormats.QRCode, true);
+      assert.equal(typeof args[1], 'function');
+      assert.equal(typeof args[2], 'function');
+      // O resultado nativo ia parar ao handler de erro (→ "[object Object]").
+      args[1]({ text: 'TOKEN-LIDO', format: 'QR_CODE' });
+      assert.equal(await promessa, 'TOKEN-LIDO');
+    } finally {
+      delete globalThis.cordova;
+    }
+  });
+
   it('endpoint por omissão e override', () => {
     assert.equal(Activation.endpoint(), 'http://127.0.0.1:8787');
     Activation.setEndpoint('http://192.168.1.10:8787/');
