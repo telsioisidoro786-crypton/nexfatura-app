@@ -118,6 +118,28 @@ describe('Activation.coverage', () => {
     }
   });
 
+  it('v1.28 — registo da instalação envia o token assinado ao painel', async () => {
+    storage.setItem('nexfatura_activation_token', 'corpo.assinatura');
+    let chamada = null;
+    const fetchOriginal = globalThis.fetch;
+    globalThis.fetch = (url, opts) => {
+      chamada = { url, body: JSON.parse(opts.body) };
+      return Promise.resolve({ json: () => Promise.resolve({ ok: true }) });
+    };
+    globalThis.getSettings = async () => ({ companyName: 'Loja Teste', companyNIF: '123' });
+    try {
+      const r = await Activation.registerInstallation();
+      assert.equal(r.ok, true);
+      assert.match(chamada.url, /\/api\/activation\/register$/);
+      assert.equal(chamada.body.token, 'corpo.assinatura');
+      assert.equal(chamada.body.installationId, Activation.installationId());
+      assert.equal(chamada.body.businessName, 'Loja Teste');
+    } finally {
+      globalThis.fetch = fetchOriginal;
+      delete globalThis.getSettings;
+    }
+  });
+
   it('endpoint por omissão e override', () => {
     assert.equal(Activation.endpoint(), 'http://127.0.0.1:8787');
     Activation.setEndpoint('http://192.168.1.10:8787/');
