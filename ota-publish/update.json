@@ -3,7 +3,7 @@
   "versionCode": 12707,
   "releaseDate": "2026-12-19",
   "downloadUrl": "https://telsioisidoro786-crypton.github.io/nexfatura-updates/apks/nexfatura-1.27.7.apk",
-  "sha256": "E30580FB6466CF2C86C596D046733160BA3F62E185A9F7404D5288510F7795DE",
+  "sha256": "5EB8A9C2178D058CD7E9961800E045119D7E17FFCDC56A3EB256E7CA9819FB04",
   "fileSize": "16.26 MB",
   "changelog": [
     "NOVO: Ativação por QR Code (circuito completo, sem digitar o ID)",
@@ -16,5 +16,5 @@
     "Segurança: versão de produto sincronizada em config.xml, package.json e fiscal/index.js",
     "Versão 1.27.7 — ativação por QR Code (circuito zero digitação)"
   ],
-  "signature": "WO+IykX68Ob+f1nc7UuSQtheWOs9kwfPNZFW2pyK744mLFQJG0GDSbtxbYjn00wTZZA+UsWPze5f836UPiaDBw=="
+  "signature": "l2KAYL1vXEjcQm68ETWg3osE6i9etx34a5/XJOS38Oj96V2jgO29LKe3tbwaMSgEcUcZ/OholnNuia6E4izFCg=="
 }
