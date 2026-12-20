@@ -1020,3 +1020,26 @@ O painel não tem a chave de cifra do aparelho, por isso **nunca descriptografa*
 **Validação:** 598/598 testes (3 novos); botão e modal verificados no browser com o bundle real; SHA256 do APK `8894b6855e83b1c9e3cc23be3fa5d9ab0c4326b023f84f1573d01706f46be7bc`; OTA assinado; release `v1.28.1` id 489520690.
 
 **Nota:** o primeiro build falhou por DNS temporário ao resolver repositórios Maven; repetido com sucesso. O upload do `.exe` para o GitHub expirou na primeira tentativa e foi reenviado.
+
+
+---
+
+## 2026-12-20 — v1.28.2: SAF-T AO alinhado com o formato oficial 1.01_01
+
+O utilizador forneceu a estrutura XML que o Negomil/Quianni geram (conforme esquema AGT `AuditFile 1.01_01`) e as estruturas XLSX de Produtos, Clientes e Documentos de Venda. A prioridade escolhida foi corrigir primeiro o XML.
+
+**Desvios encontrados e corrigidos em `www/js/fiscal/saft-ao.js`:**
+- `TaxTable`: `<Tax>` → `<TaxTableEntry>` com `TaxCountryRegion`.
+- `Product`: `UoM` → `ProductNumberCode`.
+- `Line`: acrescentados `UnitOfMeasure`, `Description` e `TaxCountryRegion`; `SettlementAmount` passa a ser sempre emitido (0.00 quando sem desconto).
+- `Customer`: acrescentados `AccountID` e `SelfBillingIndicator`, removidos `CustomerType`/`Phone`/`Province`.
+- `Invoice`: removido `InvoiceStatus` duplicado fora de `DocumentStatus`; acrescentados `HashControl`, `SpecialRegimes` e `SourceID` ao nível da fatura; sequência de elementos reordenada para coincidir com o exemplo oficial.
+- `Header`: removidos `BusinessName` e `Province` (não presentes no exemplo oficial).
+
+**Validação fail-closed:** nova função `validarEstrutura(xml)` chamada dentro de `buildAuditFile()` — se houver desvio conhecido, a exportação lança erro em vez de gerar um ficheiro inválido. Não substitui o XSD oficial da AGT (que não temos), mas impede os desvios identificados.
+
+**Verificação:** XML gerado com dados de exemplo parseado por `xml.etree.ElementTree`; sequência de `Invoice` e `Line` confere com o exemplo; 602/602 testes (20 no ficheiro fiscal, incluindo validação fail-closed); smoke OK.
+
+**Publicação:** APK SHA256 `98ba5b8c0d9d4f1a2d37a48de0e2aa50b4a08105f46f2d590960e885abce3c71`; OTA assinado; release `v1.28.2`.
+
+**Por fazer:** importação dos XLSX do Negomil/Quianni (mapear por nome de cabeçalho, pois só as colunas visíveis são exportadas).
