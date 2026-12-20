@@ -153,17 +153,34 @@ describe('SAF-T MasterFiles', () => {
     assert.ok(xml.includes('<CustomerTaxID>999999999</CustomerTaxID>'));
     assert.ok(xml.includes('<CustomerID>CF</CustomerID>'));
   });
-  it('Produtos com código/descrição/UoM', () => {
+  it('Produtos com ProductNumberCode (sem UoM no bloco Product)', () => {
     const xml = buildXml();
     assert.ok(xml.includes('<ProductCode>E2E1</ProductCode>'));
-    assert.ok(xml.includes('<ProductDescription>Arroz 5kg</ProductDescription>'));
-    assert.ok(xml.includes('<UoM>UN</UoM>'));
+    assert.ok(xml.includes('<ProductNumberCode>E2E1</ProductNumberCode>'));
+    assert.ok(!xml.includes('<UoM>UN</UoM>'));
   });
-  it('TaxTable com os códigos do motor', () => {
+  it('Customers com AccountID e SelfBillingIndicator', () => {
     const xml = buildXml();
-    assert.ok(xml.includes('<TaxType>IVA</TaxType>'));
+    assert.ok(xml.includes('<AccountID>Desconhecido</AccountID>'));
+    assert.ok(xml.includes('<SelfBillingIndicator>0</SelfBillingIndicator>'));
+    assert.ok(!xml.includes('<CustomerType>'));
+  });
+  it('TaxTable com TaxTableEntry e TaxCountryRegion', () => {
+    const xml = buildXml();
+    assert.ok(xml.includes('<TaxTableEntry>'));
+    assert.ok(xml.includes('<TaxCountryRegion>AO</TaxCountryRegion>'));
     assert.ok(xml.includes('<TaxCode>NOR</TaxCode>'));
     assert.ok(xml.includes('<TaxPercentage>14</TaxPercentage>'));
+    const tabela = xml.slice(xml.indexOf('<TaxTable>'), xml.indexOf('</TaxTable>'));
+    assert.ok(!tabela.includes('<Tax>'));
+  });
+  it('validação estrutural fail-closed', () => {
+    const xml = buildXml();
+    const r = Saft.validarEstrutura(xml);
+    assert.equal(r.ok, true);
+    assert.equal(r.errors.length, 0);
+    const ruim = xml.replace('<HashControl>1</HashControl>', '');
+    assert.equal(Saft.validarEstrutura(ruim).ok, false);
   });
 });
 
@@ -185,6 +202,24 @@ describe('SAF-T SalesInvoices', () => {
     );
     assert.ok(xml.includes('<SystemEntryDate>2026-03-14 10:30:05</SystemEntryDate>'));
     assert.ok(xml.includes('<CustomerTaxID>999999999</CustomerTaxID>'));
+  });
+  it('Invoice conforme 1.01_01: DocumentStatus, HashControl, SpecialRegimes', () => {
+    const xml = buildXml();
+    assert.ok(xml.includes('<HashControl>1</HashControl>'));
+    assert.ok(xml.includes('<SpecialRegimes>'));
+    assert.ok(xml.includes('<SelfBillingIndicator>0</SelfBillingIndicator>'));
+    assert.ok(xml.includes('<CashVATSchemeIndicator>0</CashVATSchemeIndicator>'));
+    assert.ok(xml.includes('<ThirdPartiesBillingIndicator>0</ThirdPartiesBillingIndicator>'));
+    assert.ok(xml.includes('<SourceID>POS</SourceID>'));
+    // InvoiceStatus não pode aparecer duplicado fora de DocumentStatus.
+    const primeira = xml.indexOf('<Invoice>');
+    const docStatus = xml.indexOf('<DocumentStatus>', primeira);
+    assert.ok(xml.indexOf('<InvoiceStatus>') > docStatus);
+  });
+  it('Linhas com UnitOfMeasure e Description', () => {
+    const xml = buildXml();
+    assert.ok(xml.includes('<UnitOfMeasure>UN</UnitOfMeasure>'));
+    assert.ok(xml.includes('<Description>Arroz 5kg</Description>'));
   });
   it('Linhas: Quantity 3 casas, UnitPrice, CreditAmount (FT) / DebitAmount (NC)', () => {
     const xml = buildXml();

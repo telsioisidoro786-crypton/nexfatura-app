@@ -1,15 +1,15 @@
 {
-  "version": "1.28.1",
-  "versionCode": 12801,
-  "releaseDate": "2026-12-19",
-  "downloadUrl": "https://telsioisidoro786-crypton.github.io/nexfatura-updates/apks/nexfatura-1.28.1.apk",
-  "sha256": "8894b6855e83b1c9e3cc23be3fa5d9ab0c4326b023f84f1573d01706f46be7bc",
+  "version": "1.28.2",
+  "versionCode": 12802,
+  "releaseDate": "2026-12-20",
+  "downloadUrl": "https://telsioisidoro786-crypton.github.io/nexfatura-updates/apks/nexfatura-1.28.2.apk",
+  "sha256": "98ba5b8c0d9d4f1a2d37a48de0e2aa50b4a08105f46f2d590960e885abce3c71",
   "fileSize": "16.26 MB",
   "changelog": [
-    "Novo: explicador do resultado na Visão Geral — entenda o que fez o lucro subir ou descer",
-    "Análise 100% local e informativa: não altera dados nem envia informações",
-    "Melhorias de estabilidade e desempenho",
+    "Correção: ficheiro SAF-T AO alinhado com o formato oficial da AGT",
+    "Mais fiabilidade na exportação fiscal para contabilista",
+    "Validação do ficheiro antes de o gerar",
     "Atualização recomendada para todos os utilizadores"
   ],
-  "signature": "2SJwYrmPp+y2LA0DYWy2hPiGVXOMakNj59mbLXm18OZJw259DNrSUphx8qjvo3F0e0q59OsgUKYCNYHcUMUlDg=="
+  "signature": "h1XKMTXMffWLylOVSLjRuTbRrmyvPrBUYVpXw0b0hFIWK5yVQVMRPR3bxq1zQtRKekhrDGouJWhFNTUT+1n7BQ=="
 }
