@@ -1043,3 +1043,18 @@ O utilizador forneceu a estrutura XML que o Negomil/Quianni geram (conforme esqu
 **Publicação:** APK SHA256 `98ba5b8c0d9d4f1a2d37a48de0e2aa50b4a08105f46f2d590960e885abce3c71`; OTA assinado; release `v1.28.2`.
 
 **Por fazer:** importação dos XLSX do Negomil/Quianni (mapear por nome de cabeçalho, pois só as colunas visíveis são exportadas).
+
+
+---
+
+## 2026-12-20 — Manutenção da repo nexfatura-app
+
+Ação de limpeza e atualização do repositório público:
+
+1. **README reescrito** — passou de v1.16.0 / 533 testes para v1.28.2 / 602 testes; adicionados links para os quatro repositórios, comandos de build, fluxo de ativação por QR, OTA e documentação. Sem emojis.
+2. **LICENSE MIT adicionado** — o badge do README apontava para um ficheiro inexistente.
+3. **CI corrigido** — `ci.yml` só disparava em `main/master/develop`; o branch ativo é `sprint2/perf-ios`, que foi acrescentado aos gatilhos de `push` e `pull_request`.
+4. **43 ficheiros legados removidos do git** — scripts `fix-*.js`, `debug_marker*.ps1`, `*_original.js`, `insert_virtual_list*.ps1`, `search_all*.ps1` e semelhantes (resíduos de depuração). Foram preservados os hooks ativos em `hooks/` (referenciados no `config.xml`), `tools/` e `bump-versao.ps1`.
+5. **Segurança confirmada** — keystore, chaves privadas e certificados já estavam fora do git via `.gitignore`; nada sensível foi publicado.
+
+Validação: 602/602 testes após a limpeza; nenhuma referência aos ficheiros removidos em `package.json`, `config.xml`, workflows ou README.

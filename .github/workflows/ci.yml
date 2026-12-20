@@ -5,9 +5,9 @@ name: CI
 
 on:
   push:
-    branches: [main, master, develop]
+    branches: [main, master, develop, sprint2/perf-ios]
   pull_request:
-    branches: [main, master]
+    branches: [main, master, sprint2/perf-ios]
 
 jobs:
   test:
