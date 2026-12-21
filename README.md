@@ -112,6 +112,7 @@ Os instaladores Windows e as notas de release estão em:
 | Ficheiro | Conteúdo |
 |---|---|
 | `ARCHITECTURE.md` | Arquitetura e fluxo de dados |
+| `MARKET.md` | Pesquisa de mercado e posicionamento face à concorrência |
 | `REPORT.md` | Relatório técnico e estado das publicações |
 | `HISTORY.md` | Histórico de versões |
 | `CHECKLIST.md` | Rotina de publicação e pendências |
